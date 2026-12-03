@@ -1,0 +1,109 @@
+# Threat model
+
+## What's worth protecting
+
+| Asset | Why it matters |
+|---|---|
+| Training and health data | HRV, sleep, resting heart rate, weight, injuries, a shift pattern: health detail about identifiable people. |
+| Garmin tokens | They read (and write hydration to) someone's Garmin account. |
+| API keys saved in the app | They cost money. |
+| AI spend | A stolen session or a loop could run up a bill. |
+| The network the app runs on | Two services make outbound calls; neither may become a way into the LAN. |
+
+## Who we defend against
+
+1. **Someone on the internet**, once the app is exposed: password guessing,
+   session theft, CSRF.
+2. **A signed-in person going beyond their role**: a member changing someone
+   else's plan, connecting someone else's Garmin account, or reaching the
+   admin settings.
+3. **A device or a token in the wrong hands**: a coaster token used to write
+   for another person.
+4. **A malicious or mistaken setting**: a provider URL pointing at the LAN or
+   a cloud metadata service (SSRF).
+5. **Hostile files**: an export archive that expands to gigabytes.
+6. **Leaks through logs, errors, model calls, backups or the repo.**
+
+Out of scope: root on the host; someone holding both the master key and a
+copy of the database. Model output is untrusted data: it is validated against
+the same rules as a manual edit and never executed.
+
+## Controls
+
+### Getting in
+- argon2id passwords (at least 10 characters); an unknown user costs the same
+  time to check as a wrong password.
+- Server-side sessions: a random token in an HttpOnly, Secure, SameSite=Lax
+  cookie limited to `/workouts/`; the database stores only its SHA-256. 30
+  days idle, 90 days in total; ended by sign-out, "sign out everywhere", a
+  password change (other sessions), a reset, or deactivation.
+- Login limits: 5 failures per username and 20 attempts per address per 15
+  minutes. The client address is counted from the trusted proxies
+  (`FORWARDED_HOPS`), so a spoofed `X-Forwarded-For` does not help.
+- Every state-changing request must send `X-Requested-With: workout-tracker`;
+  a cross-site page cannot, and the API grants no CORS.
+- No self sign-up; the last active admin cannot be removed.
+
+### Staying in your lane
+- Every route is declared in one table with an access policy, enforced by one
+  guard. Handlers never decide who may call them, and read the user a request
+  is about only from the guard (a request that skipped it fails loudly).
+- Reads of household data are open to every signed-in user, by design;
+  writes need the data to be yours or you to be an admin; Garmin sign-in,
+  MFA and disconnect need it to be yours, admins included.
+- **A test generated from the route table** checks every route and method as
+  a signed-out visitor, a member, an admin, a deactivated user, and with
+  expired, idle and forged sessions.
+
+### Devices
+- The coaster's endpoint is on its own port, which the ingress never routes,
+  and admits no one until a deployment says where devices connect from.
+- Per-device tokens (stored hashed, shown once, revocable). A device writes
+  for its owner only; a payload naming someone else is refused.
+
+### Garmin
+- The password passes through to Garmin once and is never stored; tokens
+  are files in a per-user directory (0700) selected by the guard's user id.
+- Sign-in attempts are limited per account, so a burst of failures cannot get
+  the Garmin account locked.
+- Imports: 200 MB per upload; archive entries are read with a hard cap (32 MB
+  each, 1 GB in total, 50,000 entries), and only activity files are ever
+  decompressed.
+
+### Outbound requests (SSRF)
+- Provider URLs typed into the app must be `https`, without credentials,
+  query or fragment, and resolve to a **public** address, unless the host is
+  in `OUTBOUND_ALLOW_HOSTS`, which only the deployment can set. Checked when
+  saved and again before every call.
+- Underneath, NetworkPolicies: the API reaches only Postgres and the two
+  services; those two reach only public addresses on 443.
+
+### Secrets and model calls
+- Keys saved in the app are sealed with AES-256-GCM under a master key held
+  only in the cluster Secret, bound to their row (associated data) and
+  versioned for rotation. The UI shows the last four characters only.
+- The planner service holds no keys: the API sends them per call, inside the
+  cluster, and they are never logged.
+- Names and contact details are replaced before a brief is sent to a model
+  provider, and restored in the reply.
+- Monthly spend limits per user, checked before every call, priced by the
+  API from token counts.
+- CI runs gitleaks and a direct check for Anthropic-style keys over the full
+  history.
+
+### Platform
+- Non-root containers with read-only root filesystems, no service-account
+  tokens, Pod Security `restricted`, images pinned by digest, Python
+  dependencies pinned by hash.
+- Security headers and a strict Content-Security-Policy on every page.
+- A nightly database dump, verified readable before it replaces the oldest.
+
+## Known gaps
+
+- The household-reads-everything rule is a product decision; a deployment
+  for people who should not see each other's data would need per-user read
+  policies.
+- Model-usage attribution follows the request that started a call; two
+  athletes running model calls at the same instant could be billed to each
+  other's limit for that call.
+- There is no second factor for the app's own sign-in.

@@ -1,0 +1,11 @@
+# Provider SDKs. Only the kinds a request names are used; the API decides
+# which, and sends the key with each request.
+anthropic==1.4.0
+google-genai==2.22.0
+openai==3.8.0
+
+fastapi==0.115.5
+uvicorn[standard]==0.32.1
+# Left unpinned: the provider SDKs each carry their own pydantic floor, and
+# pinning a version here conflicted with them. FastAPI needs it either way.
+pydantic>=2.11

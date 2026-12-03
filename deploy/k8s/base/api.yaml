@@ -1,0 +1,93 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: api
+  namespace: workout-tracker
+spec:
+  # Never exposed directly: the web nginx proxies /workouts/_api/ to it.
+  type: ClusterIP
+  selector: { app: api }
+  ports:
+    - { name: http, port: 8080, targetPort: 8080 }
+    # Device posts (the coaster), with per-device tokens. Not routed by the
+    # ingress; the NetworkPolicy admits nothing here until an overlay says
+    # where devices connect from.
+    - { name: intake, port: 8081, targetPort: 8081 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+  namespace: workout-tracker
+spec:
+  # Exactly one: the scheduler (the daily Garmin sync, the weekly
+  # assessment) and the in-memory login limits assume they are alone.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: { app: api }
+  template:
+    metadata:
+      labels: { app: api }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: api
+          image: localhost:32000/workout-api:latest
+          imagePullPolicy: Always
+          args: ["serve"]
+          ports:
+            - { containerPort: 8080, name: http }
+            - { containerPort: 8081, name: intake }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef: { name: workout-db, key: database-url }
+            - { name: GARMIN_SERVICE_URL, value: "http://garmin:8000" }
+            - { name: PLANNER_SERVICE_URL, value: "http://planner:8000" }
+            - { name: REDACT_PII, value: "true" }
+            # The ingress and the web nginx each append one X-Forwarded-For
+            # entry: the client is two from the end.
+            - { name: FORWARDED_HOPS, value: "2" }
+            - { name: COOKIE_PATH, value: "/workouts/" }
+            # Where "today" is for the scheduler and every calendar date.
+            - { name: TZ, value: "America/Denver" }
+            # Private hosts the planner may call (a LAN model server); the
+            # planner's NetworkPolicy must allow them too.
+            - { name: OUTBOUND_ALLOW_HOSTS, value: "" }
+            # Encrypts AI provider keys saved in the app ("1:<base64>"; make
+            # one with `api new-master-key`).
+            - name: WT_MASTER_KEYS
+              valueFrom:
+                secretKeyRef: { name: workout-api, key: master-keys, optional: true }
+            # Optional: answers AI routes that have no provider in the app.
+            - name: ANTHROPIC_API_KEY
+              valueFrom:
+                secretKeyRef: { name: workout-api, key: anthropic-api-key, optional: true }
+          volumeMounts:
+            # A Garmin export upload is spooled here while it is read.
+            - { name: tmp, mountPath: /tmp }
+          readinessProbe:
+            httpGet: { path: /api/health, port: 8080 }
+            initialDelaySeconds: 3
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /api/health, port: 8080 }
+            initialDelaySeconds: 20
+            periodSeconds: 30
+          resources:
+            requests: { memory: 96Mi, cpu: 50m }
+            limits: { memory: 512Mi, cpu: "1" }
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: 256Mi }

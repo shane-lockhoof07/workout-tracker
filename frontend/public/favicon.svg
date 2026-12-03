@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Tab icon: a lightning bolt on a dark rounded square.
+
+  Matches the bolt already used in the app bar, so the tab and the header read
+  as the same product. Deliberately not the Ironman "M-dot" — that is a
+  registered trademark and this is not an Ironman product.
+
+  SVG rather than .ico: it scales to every tab and dock size from one file, and
+  the media query below lets it invert on a light browser theme instead of
+  disappearing into it.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <style>
+    .bg   { fill: #12151c; }
+    .bolt { fill: #4f9cf9; }
+    @media (prefers-color-scheme: light) {
+      .bg   { fill: #4f9cf9; }
+      .bolt { fill: #ffffff; }
+    }
+  </style>
+  <rect class="bg" width="64" height="64" rx="14"/>
+  <!-- Bold and near-full-bleed. A slimmer bolt with more padding looked
+       correct at 64px and rendered as a smudge in a 16px tab. -->
+  <path class="bolt" d="M38 4 L12 36 H27 L24 60 L52 27 H35 Z"/>
+</svg>

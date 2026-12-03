@@ -1,0 +1,13 @@
+-- Why a linked session was judged completed, modified or substituted.
+--
+-- deriveStatus already computes the reason — "Completed, but 37% less load
+-- than planned" — and it was returned by the link endpoint and then thrown
+-- away. Reopening the session showed a bare "Modified" badge with nothing to
+-- say what had been modified, which reads as the app second-guessing the
+-- athlete rather than reporting a measurement.
+--
+-- Deliberately separate from status_note, which is the athlete's own words for
+-- why they missed something. One is a measurement, the other is a person
+-- talking; merging them would mean a reconcile silently overwriting what
+-- somebody wrote.
+ALTER TABLE planned_sessions ADD COLUMN IF NOT EXISTS link_note TEXT;

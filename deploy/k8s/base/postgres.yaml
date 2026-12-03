@@ -1,0 +1,175 @@
+# The app's own Postgres. Only the API (and the nightly dump) can reach it;
+# see network-policies.yaml.
+#
+# Credentials come from the workout-db Secret (secrets.example.yaml documents
+# its keys):
+#   postgres-password  the superuser's, used only by initdb and by hand
+#   app-password       the "workout" role's, which owns workout_tracker
+#   database-url       what the API connects with, as "workout"
+# The API never holds the superuser password.
+#
+# The init script runs only when the data directory is empty, i.e. on the
+# first start. Changing app-password afterwards needs an ALTER ROLE by hand.
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: workout-tracker
+spec:
+  type: ClusterIP
+  selector: { app: postgres }
+  ports:
+    - port: 5432
+      targetPort: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: workout-tracker
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels: { app: postgres }
+  template:
+    metadata:
+      labels: { app: postgres }
+    spec:
+      automountServiceAccountToken: false
+      # Let Postgres finish a clean shutdown (checkpoint) before the kill.
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        # The image's own postgres user (uid 70 on the Alpine variant).
+        runAsNonRoot: true
+        runAsUser: 70
+        runAsGroup: 70
+        fsGroup: 70
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: postgres
+          image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+          # Sized for two users on a Pi: a few connections, a small cache.
+          args:
+            - -c
+            - shared_buffers=64MB
+            - -c
+            - max_connections=20
+            - -c
+            - password_encryption=scram-sha-256
+          ports:
+            - containerPort: 5432
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          env:
+            # A subdirectory, so initdb finds an empty directory even when
+            # the volume root holds lost+found or the provisioner's files.
+            - { name: PGDATA, value: /var/lib/postgresql/data/pgdata }
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: workout-db, key: postgres-password }
+            - name: APP_DB_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: workout-db, key: app-password }
+          volumeMounts:
+            - { name: data, mountPath: /var/lib/postgresql/data }
+            - { name: run, mountPath: /var/run/postgresql }
+            - { name: tmp, mountPath: /tmp }
+            - { name: init, mountPath: /docker-entrypoint-initdb.d, readOnly: true }
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-h", "127.0.0.1", "-U", "workout", "-d", "workout_tracker"]
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-h", "127.0.0.1"]
+            initialDelaySeconds: 30
+            periodSeconds: 30
+            failureThreshold: 5
+          resources:
+            requests: { memory: 96Mi, cpu: 25m }
+            limits: { memory: 512Mi, cpu: "1" }
+      volumes:
+        - name: run
+          emptyDir: { sizeLimit: 1Mi }
+        - name: tmp
+          emptyDir: { sizeLimit: 64Mi }
+        - name: init
+          configMap:
+            name: postgres-init
+            defaultMode: 0555
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        # The cluster's default class; an overlay can name another.
+        resources:
+          requests:
+            storage: 2Gi
+---
+# Nightly dump to the app's file storage (an overlay puts that on mirrored
+# disks). Keeps the newest 14. The dump is custom format: restore it with
+#   pg_restore --no-owner --no-privileges -d workout_tracker <file>
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: db-backup
+  namespace: workout-tracker
+spec:
+  # After the 04:00 Garmin sync has finished.
+  schedule: "30 4 * * *"
+  timeZone: America/Denver
+  concurrencyPolicy: Forbid
+  startingDeadlineSeconds: 3600
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        metadata:
+          labels: { app: db-backup }
+        spec:
+          restartPolicy: OnFailure
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            seccompProfile: { type: RuntimeDefault }
+          containers:
+            - name: dump
+              image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities: { drop: ["ALL"] }
+              command:
+                - /bin/sh
+                - -euc
+                - |
+                  out="/backup/workout_tracker-$(date +%Y-%m-%d).dump"
+                  # Write beside, then rename: a failed run never leaves a
+                  # truncated file that looks like a good backup.
+                  pg_dump -h postgres -U workout -d workout_tracker -Fc -f "$out.tmp"
+                  pg_restore --list "$out.tmp" >/dev/null
+                  mv "$out.tmp" "$out"
+                  ls -1t /backup/workout_tracker-*.dump | tail -n +15 | xargs -r rm -f
+                  ls -l /backup
+              env:
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef: { name: workout-db, key: app-password }
+              volumeMounts:
+                - { name: backup, mountPath: /backup, subPath: _db }
+              resources:
+                requests: { memory: 32Mi, cpu: 10m }
+                limits: { memory: 256Mi, cpu: 500m }
+          volumes:
+            - name: backup
+              persistentVolumeClaim:
+                claimName: workout-storage

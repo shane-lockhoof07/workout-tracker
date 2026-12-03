@@ -1,0 +1,66 @@
+# The whole app on one machine: Postgres, the API, the two Python services
+# and the web front end, built from this repository.
+#
+#   cp .env.example .env     # set the two passwords and WT_MASTER_KEYS
+#   docker compose up --build
+#   docker compose exec api /api create-user --username you --name "You" --admin
+#   open http://localhost:8080/workouts/
+#
+# For a demo on generated data with nothing to set up, use compose.demo.yaml.
+name: workout-tracker
+
+services:
+  postgres:
+    image: postgres:17-alpine@sha256:f9cf3e1f0066f0eb0c48707d864f0ac5941e9ff454a072077d97a4d278d07d73
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?set APP_DB_PASSWORD in .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploy/k8s/base/10-app-role.sh:/docker-entrypoint-initdb.d/10-app-role.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "workout", "-d", "workout_tracker"]
+      interval: 5s
+      retries: 20
+
+  api:
+    build: ./api-go
+    read_only: true
+    tmpfs: [/tmp]
+    environment:
+      DATABASE_URL: postgres://workout:${APP_DB_PASSWORD}@postgres:5432/workout_tracker?sslmode=disable
+      GARMIN_SERVICE_URL: http://garmin:8000
+      PLANNER_SERVICE_URL: http://planner:8000
+      WT_MASTER_KEYS: ${WT_MASTER_KEYS:-}
+      ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
+      # Plain http on localhost: the cookie cannot be Secure.
+      COOKIE_SECURE: "false"
+      # One proxy in front (the web nginx).
+      FORWARDED_HOPS: "1"
+      TZ: ${TZ:-America/Denver}
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  garmin:
+    build: ./service-garmin
+    read_only: true
+    tmpfs: [/tmp]
+    volumes:
+      - garth:/data/garth
+
+  planner:
+    build: ./service-planner
+    read_only: true
+    tmpfs: [/tmp]
+
+  web:
+    build: ./frontend
+    read_only: true
+    tmpfs: [/tmp]
+    ports:
+      - "8080:8080"
+    depends_on: [api]
+
+volumes:
+  pgdata:
+  garth:

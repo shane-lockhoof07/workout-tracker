@@ -1,0 +1,82 @@
+import { createApp } from 'vue'
+import { createRouter, createWebHistory } from 'vue-router'
+import { createVuetify } from 'vuetify'
+import '@mdi/font/css/materialdesignicons.css'
+import 'vuetify/styles'
+import './style.css'
+
+import App from './App.vue'
+import Dashboard from './views/Dashboard.vue'
+import Schedule from './views/Schedule.vue'
+import Combined from './views/Combined.vue'
+import Activities from './views/Activities.vue'
+import Readiness from './views/Readiness.vue'
+import Goals from './views/Goals.vue'
+import Testing from './views/Testing.vue'
+import Onboarding from './views/Onboarding.vue'
+import Shifts from './views/Shifts.vue'
+import Fluid from './views/Fluid.vue'
+import Login from './views/Login.vue'
+import Account from './views/Account.vue'
+import Admin from './views/Admin.vue'
+import { api, me } from './lib/api'
+
+const vuetify = createVuetify({
+  theme: {
+    defaultTheme: 'dark',
+    themes: {
+      dark: {
+        colors: {
+          background: '#12151c',
+          surface: '#1a1f2a',
+          primary: '#4f9cf9',
+          secondary: '#8b95a7',
+          success: '#3ecf8e',
+          warning: '#f5a623',
+          error: '#f5595b',
+          info: '#4f9cf9',
+        },
+      },
+    },
+  },
+})
+
+const router = createRouter({
+  // Must match vite's base. Without it every route resolves against "/" and
+  // navigation 404s once the app is served under a path prefix.
+  history: createWebHistory(import.meta.env.BASE_URL),
+  routes: [
+    { path: '/', redirect: '/dashboard' },
+    { path: '/setup', component: Onboarding, name: 'Setup' },
+    { path: '/dashboard', component: Dashboard, name: 'Dashboard' },
+    { path: '/schedule', component: Schedule, name: 'Schedule' },
+    { path: '/combined', component: Combined, name: 'Combined' },
+    { path: '/activities', component: Activities, name: 'Activities' },
+    { path: '/readiness', component: Readiness, name: 'Readiness' },
+    { path: '/goals', component: Goals, name: 'Goals' },
+    { path: '/testing', component: Testing, name: 'Testing' },
+    { path: '/shifts', component: Shifts, name: 'Shifts' },
+    { path: '/fluid', component: Fluid, name: 'Fluid' },
+    { path: '/login', component: Login, name: 'Login', meta: { public: true } },
+    { path: '/account', component: Account, name: 'Account' },
+    { path: '/admin', component: Admin, name: 'Admin' },
+    { path: '/:pathMatch(.*)*', redirect: '/dashboard' },
+  ],
+})
+
+// Everything but the sign-in page needs a session. The first navigation asks
+// the server who we are (the cookie is HttpOnly, so only the server knows).
+let checked = false
+router.beforeEach(async (to) => {
+  if (!checked) {
+    checked = true
+    try { await api.loadMe() } catch { /* treated as signed out */ }
+  }
+  if (to.meta.public) {
+    return me.value && to.name === 'Login' ? '/dashboard' : true
+  }
+  if (!me.value) return { path: '/login', query: { next: to.fullPath } }
+  return true
+})
+
+createApp(App).use(router).use(vuetify).mount('#app')

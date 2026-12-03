@@ -1,0 +1,17 @@
+# Garmin sign-in tokens (garth/user-N/, one directory per user) and the
+# nightly database dumps (_db/). Small, but worth putting on mirrored disks:
+# losing the tokens means everyone signs in to Garmin again. An overlay
+# usually binds this to a fixed path.
+#
+# The database itself is the postgres StatefulSet's own volume.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: workout-storage
+  namespace: workout-tracker
+  labels: { app.kubernetes.io/component: storage }
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi

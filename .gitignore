@@ -1,0 +1,38 @@
+# --- javascript ---
+node_modules/
+dist/
+
+# --- python ---
+# Compiled bytecode is per-interpreter-version and rebuilt on every run, so a
+# committed .pyc is noise at best and a stale-cache bug at worst: two people on
+# different Python versions produce different files for identical source.
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Test and tool caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# --- go ---
+# Built binaries. The name is whatever `go build -o` was given.
+/api-go/api
+/api-go/api-go
+
+# --- secrets ---
+# Real credentials. .env.example is the tracked template; .env never is.
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# --- local / editor ---
+.DS_Store
+*.local
+*.swp

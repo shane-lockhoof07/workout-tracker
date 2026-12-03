@@ -1,0 +1,12 @@
+-- What kind of quantity a custom test records: time, distance, weight, reps or
+-- number.
+--
+-- A custom test had only a free-text unit, and every result was entered as a
+-- bare number. A timed benchmark had to be typed in seconds and was shown back
+-- as "1042" — a value nobody can read as a time, entered by doing arithmetic
+-- the app should have done.
+--
+-- NULL on existing rows: the API infers a type from the unit when it reads
+-- them ("s" becomes time, "lb" weight), and only for units whose stored numbers
+-- already mean the right thing, so no result is reinterpreted.
+ALTER TABLE custom_protocols ADD COLUMN IF NOT EXISTS value_type TEXT;

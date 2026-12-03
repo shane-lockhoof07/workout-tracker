@@ -1,0 +1,103 @@
+# Architecture
+
+How the system fits together. How it reasons about training (the load model,
+readiness, how plans adapt) is in [training-model.md](training-model.md); what
+it defends against is in [threat-model.md](threat-model.md).
+
+## Components
+
+```
+browser ── ingress ── web (nginx) ──/workouts/_api/──► api (Go) ──► postgres
+                                                         │
+                                         ┌───────────────┼────────────────┐
+                                         ▼                                ▼
+                                 garmin (Python)                   planner (Python)
+                                 Garmin Connect                    model providers
+device (coaster) ──► api :8081 (intake port, device tokens)
+```
+
+| Component | What it does | State |
+|---|---|---|
+| **web** | Vue 3 + Vuetify single-page app, served by unprivileged nginx with a strict CSP; proxies `/workouts/_api/` to the API | none |
+| **api** | Go, standard library HTTP. Every number the app shows: load, fitness, readiness, predictions, the solver, linking. Sign-in, access control, AI settings and spend, the daily scheduler | Postgres |
+| **postgres** | The app's own Postgres 17. The app connects as a role that owns its database, never as the superuser | its volume |
+| **garmin** | Python (`garminconnect`): signs in per user, pulls activities, sleep, HRV and hydration; parses `.fit`, CSV and export archives | token files, one directory per user |
+| **planner** | Python: calls Anthropic, Google or an OpenAI-compatible server with structured output, and returns schema-valid JSON | none |
+
+Go owns everything that must be reproducible; models supply judgment on top
+(is this target realistic, what is limiting you, how to restructure a
+disrupted week). Every model output is validated by Go before it is stored,
+and with no model at all the app falls back to a deterministic planner: less
+good, never broken.
+
+## Data
+
+One database, one schema, migrations embedded in the API binary and applied
+at start, each in a transaction with a ledger row. Everything is keyed by
+`(user_id, id)`, so per-user scoping is structural rather than a convention.
+
+Re-syncing is cheap: list writes diff against the stored rows inside the same
+transaction and write only what changed (the hourly Garmin poll usually
+writes nothing).
+
+`api verify` compares two databases table by table (row counts and a
+checksum of every row), for moving the data between servers.
+
+## Sign-in and access
+
+- Accounts with argon2id passwords; server-side sessions (only the token's
+  hash is stored) in an HttpOnly, Secure, SameSite cookie scoped to the app's
+  path.
+- Roles: `admin` (users, AI settings, the schedule) and `member`.
+- **The household sees everything**: every signed-in user can read every
+  user's training (the app is built for people who train together). Writes
+  are to your own data, unless you are an admin. Connecting a Garmin account
+  is always the owner's alone.
+- Every route is declared in one table with a policy (`Public`, `AnyUser`,
+  `Data`, `Self`, `Admin`) and enforced by one guard; handlers read the user
+  a request is about only from the guard. A test generated from the table
+  checks every route, method and kind of caller.
+- Accounts are created with `api create-user` or the admin page; there is no
+  self sign-up.
+
+## AI
+
+Providers (with encrypted keys), the model, effort and refusal fallback for
+each route, a backup provider, and a monthly spend limit per user are set in
+the admin page and stored in Postgres. The planner service holds no keys or
+settings: the API sends the attempts to make with every request. Costs are
+computed by the API from token counts and checked against the limit before
+every call.
+
+| Route | Default | Why |
+|---|---|---|
+| assessment, block, onboard, revision | Opus 5.5 | rare calls whose answer sets weeks or months of direction |
+| week, chat, prediction | Sonnet 5.5 | frequent, inside an envelope the formulas already fixed |
+| adjust | Haiku 5.5 | small and mechanical |
+
+Names and contact details are stripped before anything leaves for a provider
+(`internal/redact.go` says what it removes and what it deliberately keeps).
+
+## Garmin
+
+Each athlete connects their own account in the app; the password is exchanged
+for a token and never stored. The API syncs every user daily at 04:00 and
+polls through the day; the weekly readiness assessment runs only after that
+day's sync, so it never judges yesterday's data. A file import (`.fit`, CSV,
+or a full export `.zip`) is the fallback when Garmin's sign-in changes.
+
+## Devices
+
+The smart water coaster (a load-cell coaster that logs drinks) posts to a
+separate intake port that the ingress never routes, with a per-device token
+created in the app. A device logs for its owner only.
+
+## Deployment
+
+Kubernetes (written for k3s with Traefik): a kustomize base in
+[`deploy/k8s/base`](../deploy/k8s/base) plus an overlay for your host and
+storage. Every pod runs non-root with a read-only root filesystem under Pod
+Security `restricted`; images are pinned by digest; NetworkPolicies deny
+everything except the paths drawn above, and only the two Python services
+reach the internet (public addresses on 443). A nightly job dumps the
+database next to the Garmin tokens. See [deploy/README.md](../deploy/README.md).

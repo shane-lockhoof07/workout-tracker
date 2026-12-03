@@ -1,0 +1,119 @@
+# The two Python services. Only the API reaches them (network-policies.yaml);
+# only they reach the internet.
+apiVersion: v1
+kind: Service
+metadata:
+  name: garmin
+  namespace: workout-tracker
+spec:
+  type: ClusterIP
+  selector: { app: garmin }
+  ports:
+    - { port: 8000, targetPort: 8000 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: garmin
+  namespace: workout-tracker
+spec:
+  # One: two replicas would contend over the same token files.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: { app: garmin }
+  template:
+    metadata:
+      labels: { app: garmin }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        # Must own the token files on the volume (an overlay may set it to
+        # match existing files).
+        runAsUser: 65532
+        runAsGroup: 65532
+        fsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: garmin
+          image: localhost:32000/workout-garmin:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8000
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          env:
+            - { name: GARTH_HOME, value: /data/garth }
+          volumeMounts:
+            - { name: storage, mountPath: /data/garth, subPath: garth }
+            - { name: tmp, mountPath: /tmp }
+          readinessProbe:
+            httpGet: { path: /health, port: 8000 }
+            initialDelaySeconds: 5
+            periodSeconds: 20
+          resources:
+            requests: { memory: 96Mi, cpu: 25m }
+            limits: { memory: 768Mi, cpu: "1" }
+      volumes:
+        - name: storage
+          persistentVolumeClaim: { claimName: workout-storage }
+        - name: tmp
+          emptyDir: { sizeLimit: 512Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: planner
+  namespace: workout-tracker
+spec:
+  type: ClusterIP
+  selector: { app: planner }
+  ports:
+    - { port: 8000, targetPort: 8000 }
+---
+# Stateless: no keys, no settings. The API sends both with every request.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: planner
+  namespace: workout-tracker
+spec:
+  replicas: 1
+  selector:
+    matchLabels: { app: planner }
+  template:
+    metadata:
+      labels: { app: planner }
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile: { type: RuntimeDefault }
+      containers:
+        - name: planner
+          image: localhost:32000/workout-planner:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8000
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: ["ALL"] }
+          volumeMounts:
+            - { name: tmp, mountPath: /tmp }
+          readinessProbe:
+            httpGet: { path: /health, port: 8000 }
+            initialDelaySeconds: 3
+            periodSeconds: 20
+          resources:
+            requests: { memory: 128Mi, cpu: 25m }
+            limits: { memory: 512Mi, cpu: "1" }
+      volumes:
+        - name: tmp
+          emptyDir: { sizeLimit: 64Mi }

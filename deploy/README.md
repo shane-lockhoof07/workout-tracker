@@ -1,0 +1,105 @@
+# Deploying
+
+Written for a single-node k3s cluster (Traefik ingress, the local-path
+storage class, a registry on `localhost:32000`), but the manifests are plain
+Kubernetes. To try it on one machine first, use Docker Compose (see the main
+README).
+
+## Layout
+
+```
+deploy/k8s/base/         the app: namespace, Postgres, API, services, web,
+                         ingress, NetworkPolicies, nightly dump
+deploy/k8s/demo/         a public demo on generated data, own namespace
+deploy/k8s/secrets.example.yaml
+deploy/k8s-update.sh     build, push, apply, restart
+```
+
+Keep your hostname and storage choices in an overlay outside this repository:
+
+```yaml
+# my-overlay/kustomization.yaml
+resources:
+  - ../workout-tracker/deploy/k8s/base
+patches:
+  - target: { kind: Ingress, name: workout-tracker }
+    patch: |
+      - op: replace
+        path: /spec/rules/0/host
+        value: workouts.my-home.lan
+```
+
+Bind `workout-storage` (Garmin tokens and the nightly dumps) to mirrored
+disks if you have them: losing the tokens means everyone signs in to Garmin
+again.
+
+## First install
+
+1. **Secrets.** Create `workout-db` and `workout-api` as described in
+   [`k8s/secrets.example.yaml`](k8s/secrets.example.yaml) (or keep them
+   encrypted with sops in your overlay repository).
+2. **Deploy.**
+   ```bash
+   deploy/k8s-update.sh --overlay ../my-overlay
+   ```
+3. **The first administrator.**
+   ```bash
+   kubectl exec -it -n workout-tracker deploy/api -- /api create-user \
+     --username you --name "Your Name" --admin
+   ```
+   Then sign in at `https://<host>/workouts/`, add the other people under
+   Admin > Users, and add an AI provider under Admin > AI (or leave
+   `anthropic-api-key` in the Secret to use the environment key).
+
+Each person then connects their own Garmin account from the Garmin button in
+the top bar.
+
+## Updates
+
+```bash
+deploy/k8s-update.sh --overlay ../my-overlay              # everything
+deploy/k8s-update.sh --overlay ../my-overlay --only api   # one component
+```
+
+Migrations run when the API starts, each in a transaction; a failed one stops
+the API rather than serve a half-migrated database.
+
+## Devices (the coaster)
+
+The intake port (8081 on the `api` Service) is not routed by the ingress, and
+the base NetworkPolicy admits nobody to it. Add an ingress rule to the `api`
+policy for where your devices connect from (for example a NodePort and your
+LAN's address range), then create a token for each device under Account >
+Devices.
+
+## Backups and restore
+
+The `db-backup` CronJob writes `workout_tracker-<date>.dump` to the storage
+volume's `_db/` directory at 04:30 and keeps 14. Restore one into an empty
+database:
+
+```bash
+pg_restore --no-owner --no-privileges -d workout_tracker workout_tracker-<date>.dump
+```
+
+`/api verify` (with `SOURCE_DATABASE_URL` and `DATABASE_URL` set) compares two
+databases table by table, row counts and contents, which is how a restore or
+a move to a new server is checked.
+
+## Master key rotation
+
+```bash
+kubectl exec -n workout-tracker deploy/api -- /api new-master-key
+# add it to master-keys as "1:<old>,2:<new>", restart the API, then:
+kubectl exec -n workout-tracker deploy/api -- /api reencrypt
+# once it reports every key re-encrypted, remove "1:<old>"
+```
+
+## Demo
+
+```bash
+kubectl apply -f deploy/k8s/demo/demo.yaml   # set the host first
+```
+
+Generated data, published demo accounts, per-address request limits; a
+restart resets it. It shares nothing with a real deployment.

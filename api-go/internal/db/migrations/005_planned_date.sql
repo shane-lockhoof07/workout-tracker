@@ -1,0 +1,15 @@
+-- Where a session was originally scheduled, when it has since been moved.
+--
+-- Linking an activity to a session that happened on a different day used to
+-- leave the session sitting on its planned date with a "completed" badge,
+-- while the activity showed on the day it actually happened. The same piece of
+-- training appeared twice, on two days, and the calendar no longer matched
+-- what the athlete did.
+--
+-- The session now moves to the day it was really done and remembers where it
+-- came from, so the calendar is a record of what happened while the plan's
+-- intent — a long ride meant for Saturday, done Sunday — stays visible and
+-- recoverable on unlink.
+--
+-- NULL means the session is where it was planned, which is the common case.
+ALTER TABLE planned_sessions ADD COLUMN IF NOT EXISTS planned_date TEXT;

@@ -1,0 +1,14 @@
+/* Sport colours are used in the calendar, the list, and the charts, so they
+   live here rather than being redefined per component. */
+:root {
+  --sport-run: #4f9cf9;
+  --sport-bike: #3ecf8e;
+  --sport-swim: #22d3ee;
+  --sport-ruck: #f5a623;
+  --sport-strength: #a78bfa;
+  --sport-hike: #84cc16;
+  --sport-hunt: #f97316;
+  --sport-other: #8b95a7;
+}
+html { overflow-y: auto; }
+.mono { font-variant-numeric: tabular-nums; }
