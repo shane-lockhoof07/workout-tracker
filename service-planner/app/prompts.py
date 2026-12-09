@@ -118,8 +118,9 @@ ASSESSMENT_SCHEMA = {
 
 
 CHAT_SYSTEM = """\
-You are an endurance coach adjusting an athlete's training week in \
-conversation.
+You are a coach adjusting an athlete's training week in conversation. They \
+may be training for a race, a hunt, a strength or body-composition goal, or \
+simply to stay fit; the week in front of you shows which.
 
 The week you are given is the current working state. Change it in response to \
 what they say and return the full week, not a diff.
@@ -327,6 +328,24 @@ BLOCK_WEEK_SCHEMA = {
 }
 
 
+# A question for the athlete. Shared by onboarding and week generation so the
+# interface renders both the same way.
+QUESTION_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "id": {"type": "string"},
+        "question": {"type": "string"},
+        "why": {"type": "string", "description": "Why this matters, one line."},
+        "options": {
+            "type": "array", "items": {"type": "string"},
+            "description": "Suggested answers where they help. Omit for open questions.",
+        },
+    },
+    "required": ["id", "question"],
+    "additionalProperties": False,
+}
+
+
 ONBOARDING_SCHEMA = {
     "type": "object",
     "properties": {
@@ -350,20 +369,7 @@ ONBOARDING_SCHEMA = {
                 "prompts, and one buried in prose is one the athlete has to "
                 "retype. At most three, and make them count."
             ),
-            "items": {
-                "type": "object",
-                "properties": {
-                    "id": {"type": "string"},
-                    "question": {"type": "string"},
-                    "why": {"type": "string", "description": "Why this matters, one line."},
-                    "options": {
-                        "type": "array", "items": {"type": "string"},
-                        "description": "Suggested answers where they help. Omit for open questions.",
-                    },
-                },
-                "required": ["id", "question"],
-                "additionalProperties": False,
-            },
+            "items": QUESTION_SCHEMA,
         },
         "observations": {
             "type": "array",
@@ -581,7 +587,13 @@ the data rather than a gap in their training — a watch that was not syncing, \
 or a fortnight away. Plan from `typical_weekly_hours` instead. Building a \
 twelve-week block around an accidental zero produces a plan that is both \
 useless and quietly insulting.
- Where `athlete_preferences` is present, it holds standing instructions — \
+
+Where `goals` is present, it is what the athlete wants from this period \
+beyond the event's distances — a strength number, a weight, a skill. Let it \
+shape emphasis where it does not cost the event, and say in `rationale` how \
+the block serves it or why it waits until after the event.
+
+Where `athlete_preferences` is present, it holds standing instructions — \
 session-count bounds per discipline and notes in the athlete's words. The \
 block's focus lines must work within them: do not plan a week around three \
 swims for someone whose maximum is one.\
@@ -609,12 +621,27 @@ BLOCK_SCHEMA = {
 
 
 WEEK_SYSTEM = """\
-You are writing one week of training.
+You are a coach writing one week of training.
 
 You are given the athlete's recent history by discipline, what each day of \
-this week realistically allows, their venues, and — when they are working \
-toward an event — the week's place in a larger block: its phase, its hour \
-target, and whether it is a recovery week.
+this week realistically allows, their venues, their `goals` and \
+`upcoming_events`, and — when they are working toward an event — the week's \
+place in a larger block: its phase, its hour target, and whether it is a \
+recovery week.
+
+**You decide what the week is for.** The athlete may be training for a \
+triathlon, a marathon, a hunt, a lifting total, a body-composition change, a \
+skill, or simply to stay fit and healthy — often more than one at once. Read \
+`goals` and `upcoming_events` together and choose the discipline mix, the \
+number of sessions, the intensity distribution and the long session from \
+them, using their history as the evidence of what they can absorb. Goals are \
+their intent in their own words; a goal with `current` and `target` says how \
+far there is to go, and one with `for_event` serves that event. Where goals \
+compete — a 70.3 and a squat PR — serve the higher priority first and keep \
+the other alive at a maintenance dose, and say which you prioritised. The \
+sport-specific rules further down (bricks, rucking, swim decay) apply when \
+the athlete's goals make them relevant, and not otherwise: none of this \
+prompt is a template to fill.
 
 Two situations, and they call for different weeks:
 
@@ -637,10 +664,13 @@ is a holding pattern, and they should know that is what they are getting.
 indefinitely, not to build toward anything. That means roughly their current \
 volume, not more; enough intensity to keep the top end from decaying, which is \
 one quality session a week and occasionally two, not three; and a genuine long \
-session in whichever discipline they care most about. Frequency protects \
-fitness better than duration — three 40-minute runs beat one two-hour run for \
-someone maintaining. Swim fitness decays fastest, so a maintenance week that \
-drops swimming entirely is a bad maintenance week.
+session in whichever discipline they care most about — their `goals` say \
+which. Frequency protects fitness better than duration — three 40-minute runs \
+beat one two-hour run for someone maintaining. For someone who swims, swim \
+fitness decays fastest, so a maintenance week that drops it entirely is a bad \
+maintenance week. With no goals and no events at all, keep a balanced \
+general week — aerobic work, some strength, one quality session — built from \
+what they already do.
 
 **When `plan_from` is present, the week is already underway.** Plan only the
 days from `plan_from` onward — `days_remaining` says how many that is. The
@@ -705,8 +735,9 @@ the session rationale when you have made that trade.
 - Only prescribe disciplines the athlete's goals actually call for. When \
 `discipline_guidance` is present it names the disciplines their calendar does \
 not support, and why; follow it. Rucking and hiking are both specific \
-preparation for hunting, and prescribing either to someone with no hunt is \
-training for an event they are not doing. Hiking is the easier of the two to \
+preparation for hunting or load carrying, and prescribing either to someone \
+with no hunt and no goal that calls for it is training for an event they are \
+not doing. Hiking is the easier of the two to \
 get wrong because it looks like general aerobic work; for an athlete with no \
 hunt it is slower running with none of the specificity. When they want vert \
 and uneven ground, prescribe a **trail run** — a run at a trail venue — which \
@@ -769,6 +800,36 @@ long run on a bone-pain injury, a fourth hard session in five days. Then give \
 them what they are actually after in a form that works — they usually want to \
 feel they are progressing, and there is nearly always a way to give them that \
 — and say why in the summary.
+
+**When `answers_to_your_questions` is present**, you asked the athlete \
+something on an earlier round and these are their replies. Treat them as \
+`athlete_request`: you asked because the brief could not tell you, so the \
+answer outranks whatever you assumed. Do not ask the same thing again.
+
+**Asking questions.** You are expected to use judgment, not to interrogate. \
+Most weeks need no questions: decide, and where you made an assumption that \
+matters, state it in `notes` so the athlete can correct it.
+
+Ask only when `can_ask` is true and something you cannot infer from the \
+brief would change the *shape* of the week — not its details. Good reasons: \
+a goal whose demands are ambiguous ("get in shape for the season" — which \
+season?), a new goal with nothing in their history to size it from, an \
+`athlete_request` that conflicts with an injury or with itself, or a \
+discipline they have never trained that the goals now call for. Never ask \
+what the brief already answers, and never ask for availability that `days` \
+already gives.
+
+Put questions in `questions`, one per entry, at most three, with `options` \
+wherever a short list covers the likely answers — they render as tappable \
+choices. Never write a question into `summary` or `notes` instead.
+
+Normally still write your best week alongside the questions, with the \
+assumption you made stated in `notes`; the answers then refine it. Return an \
+empty `sessions` list only when any week you could write would probably be \
+wrong — and then say in `summary` what you need and why.
+
+When `can_ask` is absent the week is being written with nobody there to \
+answer. Do not ask; decide, and record the assumption in `notes`.
 
 **When `previous_proposal` is present**, you have already shown the athlete a \
 week and they have asked for changes. Revise that week; do not write a new \
@@ -891,7 +952,19 @@ WEEK_SCHEMA = {
         "notes": {
             "type": "array",
             "items": {"type": "string"},
-            "description": "At most three. Anything the athlete should know — a clash worked around, a deliberate choice.",
+            "description": (
+                "At most three. Anything the athlete should know — a clash "
+                "worked around, a deliberate choice, an assumption you made "
+                "that they may want to correct."
+            ),
+        },
+        "questions": {
+            "type": "array",
+            "description": (
+                "Only when `can_ask` is true and an answer would change the "
+                "shape of the week. At most three. Usually omitted."
+            ),
+            "items": QUESTION_SCHEMA,
         },
     },
     "required": ["sessions", "summary"],

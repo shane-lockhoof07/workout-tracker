@@ -87,6 +87,25 @@ type WeekBrief struct {
 	// know the difference between "nothing to train for" and "something to
 	// train for that nobody has planned yet".
 	UpcomingEvents []map[string]any `json:"upcoming_events,omitempty"`
+	// Goals are the athlete's current goals — what they are training toward
+	// beyond any one event: a strength number, a body-composition change, a
+	// skill, a habit. Past and inactive goals are left out.
+	//
+	// They are what lets the planner decide the week's shape itself rather
+	// than following a fixed template: someone whose only goal is a first
+	// pull-up and someone with a 70.3 in twelve weeks need different weeks
+	// even at the same hours, and nothing else in the brief says which this
+	// is.
+	Goals []map[string]any `json:"goals,omitempty"`
+	// CanAsk says the athlete is at the screen and can answer questions
+	// before the week is saved. False when weeks are written unattended
+	// (filling a block, the weekly revision), where a question would have
+	// nobody to answer it and the model must decide on its own.
+	CanAsk bool `json:"can_ask,omitempty"`
+	// Answers are the athlete's replies to questions the planner asked on
+	// an earlier round, paired with the questions. They are as strong as
+	// AthleteRequest: the planner asked because it could not tell.
+	Answers []WeekAnswer `json:"answers_to_your_questions,omitempty"`
 	// AthleteRequest is what the athlete typed into the generate dialog —
 	// "fewer swims, more bikes", "keep Saturday free", "my knee is sore".
 	// Their own words rather than a parsed intent: the model reads nuance
@@ -109,6 +128,22 @@ type WeekBrief struct {
 	Venues       []map[string]any  `json:"venues"`
 	Units        string            `json:"units"`
 	Note         string            `json:"note,omitempty"`
+}
+
+// WeekQuestion is something the planner needs the athlete to answer before
+// it can write a week it is confident in. Same shape as onboarding's, so the
+// interface renders both the same way.
+type WeekQuestion struct {
+	ID       string   `json:"id"`
+	Question string   `json:"question"`
+	Why      string   `json:"why,omitempty"`
+	Options  []string `json:"options,omitempty"`
+}
+
+// WeekAnswer is one answered question, sent back with the next round.
+type WeekAnswer struct {
+	Question string `json:"question"`
+	Answer   string `json:"answer"`
 }
 
 // DayAvailability is one day's windows, as the model sees them.
@@ -364,10 +399,14 @@ type WeekResult struct {
 	Sessions []PlannedSession `json:"sessions"`
 	Summary  string           `json:"summary"`
 	Notes    []string         `json:"notes,omitempty"`
-	Provider string           `json:"provider,omitempty"`
-	Model    string           `json:"model,omitempty"`
-	CostUSD  float64          `json:"cost_usd,omitempty"`
-	Stubbed  bool             `json:"stubbed"`
+	// Questions the planner wants answered. With sessions, the week is its
+	// best guess and the answers refine it; without, it could not write a
+	// sensible week until it knows.
+	Questions []WeekQuestion `json:"questions,omitempty"`
+	Provider  string         `json:"provider,omitempty"`
+	Model     string         `json:"model,omitempty"`
+	CostUSD   float64        `json:"cost_usd,omitempty"`
+	Stubbed   bool           `json:"stubbed"`
 	// StubReason says why the built-in generator was used instead of a model.
 	//
 	// The fallback exists so a planner outage still produces a usable week,
@@ -621,11 +660,13 @@ func (a *API) GenerateOneWeek(in GenerateWeekInput) (*WeekResult, []string) {
 		in.Event, in.Activities, in.LastWeek, in.Shifts, in.Blocks, in.Now)
 	brief.Compliance = complianceSummary(a.complianceFor(in.User.ID, PlanningLookbackWeeks))
 	brief.VolumeTrend = summariseVolumeTrend(in.Activities, in.WeekStart, PlanningLookbackWeeks)
-	brief.Disciplines = disciplineGuidanceOrNil(a.S.Events(in.User.ID))
+	events, goals := a.liveEvents(in.User.ID), a.liveGoals(in.User.ID)
+	brief.Disciplines = disciplineGuidanceOrNil(events, goals...)
 	brief.Performance = a.performanceFor(in.User.ID, in.User)
 	brief.Preferences = a.preferencesFor(in.User.ID)
 	pruneVenues(&brief)
-	brief.UpcomingEvents = upcomingEventsFor(a.S.Events(in.User.ID), in.WeekStart)
+	brief.UpcomingEvents = upcomingEventsFor(events, in.WeekStart)
+	brief.Goals = goalsForBrief(goals, events)
 
 	var result *WeekResult
 	if a.Planner != nil {
@@ -633,6 +674,7 @@ func (a *API) GenerateOneWeek(in GenerateWeekInput) (*WeekResult, []string) {
 		if in.Event != nil && brief.Event != nil {
 			brief.Event["name"] = red.Text(in.Event.Name)
 		}
+		redactWeekFreeText(red, &brief)
 		res, err := a.Planner.GenerateWeek(brief)
 		if err != nil {
 			log.Printf("week %s: generation failed, using the built-in generator: %v",
@@ -644,6 +686,9 @@ func (a *API) GenerateOneWeek(in GenerateWeekInput) (*WeekResult, []string) {
 				res.Sessions[i].Rationale = red.Restore(res.Sessions[i].Rationale)
 			}
 			res.Summary = red.Restore(res.Summary)
+			// Nobody is at the screen to answer: a week written unattended
+			// decides for itself, so any questions are dropped.
+			res.Questions = nil
 			result = res
 		}
 	}
@@ -658,7 +703,7 @@ func (a *API) GenerateOneWeek(in GenerateWeekInput) (*WeekResult, []string) {
 	// the session, and one inappropriate discipline is not a reason to discard
 	// an otherwise good week. Surfacing it is enough.
 	problems = append(problems,
-		UnjustifiedSessions(sessions, a.S.Events(in.User.ID))...)
+		UnjustifiedSessions(sessions, events, goals...)...)
 
 	return result, problems
 }
@@ -766,7 +811,7 @@ func upcomingEventsFor(events []Event, weekStart string) []map[string]any {
 	var future []dated
 	for _, e := range events {
 		d, err := time.Parse("2006-01-02", e.Date)
-		if err != nil || d.Before(start) {
+		if err != nil || eventIsPast(e, weekStart) {
 			continue
 		}
 		future = append(future, dated{e, d})
@@ -786,6 +831,17 @@ func upcomingEventsFor(events []Event, weekStart string) []map[string]any {
 			"days_away":  days,
 			"weeks_away": days / 7,
 		})
+		// What the athlete wrote about it — "drawing a late-season elk tag",
+		// "hilly, usually hot" — which is often what decides how to train.
+		if f.ev.Notes != "" {
+			out[len(out)-1]["notes"] = f.ev.Notes
+		}
+		if f.ev.EndDate != "" && f.ev.EndDate != f.ev.Date {
+			out[len(out)-1]["end_date"] = f.ev.EndDate
+		}
+		if days < 0 {
+			out[len(out)-1]["in_progress"] = true
+		}
 	}
 	if len(out) == 0 {
 		return nil
@@ -1007,4 +1063,37 @@ func pruneVenues(b *WeekBrief) {
 		kept = append(kept, v)
 	}
 	b.Venues = kept
+}
+
+// redactWeekFreeText strips identity from the parts of a week brief the
+// athlete wrote: event names and notes, goals, their request, and their
+// answers. Everything else in the brief is numbers and dates.
+func redactWeekFreeText(red *Redactor, b *WeekBrief) {
+	for i := range b.UpcomingEvents {
+		b.UpcomingEvents[i] = red.RedactMap(b.UpcomingEvents[i])
+	}
+	for i := range b.Goals {
+		b.Goals[i] = red.RedactMap(b.Goals[i])
+	}
+	b.AthleteRequest = red.Text(b.AthleteRequest)
+	for i := range b.Answers {
+		b.Answers[i].Question = red.Text(b.Answers[i].Question)
+		b.Answers[i].Answer = red.Text(b.Answers[i].Answer)
+	}
+}
+
+// restoreWeekQuestions puts real names back into the planner's questions,
+// which are shown to the athlete as written.
+func restoreWeekQuestions(red *Redactor, res *WeekResult) {
+	for i := range res.Questions {
+		q := &res.Questions[i]
+		q.Question = red.Restore(q.Question)
+		q.Why = red.Restore(q.Why)
+		for j := range q.Options {
+			q.Options[j] = red.Restore(q.Options[j])
+		}
+	}
+	for i := range res.Notes {
+		res.Notes[i] = red.Restore(res.Notes[i])
+	}
 }

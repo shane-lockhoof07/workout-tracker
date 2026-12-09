@@ -1029,7 +1029,10 @@ func (a *API) readinessRaw(uid int) []EventReadiness {
 	targets := a.S.Targets(uid)
 
 	var out []EventReadiness
-	for _, ev := range a.S.Events(uid) {
+	// Only events still ahead. A finished race has nothing left to be ready
+	// for, and listing it put a months-old event at the top of the dashboard
+	// as the "next" one.
+	for _, ev := range a.liveEvents(uid) {
 		var evTargets []Target
 		for _, t := range targets {
 			if t.EventID == ev.ID {
@@ -1486,7 +1489,7 @@ func (a *API) assessAll(uid int) ([]ReadinessAssessment, error) {
 
 	weeklyMin := WeeklyMinutesByDiscipline(acts, now.AddDate(0, 0, -56))
 	compliance := a.complianceFor(uid, 4)
-	goals := a.S.Goals(uid)
+	goals := a.liveGoals(uid)
 	metrics := a.S.Metrics(uid)
 
 	totalMin := 0
@@ -2672,8 +2675,14 @@ func (a *API) designBlock(uid int, user User, ev *Event, base TrainingBlock,
 	// where the discipline mix is decided, so leaving this to the week prompt
 	// alone meant every week inherited a ruck emphasis the athlete had no
 	// event to justify.
-	if g := disciplineGuidanceOrNil(a.S.Events(uid)); g != nil {
+	liveEv, liveGoals := a.liveEvents(uid), a.liveGoals(uid)
+	if g := disciplineGuidanceOrNil(liveEv, liveGoals...); g != nil {
 		brief["discipline_guidance"] = g
+	}
+	// The athlete's goals, so the block's emphasis serves what they actually
+	// want and not only the event's distances.
+	if g := goalsForBrief(liveGoals, liveEv); len(g) > 0 {
+		brief["goals"] = g
 	}
 
 	// Say plainly when there is not enough history to plan from.
@@ -3106,8 +3115,11 @@ func (a *API) trainingProfile(uid int) map[string]any {
 		recovery["avg_hrv_ms"] = int(hrv / n)
 	}
 
+	// Only events still ahead: a finished race is history, and it read to
+	// the model as something to train for.
+	liveEv, liveGoals := a.liveEvents(uid), a.liveGoals(uid)
 	var events []map[string]any
-	for _, e := range a.S.Events(uid) {
+	for _, e := range liveEv {
 		d, _ := time.Parse("2006-01-02", e.Date)
 		events = append(events, map[string]any{
 			"name": e.Name, "kind": e.Kind, "date": e.Date,
@@ -3190,7 +3202,8 @@ func (a *API) trainingProfile(uid int) map[string]any {
 		"current_load":          LatestLoad(loadPts),
 		"recovery":              recovery,
 		"events":                events,
-		"discipline_guidance":   disciplineGuidance(a.S.Events(uid)),
+		"goals":                 goalsForBrief(liveGoals, liveEv),
+		"discipline_guidance":   disciplineGuidance(liveEv, liveGoals...),
 		"availability":          work,
 		"home_altitude_band":    altitudeBand(int(MetresToFeet(float64(user.HomeAltitudeM.Int())))),
 		"units":                 "imperial",
@@ -4120,6 +4133,9 @@ type weekPlanRequest struct {
 	// ProposalSummary travels with it, so a committed proposal keeps the
 	// summary the athlete read rather than acquiring a new one.
 	ProposalSummary string `json:"proposal_summary"`
+	// Answers are the athlete's replies to questions the planner asked on
+	// the previous round.
+	Answers []WeekAnswer `json:"answers"`
 }
 
 // weekPlanSetup is everything both the preview and the generation need.
@@ -4137,6 +4153,10 @@ type weekPlanSetup struct {
 	brief     WeekBrief
 	shifts    map[string]Shift
 	now       time.Time
+	// The athlete's events and goals that are not over yet — the only ones
+	// that should shape a week.
+	events []Event
+	goals  []Goal
 }
 
 // prepareWeekPlan assembles the context for one week.
@@ -4238,11 +4258,13 @@ func (a *API) prepareWeekPlan(uid int, weekStart string) (*weekPlanSetup, error)
 		lastWeek, s.shifts, a.S.Blocks(uid), now)
 	s.brief.Compliance = complianceSummary(a.complianceFor(uid, PlanningLookbackWeeks))
 	s.brief.VolumeTrend = summariseVolumeTrend(acts, weekStart, PlanningLookbackWeeks)
-	s.brief.Disciplines = disciplineGuidanceOrNil(a.S.Events(uid))
+	s.events, s.goals = a.liveEvents(uid), a.liveGoals(uid)
+	s.brief.Disciplines = disciplineGuidanceOrNil(s.events, s.goals...)
 	s.brief.Performance = a.performanceFor(uid, s.user)
 	s.brief.Preferences = a.preferencesFor(uid)
 	pruneVenues(&s.brief)
-	s.brief.UpcomingEvents = upcomingEventsFor(a.S.Events(uid), weekStart)
+	s.brief.UpcomingEvents = upcomingEventsFor(s.events, weekStart)
+	s.brief.Goals = goalsForBrief(s.goals, s.events)
 
 	// Mid-week regeneration plans the days that are left, not the whole week.
 	if todayS > weekStart && todayS <= weekEnd {
@@ -4315,6 +4337,17 @@ func (a *API) generateWeek(w http.ResponseWriter, r *http.Request) {
 	} else {
 		brief := setup.brief
 		brief.AthleteRequest = strings.TrimSpace(body.Context)
+		// Proposing is the dialog: the athlete is there to answer. A commit
+		// without a proposal is a one-shot write, where nobody is.
+		brief.CanAsk = !commit
+		for _, ans := range body.Answers {
+			if strings.TrimSpace(ans.Answer) != "" {
+				brief.Answers = append(brief.Answers, WeekAnswer{
+					Question: strings.TrimSpace(ans.Question),
+					Answer:   strings.TrimSpace(ans.Answer),
+				})
+			}
+		}
 		// A week being refined goes back with the proposal attached, so the
 		// model revises what it wrote rather than starting over and losing
 		// everything the athlete did not object to.
@@ -4325,13 +4358,31 @@ func (a *API) generateWeek(w http.ResponseWriter, r *http.Request) {
 	}
 
 	sessions, problems := validateWeekSessionsFrom(result.Sessions, weekStart, setup.brief.PlanFrom)
+	// The planner could not write a week it believed in without knowing
+	// something only the athlete can say. That is an answer, not a failure:
+	// hand the questions back and write nothing.
+	if len(sessions) == 0 && len(result.Questions) > 0 && !commit {
+		writeJSON(w, 200, map[string]any{
+			"week_start": weekStart,
+			"mode":       setup.brief.Mode,
+			"sessions":   []PlannedSession{},
+			"questions":  result.Questions,
+			"summary":    result.Summary,
+			"notes":      result.Notes,
+			"model":      result.Model,
+			"cost_usd":   result.CostUSD,
+			"proposed":   true,
+			"asking":     true,
+		})
+		return
+	}
 	if len(sessions) == 0 {
 		writeJSON(w, 502, map[string]any{
 			"error": "no usable sessions were produced", "problems": problems,
 		})
 		return
 	}
-	problems = append(problems, UnjustifiedSessions(sessions, a.S.Events(uid))...)
+	problems = append(problems, UnjustifiedSessions(sessions, setup.events, setup.goals...)...)
 
 	refs := a.S.Refs(uid)
 	// Score even when proposing: the athlete is shown the quality score and
@@ -4356,6 +4407,7 @@ func (a *API) generateWeek(w http.ResponseWriter, r *http.Request) {
 		"sessions":       sessions,
 		"summary":        result.Summary,
 		"notes":          result.Notes,
+		"questions":      result.Questions,
 		"quality_score":  score,
 		"warnings":       warnings,
 		"repaired":       problems,
@@ -4408,7 +4460,7 @@ func (a *API) runWeekGeneration(uid int, setup *weekPlanSetup, brief WeekBrief) 
 		// redacted like any other free text. So does a proposal being
 		// refined: its titles and descriptions have already had real names
 		// restored into them on the way out.
-		brief.AthleteRequest = red.Text(brief.AthleteRequest)
+		redactWeekFreeText(red, &brief)
 		if len(brief.PreviousProposal) > 0 {
 			brief.PreviousProposal = red.RedactSessions(brief.PreviousProposal)
 		}
@@ -4428,6 +4480,7 @@ func (a *API) runWeekGeneration(uid int, setup *weekPlanSetup, brief WeekBrief) 
 				res.Sessions[i].Rationale = red.Restore(res.Sessions[i].Rationale)
 			}
 			res.Summary = red.Restore(res.Summary)
+			restoreWeekQuestions(red, res)
 			return res
 		}
 	}

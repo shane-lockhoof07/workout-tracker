@@ -185,9 +185,10 @@ export const api = {
     http.get('/jobs', { params: withUser({ kind, key }) }).then(r => r.data.job),
   ackJob: (id, user = currentUser.value) =>
     http.post(`/jobs/${id}/ack`, {}, { params: { user } }).then(r => r.data),
-  startProposeWeek: (weekStart, context, proposal) =>
+  // answers: [{ question, answer }] replying to the planner's last questions.
+  startProposeWeek: (weekStart, context, proposal, answers = []) =>
     startJob('post', '/plan/week',
-      { week_start: weekStart, mode: 'propose', context, proposal }),
+      { week_start: weekStart, mode: 'propose', context, proposal, answers }),
   startPreviewBlock: (eventId, peakHours) =>
     startJob('get', '/blocks/preview', null,
       { event_id: eventId, peak_hours: peakHours }),

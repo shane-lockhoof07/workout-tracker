@@ -25,7 +25,18 @@ const snack = ref({ show: false, text: '', color: 'success' })
 // surfacing: with no block every generated week is a maintenance week, however
 // many races are on the calendar.
 const activeBlock = computed(() => blocks.value.find(b => b.status === 'active') || null)
-const hasFutureEvent = computed(() => events.value.some(e => e.date >= today))
+const hasFutureEvent = computed(() => events.value.some(e => !eventPast(e)))
+
+// Events and goals that have already happened are kept — their targets and
+// assessments are history — but hidden by default, and the planner no longer
+// sees them. A multi-day event (a week-long hunt) is current until it ends.
+const showPast = ref(false)
+function eventPast(e) { return (e.end_date || e.date) < today }
+function goalPast(g) {
+  if (g.target_date && g.target_date < today) return true
+  const ev = g.event_id && eventById.value[g.event_id]
+  return !!ev && eventPast(ev)
+}
 
 function onBlockBuilt(res) {
   snack.value = {
@@ -57,16 +68,31 @@ const eventById = computed(() =>
 )
 
 // Priority first, then nearest deadline — the order you'd actually work through.
-const sorted = computed(() =>
-  [...goals.value].sort((a, b) => {
+// Past goals follow, most recent first, when they are shown at all.
+const currentGoals = computed(() =>
+  goals.value.filter(g => !goalPast(g)).sort((a, b) => {
     if (a.priority !== b.priority) return a.priority.localeCompare(b.priority)
     return (a.target_date || '9999').localeCompare(b.target_date || '9999')
   })
 )
+const pastGoals = computed(() =>
+  goals.value.filter(goalPast)
+    .sort((a, b) => (b.target_date || '').localeCompare(a.target_date || ''))
+)
+const sorted = computed(() =>
+  showPast.value ? [...currentGoals.value, ...pastGoals.value] : currentGoals.value
+)
 
 const upcomingEvents = computed(() =>
-  [...events.value].sort((a, b) => a.date.localeCompare(b.date))
+  events.value.filter(e => !eventPast(e)).sort((a, b) => a.date.localeCompare(b.date))
 )
+const pastEvents = computed(() =>
+  events.value.filter(eventPast).sort((a, b) => b.date.localeCompare(a.date))
+)
+const visibleEvents = computed(() =>
+  showPast.value ? [...upcomingEvents.value, ...pastEvents.value] : upcomingEvents.value
+)
+const pastCount = computed(() => pastEvents.value.length + pastGoals.value.length)
 
 function progress(g) {
   if (!g.target_value) return null
@@ -92,6 +118,11 @@ function daysOut(date) {
       <v-icon icon="mdi-flag-checkered" size="18" color="primary" />
       <span class="text-body-1 font-weight-medium">Events</span>
       <v-spacer />
+      <v-btn
+        v-if="pastCount" size="small" variant="text"
+        :prepend-icon="showPast ? 'mdi-eye-off-outline' : 'mdi-history'"
+        @click="showPast = !showPast"
+      >{{ showPast ? 'Hide past' : `Show past (${pastCount})` }}</v-btn>
       <v-btn
         size="small" variant="flat" color="primary" prepend-icon="mdi-plus"
         @click="newEvent"
@@ -153,8 +184,11 @@ function daysOut(date) {
     <PlanPreferences />
 
     <v-row dense class="mb-6">
-      <v-col v-for="e in upcomingEvents" :key="e.id" cols="12" md="6" lg="4">
-        <v-card flat color="surface" border class="h-100 clickable" @click="editEvent(e)">
+      <v-col v-for="e in visibleEvents" :key="e.id" cols="12" md="6" lg="4">
+        <v-card
+          flat color="surface" border class="h-100 clickable"
+          :class="{ past: eventPast(e) }" @click="editEvent(e)"
+        >
           <v-card-text class="py-3">
             <div class="d-flex align-center ga-2 mb-1">
               <v-chip size="x-small" variant="tonal"
@@ -167,6 +201,7 @@ function daysOut(date) {
             <div class="text-caption text-medium-emphasis">
               {{ dateLabel(e.date) }}
               <span v-if="daysOut(e.date) >= 0"> · {{ daysOut(e.date) }} days</span>
+              <span v-else-if="!eventPast(e)"> · under way</span>
               <span v-else class="text-disabled"> · past</span>
             </div>
             <div class="text-caption text-medium-emphasis">
@@ -194,7 +229,9 @@ function daysOut(date) {
       <v-col v-if="!upcomingEvents.length" cols="12">
         <div class="empty text-center py-8">
           <v-icon icon="mdi-flag-outline" size="36" class="mb-2 d-block mx-auto text-disabled" />
-          <div class="text-body-2 text-medium-emphasis">No events yet</div>
+          <div class="text-body-2 text-medium-emphasis">
+            {{ pastEvents.length ? 'No upcoming events' : 'No events yet' }}
+          </div>
           <div class="text-caption text-disabled mb-3">
             Readiness scoring and race predictions need an event to aim at.
           </div>
@@ -222,7 +259,7 @@ function daysOut(date) {
       <v-list density="compact" bg-color="transparent">
         <v-list-item
           v-for="g in sorted" :key="g.id"
-          class="border-b py-3" @click="editGoal(g)"
+          class="border-b py-3" :class="{ past: goalPast(g) }" @click="editGoal(g)"
         >
           <template #prepend>
             <v-icon
@@ -237,6 +274,7 @@ function daysOut(date) {
             <v-chip size="x-small" variant="tonal"
               :color="g.priority === 'A' ? 'error' : g.priority === 'B' ? 'warning' : 'secondary'"
             >{{ g.priority }}</v-chip>
+            <v-chip v-if="goalPast(g)" size="x-small" variant="text" class="text-disabled">past</v-chip>
             <v-chip v-if="g.event_id && eventById[g.event_id]" size="x-small" variant="outlined">
               <v-icon icon="mdi-flag-checkered" size="10" start />
               {{ eventById[g.event_id].name }}
@@ -287,7 +325,9 @@ function daysOut(date) {
 
     <div v-else-if="!loading" class="empty text-center py-8">
       <v-icon icon="mdi-target" size="36" class="mb-2 d-block mx-auto text-disabled" />
-      <div class="text-body-2 text-medium-emphasis">No goals yet</div>
+      <div class="text-body-2 text-medium-emphasis">
+        {{ pastGoals.length ? 'No current goals' : 'No goals yet' }}
+      </div>
       <div class="text-caption text-disabled mb-3">
         Goals give the planner intent — what you're training toward, not just what you did.
       </div>
@@ -324,6 +364,7 @@ function daysOut(date) {
 .clickable:hover { border-color: rgba(255, 255, 255, 0.2); }
 .edit-hint { opacity: 0; transition: opacity .15s; }
 .clickable:hover .edit-hint, .v-list-item:hover .edit-hint { opacity: .5; }
+.past { opacity: .55; }
 .empty {
   background: rgba(255, 255, 255, 0.02);
   border: 1px dashed rgba(255, 255, 255, 0.1);

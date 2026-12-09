@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, watch } from 'vue'
 import { api } from '../lib/api'
-import { GOAL_KINDS, SPORTS } from '../lib/format'
+import { GOAL_KINDS, SPORTS, isoDate } from '../lib/format'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -77,9 +77,14 @@ const discItems = [
   ...Object.keys(SPORTS).filter(k => k !== 'other' && k !== 'hunt' && k !== 'hike')
     .map(k => ({ value: k, title: SPORTS[k].label })),
 ]
+// Only events still ahead can anchor a new goal; one already linked to a past
+// event keeps it, so editing an old goal does not silently unlink it.
+const todayIso = isoDate(new Date())
 const eventItems = computed(() => [
   { value: null, title: 'Not tied to an event' },
-  ...props.events.map(e => ({ value: e.id, title: `${e.name} (${e.date})` })),
+  ...props.events
+    .filter(e => (e.end_date || e.date) >= todayIso || e.id === props.goal?.event_id)
+    .map(e => ({ value: e.id, title: `${e.name} (${e.date})` })),
 ])
 </script>
 
