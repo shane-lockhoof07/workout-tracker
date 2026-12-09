@@ -307,10 +307,13 @@ def week(req: WeekRequest) -> dict[str, Any]:
     which, and the system prompt treats them differently — maintenance is not
     a small build.
     """
+    # Only the rules this athlete's situation calls for; see WEEK_SECTIONS.
+    system, rules = prompts.week_system(req.brief)
+    log.info("week prompt: %d sections (%s)", len(rules), ", ".join(rules))
     try:
         result = providers.call(
             ai=req.ai, route="week",
-            system=prompts.WEEK_SYSTEM,
+            system=system,
             prompt="Write this week.\n\n" + json.dumps(req.brief, indent=2),
             schema=prompts.WEEK_SCHEMA,
             max_tokens=week_budget(req.brief),
@@ -321,6 +324,9 @@ def week(req: WeekRequest) -> dict[str, Any]:
     return {
         **result.data,
         **providers.meta(result),
+        # Which rule sections were sent, so a surprising week can be traced
+        # to a rule that was (or was not) in the prompt.
+        "prompt_rules": rules,
     }
 
 

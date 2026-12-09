@@ -78,6 +78,20 @@ every call.
 Names and contact details are stripped before anything leaves for a provider
 (`internal/redact.go` says what it removes and what it deliberately keeps).
 
+The week prompt is assembled per brief rather than sent whole
+(`service-planner/app/prompts.py`, `WEEK_SECTIONS`): each rule carries the
+condition under which it applies (bricks only for a multi-sport event, shift
+rules only for shift days, strength rules only when strength is in play), so
+a simple athlete gets roughly a third of the full rulebook. The response's
+`prompt_rules` lists the sections that were sent.
+
+Admins keep a workout library (Admin > Workout library, table
+`workout_library`). For each week the API picks up to four entries whose
+sport is in play, whose phases include the week's, and whose tags best match
+the athlete's goals (`internal/library.go`), and sends them as
+`reference_workouts`: models of how to write a session, never a list to
+schedule.
+
 ## Garmin
 
 Each athlete connects their own account in the app; the password is exchanged

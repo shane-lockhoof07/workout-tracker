@@ -150,6 +150,7 @@ func serve() {
 		Jobs:        internal.NewJobRunner(store),
 		Auth:        authConfig(authStore),
 		AI:          aiStore(store),
+		Library:     libraryStore(store),
 	}
 	if redact {
 		log.Printf("PII redaction ON for outbound model calls")
@@ -341,6 +342,15 @@ func aiStore(store internal.Store) *ai.Store {
 		log.Printf("ai: no WT_MASTER_KEYS: provider keys cannot be saved in the app")
 	}
 	return &ai.Store{DB: pg.Conn(), Keys: keys}
+}
+
+// libraryStore is the workout library over the app's database, or held in
+// memory for the demo (where it starts empty and is lost on exit).
+func libraryStore(store internal.Store) internal.LibraryStore {
+	if pg, ok := store.(*db.Store); ok {
+		return &db.Library{DB: pg.Conn()}
+	}
+	return internal.NewMemLibrary()
 }
 
 // cleanSessions deletes expired sessions once a day.

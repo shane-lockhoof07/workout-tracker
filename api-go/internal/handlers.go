@@ -126,6 +126,9 @@ type API struct {
 	// AI holds the AI settings (providers, keys, routes, spend limits). Nil
 	// in the in-memory demo, where the planner is the deterministic one.
 	AI *ai.Store
+	// Library is the coach's workout library, offered to the week planner
+	// as examples. See library.go.
+	Library LibraryStore
 }
 
 // redactor builds a per-request redactor. Constructed per call rather than
@@ -4265,6 +4268,7 @@ func (a *API) prepareWeekPlan(uid int, weekStart string) (*weekPlanSetup, error)
 	pruneVenues(&s.brief)
 	s.brief.UpcomingEvents = upcomingEventsFor(s.events, weekStart)
 	s.brief.Goals = goalsForBrief(s.goals, s.events)
+	s.brief.ReferenceWorkouts = a.referenceWorkouts(&s.brief, s.ev)
 
 	// Mid-week regeneration plans the days that are left, not the whole week.
 	if todayS > weekStart && todayS <= weekEnd {

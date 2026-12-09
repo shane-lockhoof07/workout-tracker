@@ -1,8 +1,9 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { api, errorText, me, users as householdUsers } from '../lib/api'
+import WorkoutLibrary from '../components/WorkoutLibrary.vue'
 
-// Administration: accounts, AI settings, and the audit log. The server
+// Administration: accounts, AI settings, the workout library, and the audit log. The server
 // refuses all of it to non-admins; the menu entry is hidden for them too.
 
 const tab = ref('users')
@@ -134,6 +135,7 @@ const fmt = (d) => d ? new Date(d).toLocaleString() : '—'
       <v-tabs v-model="tab" class="mb-4" color="primary">
         <v-tab value="users">Users</v-tab>
         <v-tab value="ai">AI</v-tab>
+        <v-tab value="library">Workout library</v-tab>
         <v-tab value="audit" @click="loadAudit">Audit log</v-tab>
       </v-tabs>
       <v-alert v-if="error" type="error" variant="tonal" density="compact" class="mb-4" closable
@@ -288,6 +290,11 @@ const fmt = (d) => d ? new Date(d).toLocaleString() : '—'
               </v-table>
             </v-card>
           </template>
+        </v-window-item>
+
+        <!-- Workout library -->
+        <v-window-item value="library">
+          <WorkoutLibrary @error="error = $event; notice = ''" @notice="ok" />
         </v-window-item>
 
         <!-- Audit -->

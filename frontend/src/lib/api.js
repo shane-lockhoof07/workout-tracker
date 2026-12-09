@@ -171,6 +171,11 @@ export const api = {
     http.post(`/admin/users/${id}/password`, { password }).then(r => r.data),
   adminAudit: (limit = 200) => http.get('/admin/audit', { params: { limit } }).then(r => r.data),
   aiSettings: () => http.get('/admin/ai').then(r => r.data),
+  // The coach's workout library, offered to the week planner as examples.
+  libraryList: () => http.get('/admin/library').then(r => r.data),
+  libraryCreate: (w) => http.post('/admin/library', w).then(r => r.data),
+  libraryUpdate: (id, w) => http.patch(`/admin/library/${id}`, w).then(r => r.data),
+  libraryDelete: (id) => http.delete(`/admin/library/${id}`).then(r => r.data),
   aiCreateProvider: (p) => http.post('/admin/ai/providers', p).then(r => r.data),
   aiUpdateProvider: (id, p) => http.patch(`/admin/ai/providers/${id}`, p).then(r => r.data),
   aiDeleteProvider: (id) => http.delete(`/admin/ai/providers/${id}`).then(r => r.data),

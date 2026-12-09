@@ -106,6 +106,10 @@ type WeekBrief struct {
 	// an earlier round, paired with the questions. They are as strong as
 	// AthleteRequest: the planner asked because it could not tell.
 	Answers []WeekAnswer `json:"answers_to_your_questions,omitempty"`
+	// ReferenceWorkouts are sessions from the coach's library chosen for
+	// this athlete and this week, as models of how a session should be
+	// written. See library.go.
+	ReferenceWorkouts []map[string]any `json:"reference_workouts,omitempty"`
 	// AthleteRequest is what the athlete typed into the generate dialog —
 	// "fewer swims, more bikes", "keep Saturday free", "my knee is sore".
 	// Their own words rather than a parsed intent: the model reads nuance
@@ -667,6 +671,7 @@ func (a *API) GenerateOneWeek(in GenerateWeekInput) (*WeekResult, []string) {
 	pruneVenues(&brief)
 	brief.UpcomingEvents = upcomingEventsFor(events, in.WeekStart)
 	brief.Goals = goalsForBrief(goals, events)
+	brief.ReferenceWorkouts = a.referenceWorkouts(&brief, in.Event)
 
 	var result *WeekResult
 	if a.Planner != nil {
@@ -1074,6 +1079,9 @@ func redactWeekFreeText(red *Redactor, b *WeekBrief) {
 	}
 	for i := range b.Goals {
 		b.Goals[i] = red.RedactMap(b.Goals[i])
+	}
+	for i := range b.ReferenceWorkouts {
+		b.ReferenceWorkouts[i] = red.RedactMap(b.ReferenceWorkouts[i])
 	}
 	b.AthleteRequest = red.Text(b.AthleteRequest)
 	for i := range b.Answers {

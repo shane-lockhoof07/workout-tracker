@@ -1,0 +1,84 @@
+"""The week prompt carries only the rules that apply to the athlete.
+
+Irrelevant rules are the ones a small model misapplies — brick rules for a
+lifter, shift rules for a desk worker — so the assembly is tested both ways:
+a rule appears when its situation does, and is absent otherwise.
+"""
+
+from app import prompts
+
+
+def names(brief):
+    return prompts.week_system(brief)[1]
+
+
+def test_core_and_rules_are_always_sent():
+    got = names({})
+    assert "core" in got and "rules" in got
+
+
+def test_brick_only_for_multisport():
+    assert "brick" not in names({"upcoming_events": [{"kind": "run"}]})
+    assert "brick" in names({"upcoming_events": [{"kind": "triathlon_70.3"}]})
+    assert "brick" in names({"event": {"kind": "triathlon_sprint"}})
+    # A goal in the athlete's words counts too.
+    assert "brick" in names({"goals": [{"name": "First Olympic triathlon"}]})
+
+
+def test_shift_rules_only_with_shifts():
+    assert "shifts" not in names({"days": [{"note": "no training time"}]})
+    assert "shifts" in names({"days": [{"note": "NIGHT SHIFT — 12 hours. Easy and short only, or rest."}]})
+
+
+def test_strength_rules_follow_strength():
+    assert "strength" not in names({"recent_training": [{"discipline": "run"}]})
+    assert "strength" in names({"recent_training": [{"discipline": "strength"}]})
+    assert "strength" in names({"goals": [{"name": "Squat 315", "discipline": "strength"}]})
+
+
+def test_maintenance_and_block_are_exclusive():
+    block = names({"mode": "block"})
+    assert "block_week" in block and "maintenance" not in block
+    maint = names({"mode": "maintenance"})
+    assert "maintenance" in maint and "block_week" not in maint
+    with_event = names({"mode": "maintenance", "upcoming_events": [{"kind": "run"}]})
+    assert "maintenance_with_event" in with_event and "maintenance" not in with_event
+
+
+def test_asking_follows_can_ask():
+    assert "asking" in names({"can_ask": True})
+    assert "no_asking" not in names({"can_ask": True})
+    assert "no_asking" in names({})
+
+
+def test_optional_inputs_bring_their_rules():
+    brief = {
+        "athlete_request": "keep Saturday free",
+        "athlete_preferences": {"notes": "no treadmill"},
+        "previous_proposal": [{"sport": "run"}],
+        "answers_to_your_questions": [{"question": "q", "answer": "a"}],
+        "performance": {"custom_tests": [{"name": "hill"}]},
+        "plan_from": "2026-12-09",
+        "reference_workouts": [{"sport": "run", "title": "x"}],
+        "discipline_guidance": {"discouraged": ["ruck"]},
+    }
+    got = names(brief)
+    for n in ("request", "preferences", "previous_proposal", "answers",
+              "performance", "custom_tests", "underway", "reference_workouts",
+              "discipline_guidance", "no_hike"):
+        assert n in got, n
+    bare = names({})
+    for n in ("request", "preferences", "previous_proposal", "answers",
+              "performance", "underway", "reference_workouts", "discipline_guidance"):
+        assert n not in bare, n
+
+
+def test_a_simple_athlete_gets_a_much_shorter_prompt():
+    simple, _ = prompts.week_system({"mode": "maintenance",
+                                     "recent_training": [{"discipline": "run"}]})
+    assert len(simple) < len(prompts.WEEK_SYSTEM) * 0.5
+
+
+def test_malformed_brief_does_not_crash():
+    text, got = prompts.week_system({"days": "not a list", "goals": None, "event": 3})
+    assert text and "core" in got
