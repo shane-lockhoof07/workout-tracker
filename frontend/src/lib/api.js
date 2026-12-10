@@ -207,9 +207,12 @@ export const api = {
   // or { type: 'test', kind, archived }. Archived items stay on record but
   // leave planning, compliance, trends and load.
   archive: (body) => http.post('/archive', body, { params: withUser() }).then(r => r.data),
-  // Standing planning preferences: { sessions_per_week: {swim: {min, max}}, notes }.
+  // Standing planning preferences: { sessions_per_week: {swim: {min, max}}, notes,
+  // sport_weights: {run: 0-3}, focus_choices: [{between, choice, names}] }.
   preferences: () => http.get('/preferences', { params: withUser() }).then(r => r.data),
   savePreferences: (p) => http.put('/preferences', p, { params: withUser() }).then(r => r.data),
+  // The goal timeline: { week: this week's split, outline: [windows] }.
+  season: () => http.get('/plan/season', { params: withUser() }).then(r => r.data),
   planAudit: (eventId) =>
     http.get('/plan/audit', { params: withUser({ event_id: eventId }) }).then(r => r.data),
   // Grade an unsaved block ({ block }) or week ({ week_start, sessions })

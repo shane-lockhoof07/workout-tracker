@@ -82,3 +82,30 @@ def test_a_simple_athlete_gets_a_much_shorter_prompt():
 def test_malformed_brief_does_not_crash():
     text, got = prompts.week_system({"days": "not a list", "goals": None, "event": 3})
     assert text and "core" in got
+
+
+def _split(**extra):
+    p = {
+        "objectives": [{"key": "goal:2", "name": "Deadlift", "role": "primary", "phase": "build", "share": 0.7}],
+        "sport_shares": {"strength": 0.73, "bike": 0.18, "swim": 0.05, "run": 0.04},
+    }
+    p.update(extra)
+    return {"priorities": p}
+
+
+def test_priorities_section_follows_the_timeline():
+    assert "priorities" not in names({})
+    assert "priorities" not in names({"priorities": {"objectives": []}})
+    got = names(_split())
+    assert "priorities" in got
+    assert "priorities_assumption" not in got
+    assert "priorities_assumption" in names(_split(assumption="Meet leads because it is sooner."))
+
+
+def test_sports_in_the_split_count_as_in_play():
+    # Nothing in the history says strength or swimming, but the split does.
+    got = names(_split())
+    assert "strength" in got
+    assert "maintenance_swim" in got
+    assert "swim" in prompts.sports_in_play(_split())
+    assert "rowing" not in prompts.sports_in_play(_split(sport_shares={"rowing": 0}))

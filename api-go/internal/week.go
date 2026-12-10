@@ -110,6 +110,14 @@ type WeekBrief struct {
 	// this athlete and this week, as models of how a session should be
 	// written. See library.go.
 	ReferenceWorkouts []map[string]any `json:"reference_workouts,omitempty"`
+	// Priorities is how this week divides between the athlete's objectives —
+	// which leads, each one's phase and share of the hours, the hours by
+	// sport, and the rules for how they coexist. Computed in Go from dates
+	// and priorities (timeline.go); the model writes sessions to it.
+	Priorities *WeekFocus `json:"priorities,omitempty"`
+	// SeasonOutline is the timeline from this week on, as windows, so the
+	// model can see where the week sits in the season.
+	SeasonOutline []OutlineWindow `json:"season_outline,omitempty"`
 	// AthleteRequest is what the athlete typed into the generate dialog —
 	// "fewer swims, more bikes", "keep Saturday free", "my knee is sore".
 	// Their own words rather than a parsed intent: the model reads nuance
@@ -522,6 +530,16 @@ func StubWeek(b WeekBrief) *WeekResult {
 		share[disc] = float64(mins)
 		total += float64(mins)
 	}
+	// When the goal timeline has split the week, follow its split: it is
+	// what the athlete is training for, where recent training is only what
+	// they happened to do.
+	if b.Priorities != nil && len(b.Priorities.SportShares) > 0 {
+		share, total = map[string]float64{}, 0
+		for d, v := range b.Priorities.SportShares {
+			share[d] = v
+			total += v
+		}
+	}
 	// Drop disciplines the athlete's calendar does not justify.
 	//
 	// The share is derived from recent training, and recent training carries
@@ -598,6 +616,11 @@ func StubWeek(b WeekBrief) *WeekResult {
 		if discMin > 180 {
 			n = 3
 		}
+		// Too little for two sessions is still one: a small share is a
+		// discipline being kept alive, not one to drop.
+		if discMin/n < 20 {
+			n = 1
+		}
 		per := discMin / n
 		for k := 0; k < n && i < len(slots); k++ {
 			s := slots[i%len(slots)]
@@ -671,6 +694,7 @@ func (a *API) GenerateOneWeek(in GenerateWeekInput) (*WeekResult, []string) {
 	pruneVenues(&brief)
 	brief.UpcomingEvents = upcomingEventsFor(events, in.WeekStart)
 	brief.Goals = goalsForBrief(goals, events)
+	a.attachFocus(in.User.ID, &brief)
 	brief.ReferenceWorkouts = a.referenceWorkouts(&brief, in.Event)
 
 	var result *WeekResult
@@ -1083,6 +1107,7 @@ func redactWeekFreeText(red *Redactor, b *WeekBrief) {
 	for i := range b.ReferenceWorkouts {
 		b.ReferenceWorkouts[i] = red.RedactMap(b.ReferenceWorkouts[i])
 	}
+	redactFocus(red, b)
 	b.AthleteRequest = red.Text(b.AthleteRequest)
 	for i := range b.Answers {
 		b.Answers[i].Question = red.Text(b.Answers[i].Question)

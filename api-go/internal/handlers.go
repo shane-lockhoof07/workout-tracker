@@ -4268,6 +4268,7 @@ func (a *API) prepareWeekPlan(uid int, weekStart string) (*weekPlanSetup, error)
 	pruneVenues(&s.brief)
 	s.brief.UpcomingEvents = upcomingEventsFor(s.events, weekStart)
 	s.brief.Goals = goalsForBrief(s.goals, s.events)
+	a.attachFocus(uid, &s.brief)
 	s.brief.ReferenceWorkouts = a.referenceWorkouts(&s.brief, s.ev)
 
 	// Mid-week regeneration plans the days that are left, not the whole week.
@@ -4344,7 +4345,49 @@ func (a *API) generateWeek(w http.ResponseWriter, r *http.Request) {
 		// Proposing is the dialog: the athlete is there to answer. A commit
 		// without a proposal is a one-shot write, where nobody is.
 		brief.CanAsk = !commit
+
+		// Two A objectives competing for these weeks is a question for the
+		// athlete, asked by Go before any model is called. An answer is
+		// saved as a standing preference and the focus recomputed.
+		applied := map[string]bool{}
+		if c := focusConflict(brief.Priorities); c != nil {
+			q := focusQuestion(c)
+			answered := false
+			for _, ans := range body.Answers {
+				if strings.TrimSpace(ans.Question) != q.Question || strings.TrimSpace(ans.Answer) == "" {
+					continue
+				}
+				// An answer that names neither goal is not asked again:
+				// the sooner one leads for now, and the planner reads the
+				// athlete's own words with the other answers.
+				answered = true
+				if choice, ok := parseFocusAnswer(c, ans.Answer); ok {
+					if err := a.rememberFocusChoice(uid, FocusChoice{
+						Between: c.Keys, Choice: choice, Names: c.Names,
+					}); err != nil {
+						log.Printf("week %s: saving focus choice: %v", weekStart, err)
+					}
+					a.attachFocus(uid, &brief)
+					setup.brief.Priorities = brief.Priorities
+					applied[q.Question] = true
+				}
+			}
+			if c := focusConflict(brief.Priorities); c != nil && !commit && !answered {
+				writeJSON(w, 200, map[string]any{
+					"week_start": weekStart,
+					"mode":       setup.brief.Mode,
+					"sessions":   []PlannedSession{},
+					"questions":  []WeekQuestion{focusQuestion(c)},
+					"proposed":   true,
+					"asking":     true,
+				})
+				return
+			}
+		}
 		for _, ans := range body.Answers {
+			if applied[strings.TrimSpace(ans.Question)] {
+				continue // the timeline's own question, already applied
+			}
 			if strings.TrimSpace(ans.Answer) != "" {
 				brief.Answers = append(brief.Answers, WeekAnswer{
 					Question: strings.TrimSpace(ans.Question),
@@ -4404,6 +4447,8 @@ func (a *API) generateWeek(w http.ResponseWriter, r *http.Request) {
 	score, warnings := EvaluateWeek(sessions, RuleContext{Shifts: setup.shifts})
 	warnings = append(warnings, PreferenceWarnings(
 		weekSessionsWith(setup.kept, sessions), setup.brief.Preferences)...)
+	warnings = append(warnings, FocusShareWarnings(
+		weekSessionsWith(setup.kept, sessions), setup.brief.Priorities)...)
 
 	resp := map[string]any{
 		"week_start":     weekStart,

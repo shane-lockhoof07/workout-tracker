@@ -288,6 +288,13 @@ func briefSports(b *WeekBrief, ev *Event) map[string]bool {
 			out[s] = true
 		}
 	}
+	if b.Priorities != nil {
+		for s, v := range b.Priorities.SportShares {
+			if v > 0 {
+				out[s] = true
+			}
+		}
+	}
 	if ev != nil {
 		for _, se := range ev.SubEvents {
 			out[se.Discipline] = true

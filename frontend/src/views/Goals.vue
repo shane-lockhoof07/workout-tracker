@@ -7,6 +7,7 @@ import GoalEditor from '../components/GoalEditor.vue'
 import EventEditor from '../components/EventEditor.vue'
 import BlockBuilder from '../components/BlockBuilder.vue'
 import PlanPreferences from '../components/PlanPreferences.vue'
+import SeasonOutline from '../components/SeasonOutline.vue'
 
 const { mobile } = useDisplay()
 const goals = ref([])
@@ -31,6 +32,9 @@ const hasFutureEvent = computed(() => events.value.some(e => !eventPast(e)))
 // assessments are history — but hidden by default, and the planner no longer
 // sees them. A multi-day event (a week-long hunt) is current until it ends.
 const showPast = ref(false)
+// Bumped whenever goals, events or preferences change, so the season
+// outline is recomputed from them.
+const seasonKey = ref(0)
 function eventPast(e) { return (e.end_date || e.date) < today }
 function goalPast(g) {
   if (g.target_date && g.target_date < today) return true
@@ -54,6 +58,7 @@ async function load() {
     goals.value = g
     events.value = e
     blocks.value = b || []
+    seasonKey.value++
   } finally { loading.value = false }
 }
 watch(currentUser, load, { immediate: true })
@@ -180,8 +185,11 @@ function daysOut(date) {
       </v-card-text>
     </v-card>
 
+    <!-- How the weeks divide between everything above, from their dates. -->
+    <SeasonOutline :refresh-key="seasonKey" />
+
     <!-- Standing instructions to the planner: said once, honoured every week. -->
-    <PlanPreferences />
+    <PlanPreferences @saved="seasonKey++" />
 
     <v-row dense class="mb-6">
       <v-col v-for="e in visibleEvents" :key="e.id" cols="12" md="6" lg="4">

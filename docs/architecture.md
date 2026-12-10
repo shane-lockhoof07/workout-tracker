@@ -85,6 +85,13 @@ rules only for shift days, strength rules only when strength is in play), so
 a simple athlete gets roughly a third of the full rulebook. The response's
 `prompt_rules` lists the sections that were sent.
 
+How a week divides between the athlete's goals is computed in Go, not left to
+the model. Every current event and goal becomes an objective with a phase and a
+share of the week from its date and priority, and the brief's `priorities`
+section carries the split. When two A goals compete for the same weeks, the week
+dialog asks the athlete which leads and saves the answer. The design, including
+the plan for local models, is in [multi-goal-planning.md](multi-goal-planning.md).
+
 Admins keep a workout library (Admin > Workout library, table
 `workout_library`). For each week the API picks up to four entries whose
 sport is in play, whose phases include the week's, and whose tags best match

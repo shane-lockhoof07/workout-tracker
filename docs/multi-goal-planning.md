@@ -1,0 +1,232 @@
+# Multi-goal planning and local models
+
+Design for two changes that have to be made together: planning from every
+current goal and event at once, for any sport, and running the planner on
+medium-sized local models. [training-model.md](training-model.md) describes the
+load model and the original single-event design; this document describes where
+the planner is going from there and records what has been built.
+
+---
+
+## 1. The problem
+
+A training block today is built around **one event**
+(`BuildBlock(user, ev, …)` in `api-go/internal/block.go`). Everything else the
+athlete wants is described to the model in prose (upcoming events, goals,
+preferences) and the model is left to weigh it. That has two failures:
+
+- **The structure is the model's guess.** With a 500 lb deadlift goal on 31 March
+  and a half Ironman on 31 August, which matters this week, and by how much? The
+  answer follows from the dates and priorities, but no code computes it, so it
+  changes from one model, one prompt and one run to the next.
+- **It needs a large model.** Weighing several goals, sports and interference
+  effects inside one prompt is the hardest reasoning the planner does. Medium
+  local models are much worse at it than at writing a good session for a
+  known sport.
+
+The project's rule is that Go computes every number and models supply judgment.
+"How much of this week belongs to each goal" is a number, so Go should compute it.
+
+## 2. The goal timeline
+
+### Objectives
+
+Every current event and goal becomes an **objective**:
+
+| Source | Date | Sports |
+|---|---|---|
+| Event | Its date (end date for multi-day events) | Its sub-event disciplines, or its kind's sports |
+| Goal linked to an event | The event's date | Merged into that event's objective; it refines it rather than competing with it |
+| Goal with a target date | Its target date | Its discipline, or the kind's default |
+| Goal without a date | None ("ongoing") | Its discipline |
+| General focus (preferences) | None | The sports the athlete chose |
+
+Past events and goals are already excluded (`current.go`).
+
+### Lead time and phase
+
+Each objective has a **lead time**, the weeks it needs a focused build, and a
+**taper**. They depend on what it is: a sprint triathlon needs about 8 weeks, a
+70.3 about 20, an Ironman 26, a strength target 12, a hunt 12. For a given week,
+with *n* weeks left until the objective's date:
+
+| Weeks left | Phase |
+|---|---|
+| *n* > lead time | `prep`: general base, low cost, keeps the objective alive |
+| taper < *n* ≤ lead | `build`, then `peak` over the last third of the build |
+| *n* ≤ taper | `taper` |
+| Ongoing (no date) | `ongoing` |
+
+### Who leads
+
+Each objective gets a score: **priority weight × urgency**. The weights are
+A = 3, B = 2, C = 1. Urgency is 1 inside the lead time and falls off as
+lead ÷ *n* before it (an ongoing goal is fixed at a low urgency). The highest
+score is the week's **primary** objective. The others are **secondary** and share
+what is left. The general focus is the lowest-weight objective: it takes the
+whole week when nothing else exists and fills what is left over when something
+does.
+
+Shares of the week's hours:
+
+- Primary: 55% in prep, 65% in build, 70% at peak, 60% in taper (of fewer hours).
+- Secondary objectives split the rest in proportion to their scores, with a
+  floor so nothing current drops to zero. A secondary still in `prep` is capped
+  at 30% (it needs keeping alive, not a build of its own), and what it can't use
+  goes back to the primary.
+- A goal with no sport (body composition, a consistency habit) owns no hours.
+  Its role is `shaping`: it changes how sessions are written.
+
+Each objective's share is then split by its own sport mix (a 70.3 is roughly
+20% swim, 50% bike, 30% run by time), giving the week's **sport shares**.
+
+### Interference
+
+The four fatigue vectors already say why sports interfere. The timeline turns
+that into rules for the secondary work:
+
+- **Strength primary, endurance secondary:** move half the running of any
+  secondary still in its base to the bike (when the bike is in play), keep
+  endurance intensity easy, and keep hard leg work away from heavy pulls and
+  squats. A secondary race that is itself in its build keeps its running.
+- **Endurance primary in build, peak or taper, strength secondary:** strength is
+  maintenance only: one or two short sessions, no maximal attempts, nothing heavy
+  within 48 hours of a key session.
+- **Hunt primary:** rucking and hill work lead; running is the secondary aerobic
+  work.
+
+The rules are written in Go as structured guidance, so the deterministic planner
+can follow them as well as the model can.
+
+### Worked example
+
+Today 10 Dec 2026. Goal "Deadlift 500 lb" (A, 31 Mar 2027). Event: half Ironman
+(A, 31 Aug 2027).
+
+This is what the code produces (weeks run Sunday to Saturday):
+
+| Window | Primary | Secondary |
+|---|---|---|
+| 6 Dec – 2 Jan | Deadlift, prep | 70.3, prep |
+| 3 Jan – 27 Feb | Deadlift, build | 70.3, prep |
+| 28 Feb – 20 Mar | Deadlift, peak | 70.3, prep |
+| 21 Mar – 3 Apr | Deadlift, taper | 70.3, prep |
+| 4 Apr – 10 Apr | 70.3, prep | none |
+| 11 Apr – 3 Jul | 70.3, build | none |
+| 4 Jul – 14 Aug | 70.3, peak | none |
+| 15 Aug – 4 Sep | 70.3, taper | none |
+
+In December the deadlift gets 70% of the hours and the 70.3 30%. By sport that
+is about 73% strength, 18% bike, 5% swim and 4% run. From April the 70.3 owns the
+week: 45% bike, 27% run, 18% swim, 10% strength. Both are A priority, but their
+build windows don't overlap, so the timeline needs no help from the athlete.
+
+### When two goals compete: ask
+
+When two A objectives are both inside their lead times in the same week and need
+different main sports (a strength meet and a marathon six weeks apart), the dates
+don't settle which one comes first. **The athlete decides.**
+
+- The week dialog asks before any model is called. The question comes from Go
+  with fixed options: put one first, put the other first, or balance them equally.
+  A typed answer that names exactly one of them, or says to balance, counts too.
+  One that names neither isn't asked again in that round: the sooner one leads,
+  and the planner reads the athlete's words with the other answers.
+- The answer is saved as a standing preference (`focus_choices`), so it is asked
+  once, not every week. It can be cleared in Planning preferences.
+- Unattended generation (filling a block, the weekly revision) can't ask. It
+  leads with the nearer objective and states that assumption in the week's notes.
+
+### General focus
+
+With no events or goals, the athlete sets the kind of training they want in
+Planning preferences: a weight per sport (none, a little, some, a lot). That
+becomes the general-focus objective. With nothing set, the existing maintenance
+rule still applies: hold what they have been doing.
+
+### What the brief gets
+
+The week brief gains a `priorities` section: the objectives with their role,
+phase, weeks left and share, the week's sport shares, the interference guidance,
+and the assumption made for any unresolved conflict. It also gains a short
+`season_outline`, the timeline compressed into windows like the table above, so
+the model can see where the week sits. The planner's `priorities` prompt section
+tells the model to follow the split; it is sent only when the brief has one.
+
+Go checks the returned week against the sport shares: a sport with at least 15%
+of the target that gets under half of it is warned about, like every other
+advisory rule. The built-in planner (no model) divides the week by the same
+shares.
+
+The same split is served at `GET /api/plan/season` and shown as the Season
+outline on the Goals page, so the athlete sees what the planner is told.
+
+## 3. Model architecture
+
+Requests are split into small, checkable steps, each matched to the cheapest
+model that can do it well:
+
+```
+Go          goal timeline → this week's targets per sport (hours, key sessions, guidance)
+Specialist  one call per sport in play: write that sport's sessions within its target
+            (medium model, that sport's prompt sections, reference workouts from the library)
+Go          place sessions onto days (existing solver), validate, score
+Coordinator only when needed: resolve conflicts the validator flags, ask the athlete,
+            write the summary; a failure goes back to the specialist that caused it
+```
+
+Why the router is code, not a model: the timeline already decides which sports
+are in play and what each gets. A model doing that adds latency and variation to
+a decision that has an exact answer.
+
+Why specialists: one sport's sessions, at a given number of hours and phase, is a
+narrow task that medium models do well, and a small prompt leaves room for that
+sport's reference workouts. The difficult part, combining sports, stays in Go
+(timeline, interference rules, validator) plus a single coordinator call.
+
+**Specialisation, in order:**
+
+1. Prompting and retrieval: per-sport prompt sections (already conditional, see
+   `WEEK_SECTIONS`) and reference workouts from the library.
+2. Fine-tuned adapters: one base model with a LoRA adapter per sport, served
+   together (vLLM serves several adapters on one base and switches per request).
+   This only fits in local memory because the base is shared. Fine-tune only
+   where the evaluation set shows that sport's specialist is the weak point.
+3. Training data comes from the app: weeks the athlete accepted, edited and then
+   logged against, each paired with the brief that produced it.
+
+## 4. Evaluation
+
+Nothing above can be tuned without a fixed set of test cases:
+
+- **Scenarios:** 20–30 athletes in fixed situations. They include the deadlift
+  plus 70.3 case, hunt preparation, a runner with no events, competing A goals,
+  an injury note, a shift worker, and a week already half done.
+- **Scoring:** Go's own checks (validator, sequence rules, envelope, preference
+  and focus-share warnings) produce a numeric score with no model involved. A
+  short rubric, applied by a large model or by hand, covers what the code can't
+  check (session quality, sensible progression).
+- **Use:** run every candidate model, prompt change or adapter against the set
+  and compare. The deterministic planner is the baseline everything must beat.
+
+## 5. Milestones
+
+| # | Milestone | Status |
+|---|---|---|
+| 1 | Goal timeline in Go: objectives, phases, roles, shares, interference, conflict detection | Done |
+| 2 | General focus and saved conflict choices in preferences, with the question in the week dialog | Done |
+| 3 | `priorities` and `season_outline` in the week brief, a prompt section for them, focus-share warnings | Done |
+| 4 | Season outline shown on the Goals page | Done |
+| 5 | Evaluation scenarios and scorer | Next |
+| 5a | Timeline in the block, assessment and revision prompts, not only the week | Planned |
+| 6 | Blocks driven by the timeline instead of one event (hours and phases from the timeline) | Planned |
+| 7 | Specialist per-sport calls plus coordinator, behind a setting, compared on the evaluation set | Planned |
+| 8 | Per-sport adapters for local models, trained on accepted weeks | Planned |
+
+Until milestone 6, a block's hours and phase still come from its event. The
+timeline decides how those hours are divided between objectives and sports.
+
+The code is in `api-go/internal/timeline.go` (tests in `timeline_test.go`), the
+prompt sections are `priorities` and `priorities_assumption` in
+`service-planner/app/prompts.py`, and the UI is `SeasonOutline.vue` and the
+General mix in `PlanPreferences.vue`.

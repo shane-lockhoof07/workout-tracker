@@ -655,7 +655,21 @@ def sports_in_play(brief: dict) -> set[str]:
     for w in _list(brief, "reference_workouts"):
         if isinstance(w, dict) and w.get("sport"):
             out.add(str(w["sport"]))
+    for sport, share in sport_shares(brief).items():
+        if share:
+            out.add(sport)
     return out
+
+
+def priorities(brief: dict) -> dict:
+    """The goal timeline's split of this week, when Go computed one."""
+    p = brief.get("priorities")
+    return p if isinstance(p, dict) and p.get("objectives") else {}
+
+
+def sport_shares(brief: dict) -> dict:
+    s = priorities(brief).get("sport_shares")
+    return s if isinstance(s, dict) else {}
 
 
 _MULTISPORT_WORDS = ("triathlon", "duathlon", "aquathlon", "multisport", "multi-sport", "70.3", "ironman")
@@ -737,10 +751,39 @@ number of sessions, the intensity distribution and the long session from \
 them, using their history as the evidence of what they can absorb. Goals are \
 their intent in their own words; a goal with `current` and `target` says how \
 far there is to go, and one with `for_event` serves that event. Where goals \
-compete — a 70.3 and a squat PR — serve the higher priority first and keep \
+compete and no `priorities` split is given — a 70.3 and a squat PR — serve the higher priority first and keep \
 the other alive at a maintenance dose, and say which you prioritised. The \
 rules below were chosen for this athlete's situation; none of them is a \
 template to fill."""),
+
+    ("priorities", lambda b: bool(priorities(b)), """\
+**The split between goals is already decided.** `priorities` was computed \
+from the dates and priorities of everything the athlete is working toward, \
+and it overrides your own weighing of `goals` and `upcoming_events`:
+
+- Each objective has a `role`. The `primary` one gets the week's key \
+sessions and its hardest work. A `secondary` one gets its `share` and no \
+more: kept alive and progressing slowly, not built. A `shaping` objective \
+owns no hours; let it shape how sessions are written (a body-composition \
+goal, a consistency habit).
+- `phase` is that objective's own phase: `prep` is general, low-cost base \
+for something still far off; `build` and `peak` are focused work; `taper` \
+cuts its volume and keeps its sharpness.
+- `sport_shares` is the week's time by sport. Divide the week's hours close \
+to it (within about ten percentage points per sport). A sport missing from \
+it gets no session unless the athlete asks.
+- `guidance` is how the objectives coexist this week. Follow it; it is \
+where interference between sports is handled.
+- `season_outline` shows where this week sits. Use it to progress sensibly, \
+not to plan other weeks.
+
+Name the primary objective in the summary, and the secondary ones in a \
+sentence."""),
+
+    ("priorities_assumption", lambda b: bool(priorities(b).get("assumption")), """\
+`priorities.assumption` says how a tie between two A objectives was settled \
+for now. Follow it, and repeat it in `notes` so the athlete sees it and can \
+change it."""),
 
     ("block_week", is_block, """\
 **Building toward an event.** The block says what this week is for. Hit its \

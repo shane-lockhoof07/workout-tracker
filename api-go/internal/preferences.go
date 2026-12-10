@@ -35,8 +35,16 @@ type PlanPreferences struct {
 	SessionsPerWeek map[string]FrequencyPref `json:"sessions_per_week,omitempty"`
 	// Notes are anything else, in the athlete's words — "very comfortable
 	// swimming", "no runs on consecutive days", "long ride Saturdays".
-	Notes     string `json:"notes,omitempty"`
-	UpdatedAt string `json:"updated_at,omitempty"`
+	Notes string `json:"notes,omitempty"`
+	// SportWeights is the kind of training they want when nothing is
+	// scheduled, and what fills the time around what is: 0 none, 1 a
+	// little, 2 some, 3 a lot. It becomes the general-focus objective in
+	// the goal timeline (timeline.go).
+	SportWeights map[string]int `json:"sport_weights,omitempty"`
+	// FocusChoices are the athlete's answers when two A objectives competed
+	// for the same weeks, kept so each conflict is asked about once.
+	FocusChoices []FocusChoice `json:"focus_choices,omitempty"`
+	UpdatedAt    string        `json:"updated_at,omitempty"`
 }
 
 // maxPreferenceNotes bounds the free text: it goes into every brief.
@@ -48,8 +56,13 @@ var preferenceDisciplines = map[string]bool{
 
 // Empty reports whether there is nothing to tell the planner.
 func (p PlanPreferences) Empty() bool {
-	return len(p.SessionsPerWeek) == 0 && strings.TrimSpace(p.Notes) == ""
+	return len(p.SessionsPerWeek) == 0 && strings.TrimSpace(p.Notes) == "" &&
+		len(p.SportWeights) == 0 && len(p.FocusChoices) == 0
 }
+
+// maxFocusChoices bounds the stored conflict answers. Old ones are about
+// objectives that have passed; the newest are kept.
+const maxFocusChoices = 20
 
 // Normalize checks and tidies preferences before they are saved.
 func (p *PlanPreferences) Normalize() error {
@@ -78,6 +91,60 @@ func (p *PlanPreferences) Normalize() error {
 	if len(clean) == 0 {
 		p.SessionsPerWeek = nil
 	}
+
+	weights := map[string]int{}
+	for d, w := range p.SportWeights {
+		d = strings.ToLower(strings.TrimSpace(d))
+		if !preferenceDisciplines[d] {
+			return fmt.Errorf("%q is not a discipline the planner writes", d)
+		}
+		if w < 0 || w > 3 {
+			return fmt.Errorf("%s: the amount must be between 0 (none) and 3 (a lot)", d)
+		}
+		if w > 0 {
+			weights[d] = w
+		}
+	}
+	p.SportWeights = weights
+	if len(weights) == 0 {
+		p.SportWeights = nil
+	}
+
+	var choices []FocusChoice
+	for _, c := range p.FocusChoices {
+		if len(c.Between) != 2 || c.Between[0] == c.Between[1] {
+			return fmt.Errorf("a focus choice must be between two objectives")
+		}
+		if c.Choice != FocusBalance && c.Choice != c.Between[0] && c.Choice != c.Between[1] {
+			return fmt.Errorf("a focus choice must pick one of its two objectives, or balance")
+		}
+		c.Between = append([]string(nil), c.Between...)
+		sort.Strings(c.Between)
+		// The newest answer about a pair replaces an older one.
+		kept := choices[:0]
+		for _, o := range choices {
+			if conflictKey(o.Between) != conflictKey(c.Between) {
+				kept = append(kept, o)
+			}
+		}
+		choices = append(kept, c)
+	}
+	if len(choices) > maxFocusChoices {
+		choices = choices[len(choices)-maxFocusChoices:]
+	}
+	p.FocusChoices = choices
+	return nil
+}
+
+// rememberFocusChoice stores an answer to a focus conflict.
+func (a *API) rememberFocusChoice(uid int, c FocusChoice) error {
+	p := a.S.Preferences(uid)
+	p.FocusChoices = append(p.FocusChoices, c)
+	if err := p.Normalize(); err != nil {
+		return err
+	}
+	p.UpdatedAt = a.S.Now().Format(time.RFC3339)
+	a.S.SavePreferences(uid, p)
 	return nil
 }
 
@@ -85,6 +152,9 @@ func (p *PlanPreferences) Normalize() error {
 // there are none — an empty section is noise every model reads.
 func (a *API) preferencesFor(uid int) *PlanPreferences {
 	p := a.S.Preferences(uid)
+	// Focus choices reach the planner through the goal timeline, already
+	// applied; as raw keys they are noise.
+	p.FocusChoices = nil
 	if p.Empty() {
 		return nil
 	}
