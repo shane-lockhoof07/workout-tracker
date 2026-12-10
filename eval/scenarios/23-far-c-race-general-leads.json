@@ -1,0 +1,38 @@
+{
+  "id": "far-c-race-general-leads",
+  "description": "A C-priority 10k thirty weeks away and a strength-heavy general mix: the mix leads for now.",
+  "today": "2026-12-10",
+  "athlete": "jordan",
+  "history": {
+    "strength": 3,
+    "run": 1.5
+  },
+  "events": [
+    {
+      "name": "Summer 10k",
+      "kind": "run",
+      "date": "2027-07-10",
+      "priority": "C",
+      "sub_events": [
+        {
+          "discipline": "run",
+          "distance_m": 10000
+        }
+      ]
+    }
+  ],
+  "preferences": {
+    "sport_weights": {
+      "strength": 3,
+      "run": 1
+    }
+  },
+  "expect": {
+    "primary": "General training",
+    "sports_present": [
+      "strength",
+      "run"
+    ]
+  },
+  "goals": []
+}

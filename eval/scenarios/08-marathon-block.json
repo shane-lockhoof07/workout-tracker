@@ -1,0 +1,41 @@
+{
+  "id": "marathon-block",
+  "description": "A spring marathon with a training block built toward it.",
+  "today": "2026-12-10",
+  "athlete": "jordan",
+  "history": {
+    "run": 5,
+    "strength": 1
+  },
+  "profile": {
+    "typical_weekly_hours": 7
+  },
+  "events": [
+    {
+      "name": "Spring marathon",
+      "kind": "run",
+      "date": "2027-03-07",
+      "priority": "A",
+      "sub_events": [
+        {
+          "discipline": "run",
+          "distance_m": 42195
+        }
+      ]
+    }
+  ],
+  "block": "Spring marathon",
+  "expect": {
+    "primary": "Spring marathon",
+    "sports_present": [
+      "run"
+    ],
+    "sports_absent": [
+      "swim",
+      "ruck",
+      "hike"
+    ],
+    "max_hard": 3
+  },
+  "goals": []
+}

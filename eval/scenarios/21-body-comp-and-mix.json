@@ -1,0 +1,36 @@
+{
+  "id": "body-comp-and-mix",
+  "description": "Only a body-composition goal and a general strength-and-bike mix.",
+  "today": "2026-12-10",
+  "athlete": "jordan",
+  "history": {
+    "strength": 2,
+    "bike": 2
+  },
+  "goals": [
+    {
+      "name": "Lose 10 lb without losing strength",
+      "kind": "body_comp",
+      "priority": "A"
+    }
+  ],
+  "preferences": {
+    "sport_weights": {
+      "strength": 3,
+      "bike": 2
+    }
+  },
+  "expect": {
+    "primary": "General training",
+    "sports_present": [
+      "strength",
+      "bike"
+    ],
+    "sports_absent": [
+      "swim",
+      "ruck",
+      "hike"
+    ]
+  },
+  "events": []
+}

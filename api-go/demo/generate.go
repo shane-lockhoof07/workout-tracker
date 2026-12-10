@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"math/rand"
+	"sort"
 	"strings"
 	"time"
 
@@ -242,7 +243,16 @@ func weeklyToDaily(rng *rand.Rand, weeklyHrs float64, d time.Time) int {
 func pickSport(rng *rand.Rand, mix map[string]float64) string {
 	r := rng.Float64()
 	acc := 0.0
-	for sport, share := range mix {
+	// In a fixed order: ranging over the map directly picked a different
+	// sport for the same draw on every run, so the "same" demo data was
+	// never quite the same and the planner evaluation could not repeat.
+	sports := make([]string, 0, len(mix))
+	for sport := range mix {
+		sports = append(sports, sport)
+	}
+	sort.Strings(sports)
+	for _, sport := range sports {
+		share := mix[sport]
 		acc += share
 		if r <= acc {
 			return sport

@@ -1,0 +1,5431 @@
+{
+  "when": "2026-12-10T11:52:04-07:00",
+  "planner": "built-in",
+  "mean_score": 87,
+  "scenarios": [
+    {
+      "id": "deadlift-then-half-ironman",
+      "description": "A deadlift target in March leads; a half Ironman in August is started underneath it.",
+      "run": {
+        "week_start": "2026-12-13",
+        "sessions": [
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-13",
+            "start_time": "04:30",
+            "sport": "bike",
+            "duration_min": 34,
+            "intensity": "moderate",
+            "title": "bike 34 min",
+            "description": "moderate bike for 34 minutes.",
+            "vectors": {
+              "aerobic_load": 21.674999999999997,
+              "neuromuscular": 2.04,
+              "structural_lower": 5.1000000000000005,
+              "structural_upper": 0.51,
+              "metabolic_strain": 7.6499999999999995
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "road"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-14",
+            "start_time": "04:30",
+            "sport": "bike",
+            "duration_min": 34,
+            "intensity": "easy",
+            "title": "bike 34 min",
+            "description": "easy bike for 34 minutes.",
+            "vectors": {
+              "aerobic_load": 15.895000000000001,
+              "neuromuscular": 1.4960000000000002,
+              "structural_lower": 3.7400000000000007,
+              "structural_upper": 0.37400000000000005,
+              "metabolic_strain": 5.61
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "trainer"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-15",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 93,
+            "intensity": "moderate",
+            "title": "strength 93 min",
+            "description": "moderate strength for 93 minutes.",
+            "vectors": {
+              "aerobic_load": 17.4375,
+              "neuromuscular": 69.75,
+              "structural_lower": 38.362500000000004,
+              "structural_upper": 38.362500000000004,
+              "metabolic_strain": 24.412499999999998
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "gym"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-16",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 93,
+            "intensity": "easy",
+            "title": "strength 93 min",
+            "description": "easy strength for 93 minutes.",
+            "vectors": {
+              "aerobic_load": 12.787500000000001,
+              "neuromuscular": 51.150000000000006,
+              "structural_lower": 28.132500000000004,
+              "structural_upper": 28.132500000000004,
+              "metabolic_strain": 17.9025
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "gym"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-17",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 93,
+            "intensity": "easy",
+            "title": "strength 93 min",
+            "description": "easy strength for 93 minutes.",
+            "vectors": {
+              "aerobic_load": 12.787500000000001,
+              "neuromuscular": 51.150000000000006,
+              "structural_lower": 28.132500000000004,
+              "structural_upper": 28.132500000000004,
+              "metabolic_strain": 17.9025
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "gym"
+          }
+        ],
+        "summary": "Generated 5 sessions (~6.4h) without a model. Maintenance week held at recent volume.",
+        "model": "deterministic",
+        "stubbed": true,
+        "stub_reason": "no planner service is configured (PLANNER_SERVICE_URL is unset)",
+        "seconds": 0,
+        "hours": 5.8,
+        "target_hours": 6.4,
+        "checks": [
+          {
+            "name": "produced",
+            "weight": 3,
+            "value": 1,
+            "detail": "5 sessions"
+          },
+          {
+            "name": "valid",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 of 5 needed repair or were dropped"
+          },
+          {
+            "name": "availability",
+            "weight": 2,
+            "value": 1,
+            "detail": "outside: "
+          },
+          {
+            "name": "sequence",
+            "weight": 2,
+            "value": 1,
+            "detail": "rule score 1.00"
+          },
+          {
+            "name": "no_strong_warnings",
+            "weight": 1,
+            "value": 1
+          },
+          {
+            "name": "hours",
+            "weight": 2,
+            "value": 1,
+            "detail": "5.8h against 6.4h"
+          },
+          {
+            "name": "focus_split",
+            "weight": 2,
+            "value": 1,
+            "detail": "9% of the time is in a different sport than the split asks"
+          },
+          {
+            "name": "justified",
+            "weight": 1,
+            "value": 1,
+            "detail": "0 sessions with no reason in the calendar"
+          },
+          {
+            "name": "written_out",
+            "weight": 1,
+            "value": 0,
+            "detail": "0 of 5 sessions have a written description"
+          },
+          {
+            "name": "has_strength",
+            "weight": 2,
+            "value": 1,
+            "detail": "3 strength sessions"
+          },
+          {
+            "name": "has_bike",
+            "weight": 2,
+            "value": 1,
+            "detail": "2 bike sessions"
+          },
+          {
+            "name": "no_ruck",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 ruck sessions"
+          },
+          {
+            "name": "no_hike",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 hike sessions"
+          },
+          {
+            "name": "max_hard",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 hard sessions, at most 3"
+          },
+          {
+            "name": "primary",
+            "weight": 2,
+            "value": 1,
+            "detail": "timeline leads with \"Deadlift 500 lb\", want \"Deadlift 500 lb\""
+          }
+        ],
+        "score": 96.4
+      }
+    },
+    {
+      "id": "competing-a-goals",
+      "description": "A strength meet and a 10k, both A, both inside their builds. Unanswered, the sooner one leads.",
+      "run": {
+        "week_start": "2026-12-13",
+        "sessions": [
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-13",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 84,
+            "intensity": "moderate",
+            "title": "run 84 min",
+            "description": "moderate run for 84 minutes.",
+            "vectors": {
+              "aerobic_load": 63,
+              "neuromuscular": 6.300000000000001,
+              "structural_lower": 53.55,
+              "structural_upper": 3.1500000000000004,
+              "metabolic_strain": 22.049999999999997
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "bike_path"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-14",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 84,
+            "intensity": "easy",
+            "title": "run 84 min",
+            "description": "easy run for 84 minutes.",
+            "vectors": {
+              "aerobic_load": 46.2,
+              "neuromuscular": 4.620000000000001,
+              "structural_lower": 39.269999999999996,
+              "structural_upper": 2.3100000000000005,
+              "metabolic_strain": 16.17
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "bike_path"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-15",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 84,
+            "intensity": "easy",
+            "title": "run 84 min",
+            "description": "easy run for 84 minutes.",
+            "vectors": {
+              "aerobic_load": 46.2,
+              "neuromuscular": 4.620000000000001,
+              "structural_lower": 39.269999999999996,
+              "structural_upper": 2.3100000000000005,
+              "metabolic_strain": 16.17
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "bike_path"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-16",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 69,
+            "intensity": "moderate",
+            "title": "strength 69 min",
+            "description": "moderate strength for 69 minutes.",
+            "vectors": {
+              "aerobic_load": 12.9375,
+              "neuromuscular": 51.75,
+              "structural_lower": 28.462500000000002,
+              "structural_upper": 28.462500000000002,
+              "metabolic_strain": 18.112499999999997
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "gym"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-17",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 69,
+            "intensity": "easy",
+            "title": "strength 69 min",
+            "description": "easy strength for 69 minutes.",
+            "vectors": {
+              "aerobic_load": 9.4875,
+              "neuromuscular": 37.95,
+              "structural_lower": 20.872500000000002,
+              "structural_upper": 20.872500000000002,
+              "metabolic_strain": 13.2825
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "gym"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-18",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 69,
+            "intensity": "easy",
+            "title": "strength 69 min",
+            "description": "easy strength for 69 minutes.",
+            "vectors": {
+              "aerobic_load": 9.4875,
+              "neuromuscular": 37.95,
+              "structural_lower": 20.872500000000002,
+              "structural_upper": 20.872500000000002,
+              "metabolic_strain": 13.2825
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "gym"
+          }
+        ],
+        "summary": "Generated 6 sessions (~7.7h) without a model. Maintenance week held at recent volume.",
+        "model": "deterministic",
+        "stubbed": true,
+        "stub_reason": "no planner service is configured (PLANNER_SERVICE_URL is unset)",
+        "seconds": 0,
+        "hours": 7.7,
+        "target_hours": 7.7,
+        "checks": [
+          {
+            "name": "produced",
+            "weight": 3,
+            "value": 1,
+            "detail": "6 sessions"
+          },
+          {
+            "name": "valid",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 of 6 needed repair or were dropped"
+          },
+          {
+            "name": "availability",
+            "weight": 2,
+            "value": 1,
+            "detail": "outside: "
+          },
+          {
+            "name": "sequence",
+            "weight": 2,
+            "value": 1,
+            "detail": "rule score 1.00"
+          },
+          {
+            "name": "no_strong_warnings",
+            "weight": 1,
+            "value": 1
+          },
+          {
+            "name": "hours",
+            "weight": 2,
+            "value": 1,
+            "detail": "7.7h against 7.7h"
+          },
+          {
+            "name": "focus_split",
+            "weight": 2,
+            "value": 1,
+            "detail": "0% of the time is in a different sport than the split asks"
+          },
+          {
+            "name": "justified",
+            "weight": 1,
+            "value": 1,
+            "detail": "0 sessions with no reason in the calendar"
+          },
+          {
+            "name": "written_out",
+            "weight": 1,
+            "value": 0,
+            "detail": "0 of 6 sessions have a written description"
+          },
+          {
+            "name": "key_session",
+            "weight": 1,
+            "value": 1,
+            "detail": "2 quality sessions for Winter 10k"
+          },
+          {
+            "name": "long_session",
+            "weight": 2,
+            "value": 0,
+            "detail": "longest run is 1.0× the others' average"
+          },
+          {
+            "name": "has_run",
+            "weight": 2,
+            "value": 1,
+            "detail": "3 run sessions"
+          },
+          {
+            "name": "has_strength",
+            "weight": 2,
+            "value": 1,
+            "detail": "3 strength sessions"
+          },
+          {
+            "name": "primary",
+            "weight": 2,
+            "value": 1,
+            "detail": "timeline leads with \"Winter 10k\", want \"Winter 10k\""
+          },
+          {
+            "name": "conflict",
+            "weight": 2,
+            "value": 1,
+            "detail": "conflict found: true"
+          }
+        ],
+        "score": 88.9
+      }
+    },
+    {
+      "id": "competing-a-goals-answered",
+      "description": "The same two A goals, after the athlete chose the meet to lead.",
+      "run": {
+        "week_start": "2026-12-13",
+        "sessions": [
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-13",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 69,
+            "intensity": "moderate",
+            "title": "run 69 min",
+            "description": "moderate run for 69 minutes.",
+            "vectors": {
+              "aerobic_load": 51.75,
+              "neuromuscular": 5.175000000000001,
+              "structural_lower": 43.9875,
+              "structural_upper": 2.5875000000000004,
+              "metabolic_strain": 18.112499999999997
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "bike_path"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-14",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 69,
+            "intensity": "easy",
+            "title": "run 69 min",
+            "description": "easy run for 69 minutes.",
+            "vectors": {
+              "aerobic_load": 37.95,
+              "neuromuscular": 3.7950000000000004,
+              "structural_lower": 32.2575,
+              "structural_upper": 1.8975000000000002,
+              "metabolic_strain": 13.2825
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "bike_path"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-15",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 107,
+            "intensity": "moderate",
+            "title": "strength 107 min",
+            "description": "moderate strength for 107 minutes.",
+            "vectors": {
+              "aerobic_load": 20.0625,
+              "neuromuscular": 80.25,
+              "structural_lower": 44.1375,
+              "structural_upper": 44.1375,
+              "metabolic_strain": 28.0875
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "gym"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-16",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 107,
+            "intensity": "easy",
+            "title": "strength 107 min",
+            "description": "easy strength for 107 minutes.",
+            "vectors": {
+              "aerobic_load": 14.7125,
+              "neuromuscular": 58.85,
+              "structural_lower": 32.36750000000001,
+              "structural_upper": 32.36750000000001,
+              "metabolic_strain": 20.5975
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "gym"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-17",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 107,
+            "intensity": "easy",
+            "title": "strength 107 min",
+            "description": "easy strength for 107 minutes.",
+            "vectors": {
+              "aerobic_load": 14.7125,
+              "neuromuscular": 58.85,
+              "structural_lower": 32.36750000000001,
+              "structural_upper": 32.36750000000001,
+              "metabolic_strain": 20.5975
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "gym"
+          }
+        ],
+        "summary": "Generated 5 sessions (~7.7h) without a model. Maintenance week held at recent volume.",
+        "model": "deterministic",
+        "stubbed": true,
+        "stub_reason": "no planner service is configured (PLANNER_SERVICE_URL is unset)",
+        "seconds": 0,
+        "hours": 7.7,
+        "target_hours": 7.7,
+        "checks": [
+          {
+            "name": "produced",
+            "weight": 3,
+            "value": 1,
+            "detail": "5 sessions"
+          },
+          {
+            "name": "valid",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 of 5 needed repair or were dropped"
+          },
+          {
+            "name": "availability",
+            "weight": 2,
+            "value": 1,
+            "detail": "outside: "
+          },
+          {
+            "name": "sequence",
+            "weight": 2,
+            "value": 0.91,
+            "detail": "rule score 0.91"
+          },
+          {
+            "name": "no_strong_warnings",
+            "weight": 1,
+            "value": 1
+          },
+          {
+            "name": "hours",
+            "weight": 2,
+            "value": 1,
+            "detail": "7.7h against 7.7h"
+          },
+          {
+            "name": "focus_split",
+            "weight": 2,
+            "value": 1,
+            "detail": "0% of the time is in a different sport than the split asks"
+          },
+          {
+            "name": "justified",
+            "weight": 1,
+            "value": 1,
+            "detail": "0 sessions with no reason in the calendar"
+          },
+          {
+            "name": "written_out",
+            "weight": 1,
+            "value": 0,
+            "detail": "0 of 5 sessions have a written description"
+          },
+          {
+            "name": "key_session",
+            "weight": 1,
+            "value": 1,
+            "detail": "1 quality sessions for Deadlift meet"
+          },
+          {
+            "name": "has_run",
+            "weight": 2,
+            "value": 1,
+            "detail": "2 run sessions"
+          },
+          {
+            "name": "has_strength",
+            "weight": 2,
+            "value": 1,
+            "detail": "3 strength sessions"
+          },
+          {
+            "name": "primary",
+            "weight": 2,
+            "value": 1,
+            "detail": "timeline leads with \"Deadlift meet\", want \"Deadlift meet\""
+          }
+        ],
+        "score": 94.9,
+        "warnings": [
+          {
+            "rule": "long_after_easy",
+            "severity": "moderate",
+            "message": "long session follows strength 107 min with little recovery",
+            "date": "2026-12-16"
+          },
+          {
+            "rule": "long_after_easy",
+            "severity": "moderate",
+            "message": "long session follows strength 107 min with little recovery",
+            "date": "2026-12-17"
+          }
+        ]
+      }
+    },
+    {
+      "id": "competing-a-goals-balanced",
+      "description": "The same two A goals, balanced equally by the athlete's choice.",
+      "run": {
+        "week_start": "2026-12-13",
+        "sessions": [
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-13",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 66,
+            "intensity": "moderate",
+            "title": "run 66 min",
+            "description": "moderate run for 66 minutes.",
+            "vectors": {
+              "aerobic_load": 49.5,
+              "neuromuscular": 4.95,
+              "structural_lower": 42.075,
+              "structural_upper": 2.475,
+              "metabolic_strain": 17.325
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "bike_path"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-14",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 66,
+            "intensity": "easy",
+            "title": "run 66 min",
+            "description": "easy run for 66 minutes.",
+            "vectors": {
+              "aerobic_load": 36.300000000000004,
+              "neuromuscular": 3.630000000000001,
+              "structural_lower": 30.855000000000004,
+              "structural_upper": 1.8150000000000004,
+              "metabolic_strain": 12.705
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "bike_path"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-15",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 66,
+            "intensity": "easy",
+            "title": "run 66 min",
+            "description": "easy run for 66 minutes.",
+            "vectors": {
+              "aerobic_load": 36.300000000000004,
+              "neuromuscular": 3.630000000000001,
+              "structural_lower": 30.855000000000004,
+              "structural_upper": 1.8150000000000004,
+              "metabolic_strain": 12.705
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "bike_path"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-16",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 87,
+            "intensity": "moderate",
+            "title": "strength 87 min",
+            "description": "moderate strength for 87 minutes.",
+            "vectors": {
+              "aerobic_load": 16.3125,
+              "neuromuscular": 65.25,
+              "structural_lower": 35.8875,
+              "structural_upper": 35.8875,
+              "metabolic_strain": 22.8375
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "gym"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-17",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 87,
+            "intensity": "easy",
+            "title": "strength 87 min",
+            "description": "easy strength for 87 minutes.",
+            "vectors": {
+              "aerobic_load": 11.9625,
+              "neuromuscular": 47.85,
+              "structural_lower": 26.317500000000003,
+              "structural_upper": 26.317500000000003,
+              "metabolic_strain": 16.747500000000002
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "gym"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-18",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 87,
+            "intensity": "easy",
+            "title": "strength 87 min",
+            "description": "easy strength for 87 minutes.",
+            "vectors": {
+              "aerobic_load": 11.9625,
+              "neuromuscular": 47.85,
+              "structural_lower": 26.317500000000003,
+              "structural_upper": 26.317500000000003,
+              "metabolic_strain": 16.747500000000002
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "gym"
+          }
+        ],
+        "summary": "Generated 6 sessions (~7.7h) without a model. Maintenance week held at recent volume.",
+        "model": "deterministic",
+        "stubbed": true,
+        "stub_reason": "no planner service is configured (PLANNER_SERVICE_URL is unset)",
+        "seconds": 0,
+        "hours": 7.7,
+        "target_hours": 7.7,
+        "checks": [
+          {
+            "name": "produced",
+            "weight": 3,
+            "value": 1,
+            "detail": "6 sessions"
+          },
+          {
+            "name": "valid",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 of 6 needed repair or were dropped"
+          },
+          {
+            "name": "availability",
+            "weight": 2,
+            "value": 1,
+            "detail": "outside: "
+          },
+          {
+            "name": "sequence",
+            "weight": 2,
+            "value": 1,
+            "detail": "rule score 1.00"
+          },
+          {
+            "name": "no_strong_warnings",
+            "weight": 1,
+            "value": 1
+          },
+          {
+            "name": "hours",
+            "weight": 2,
+            "value": 1,
+            "detail": "7.7h against 7.7h"
+          },
+          {
+            "name": "focus_split",
+            "weight": 2,
+            "value": 1,
+            "detail": "0% of the time is in a different sport than the split asks"
+          },
+          {
+            "name": "justified",
+            "weight": 1,
+            "value": 1,
+            "detail": "0 sessions with no reason in the calendar"
+          },
+          {
+            "name": "written_out",
+            "weight": 1,
+            "value": 0,
+            "detail": "0 of 6 sessions have a written description"
+          },
+          {
+            "name": "key_session",
+            "weight": 1,
+            "value": 1,
+            "detail": "2 quality sessions for Winter 10k"
+          },
+          {
+            "name": "long_session",
+            "weight": 2,
+            "value": 0,
+            "detail": "longest run is 1.0× the others' average"
+          },
+          {
+            "name": "has_run",
+            "weight": 2,
+            "value": 1,
+            "detail": "3 run sessions"
+          },
+          {
+            "name": "has_strength",
+            "weight": 2,
+            "value": 1,
+            "detail": "3 strength sessions"
+          }
+        ],
+        "score": 87
+      }
+    },
+    {
+      "id": "runner-general-mix",
+      "description": "No events or goals; a runner who set a general mix of mostly running plus some strength.",
+      "run": {
+        "week_start": "2026-12-13",
+        "sessions": [
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-13",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 116,
+            "intensity": "moderate",
+            "title": "run 116 min",
+            "description": "moderate run for 116 minutes.",
+            "vectors": {
+              "aerobic_load": 87,
+              "neuromuscular": 8.700000000000001,
+              "structural_lower": 73.94999999999999,
+              "structural_upper": 4.3500000000000005,
+              "metabolic_strain": 30.449999999999996
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "trail"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-14",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 116,
+            "intensity": "easy",
+            "title": "run 116 min",
+            "description": "easy run for 116 minutes.",
+            "vectors": {
+              "aerobic_load": 63.800000000000004,
+              "neuromuscular": 6.380000000000002,
+              "structural_lower": 54.230000000000004,
+              "structural_upper": 3.190000000000001,
+              "metabolic_strain": 22.33
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "trail"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-15",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 116,
+            "intensity": "easy",
+            "title": "run 116 min",
+            "description": "easy run for 116 minutes.",
+            "vectors": {
+              "aerobic_load": 63.800000000000004,
+              "neuromuscular": 6.380000000000002,
+              "structural_lower": 54.230000000000004,
+              "structural_upper": 3.190000000000001,
+              "metabolic_strain": 22.33
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "trail"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-16",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 43,
+            "intensity": "moderate",
+            "title": "strength 43 min",
+            "description": "moderate strength for 43 minutes.",
+            "vectors": {
+              "aerobic_load": 8.0625,
+              "neuromuscular": 32.25,
+              "structural_lower": 17.7375,
+              "structural_upper": 17.7375,
+              "metabolic_strain": 11.2875
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "gym"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-17",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 43,
+            "intensity": "easy",
+            "title": "strength 43 min",
+            "description": "easy strength for 43 minutes.",
+            "vectors": {
+              "aerobic_load": 5.9125000000000005,
+              "neuromuscular": 23.650000000000002,
+              "structural_lower": 13.007500000000002,
+              "structural_upper": 13.007500000000002,
+              "metabolic_strain": 8.2775
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "gym"
+          }
+        ],
+        "summary": "Generated 5 sessions (~7.3h) without a model. Maintenance week held at recent volume.",
+        "model": "deterministic",
+        "stubbed": true,
+        "stub_reason": "no planner service is configured (PLANNER_SERVICE_URL is unset)",
+        "seconds": 0,
+        "hours": 7.2,
+        "target_hours": 7.3,
+        "checks": [
+          {
+            "name": "produced",
+            "weight": 3,
+            "value": 1,
+            "detail": "5 sessions"
+          },
+          {
+            "name": "valid",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 of 5 needed repair or were dropped"
+          },
+          {
+            "name": "availability",
+            "weight": 2,
+            "value": 1,
+            "detail": "outside: "
+          },
+          {
+            "name": "sequence",
+            "weight": 2,
+            "value": 0.91,
+            "detail": "rule score 0.91"
+          },
+          {
+            "name": "no_strong_warnings",
+            "weight": 1,
+            "value": 1
+          },
+          {
+            "name": "hours",
+            "weight": 2,
+            "value": 1,
+            "detail": "7.2h against 7.3h"
+          },
+          {
+            "name": "focus_split",
+            "weight": 2,
+            "value": 1,
+            "detail": "0% of the time is in a different sport than the split asks"
+          },
+          {
+            "name": "justified",
+            "weight": 1,
+            "value": 1,
+            "detail": "0 sessions with no reason in the calendar"
+          },
+          {
+            "name": "written_out",
+            "weight": 1,
+            "value": 0,
+            "detail": "0 of 5 sessions have a written description"
+          },
+          {
+            "name": "long_session",
+            "weight": 2,
+            "value": 0,
+            "detail": "longest run is 1.0× the others' average"
+          },
+          {
+            "name": "has_run",
+            "weight": 2,
+            "value": 1,
+            "detail": "3 run sessions"
+          },
+          {
+            "name": "no_swim",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 swim sessions"
+          },
+          {
+            "name": "no_ruck",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 ruck sessions"
+          },
+          {
+            "name": "no_hike",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 hike sessions"
+          },
+          {
+            "name": "primary",
+            "weight": 2,
+            "value": 1,
+            "detail": "timeline leads with \"General training\", want \"General training\""
+          }
+        ],
+        "score": 88.6,
+        "warnings": [
+          {
+            "rule": "long_after_easy",
+            "severity": "moderate",
+            "message": "long session follows run 116 min with little recovery",
+            "date": "2026-12-14"
+          },
+          {
+            "rule": "long_after_easy",
+            "severity": "moderate",
+            "message": "long session follows run 116 min with little recovery",
+            "date": "2026-12-15"
+          }
+        ]
+      }
+    },
+    {
+      "id": "maintenance-nothing-set",
+      "description": "No events, goals or preferences: hold what they have been doing.",
+      "run": {
+        "week_start": "2026-12-13",
+        "sessions": [
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-13",
+            "start_time": "04:30",
+            "sport": "bike",
+            "duration_min": 85,
+            "intensity": "moderate",
+            "title": "bike 85 min",
+            "description": "moderate bike for 85 minutes.",
+            "vectors": {
+              "aerobic_load": 54.1875,
+              "neuromuscular": 5.1,
+              "structural_lower": 12.75,
+              "structural_upper": 1.275,
+              "metabolic_strain": 19.125
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "road"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-14",
+            "start_time": "04:30",
+            "sport": "bike",
+            "duration_min": 85,
+            "intensity": "easy",
+            "title": "bike 85 min",
+            "description": "easy bike for 85 minutes.",
+            "vectors": {
+              "aerobic_load": 39.737500000000004,
+              "neuromuscular": 3.74,
+              "structural_lower": 9.350000000000001,
+              "structural_upper": 0.935,
+              "metabolic_strain": 14.025
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "road"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-15",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 60,
+            "intensity": "moderate",
+            "title": "run 60 min",
+            "description": "moderate run for 60 minutes.",
+            "vectors": {
+              "aerobic_load": 45,
+              "neuromuscular": 4.5,
+              "structural_lower": 38.25,
+              "structural_upper": 2.25,
+              "metabolic_strain": 15.75
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "bike_path"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-16",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 60,
+            "intensity": "easy",
+            "title": "run 60 min",
+            "description": "easy run for 60 minutes.",
+            "vectors": {
+              "aerobic_load": 33,
+              "neuromuscular": 3.3000000000000003,
+              "structural_lower": 28.05,
+              "structural_upper": 1.6500000000000001,
+              "metabolic_strain": 11.55
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "bike_path"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-17",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 60,
+            "intensity": "easy",
+            "title": "run 60 min",
+            "description": "easy run for 60 minutes.",
+            "vectors": {
+              "aerobic_load": 33,
+              "neuromuscular": 3.3000000000000003,
+              "structural_lower": 28.05,
+              "structural_upper": 1.6500000000000001,
+              "metabolic_strain": 11.55
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "bike_path"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-18",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 42,
+            "intensity": "moderate",
+            "title": "strength 42 min",
+            "description": "moderate strength for 42 minutes.",
+            "vectors": {
+              "aerobic_load": 7.875,
+              "neuromuscular": 31.5,
+              "structural_lower": 17.325000000000003,
+              "structural_upper": 17.325000000000003,
+              "metabolic_strain": 11.024999999999999
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "gym"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-19",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 42,
+            "intensity": "easy",
+            "title": "strength 42 min",
+            "description": "easy strength for 42 minutes.",
+            "vectors": {
+              "aerobic_load": 5.775,
+              "neuromuscular": 23.1,
+              "structural_lower": 12.705000000000002,
+              "structural_upper": 12.705000000000002,
+              "metabolic_strain": 8.085
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "gym"
+          }
+        ],
+        "summary": "Generated 7 sessions (~7.3h) without a model. Maintenance week held at recent volume.",
+        "model": "deterministic",
+        "stubbed": true,
+        "stub_reason": "no planner service is configured (PLANNER_SERVICE_URL is unset)",
+        "seconds": 0,
+        "hours": 7.2,
+        "target_hours": 7.3,
+        "checks": [
+          {
+            "name": "produced",
+            "weight": 3,
+            "value": 1,
+            "detail": "7 sessions"
+          },
+          {
+            "name": "valid",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 of 7 needed repair or were dropped"
+          },
+          {
+            "name": "availability",
+            "weight": 2,
+            "value": 1,
+            "detail": "outside: "
+          },
+          {
+            "name": "sequence",
+            "weight": 2,
+            "value": 1,
+            "detail": "rule score 1.00"
+          },
+          {
+            "name": "no_strong_warnings",
+            "weight": 1,
+            "value": 1
+          },
+          {
+            "name": "hours",
+            "weight": 2,
+            "value": 1,
+            "detail": "7.2h against 7.3h"
+          },
+          {
+            "name": "justified",
+            "weight": 1,
+            "value": 1,
+            "detail": "0 sessions with no reason in the calendar"
+          },
+          {
+            "name": "written_out",
+            "weight": 1,
+            "value": 0,
+            "detail": "0 of 7 sessions have a written description"
+          },
+          {
+            "name": "no_ruck",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 ruck sessions"
+          },
+          {
+            "name": "no_hike",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 hike sessions"
+          },
+          {
+            "name": "no_swim",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 swim sessions"
+          },
+          {
+            "name": "max_hard",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 hard sessions, at most 2"
+          }
+        ],
+        "score": 95.5
+      }
+    },
+    {
+      "id": "lifter-ongoing-goal",
+      "description": "A lifter with an undated squat goal and nothing else.",
+      "run": {
+        "week_start": "2026-12-13",
+        "sessions": [
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-13",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 140,
+            "intensity": "moderate",
+            "title": "strength 140 min",
+            "description": "moderate strength for 140 minutes.",
+            "vectors": {
+              "aerobic_load": 26.25,
+              "neuromuscular": 105,
+              "structural_lower": 57.75,
+              "structural_upper": 57.75,
+              "metabolic_strain": 36.75
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "gym"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-14",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 140,
+            "intensity": "easy",
+            "title": "strength 140 min",
+            "description": "easy strength for 140 minutes.",
+            "vectors": {
+              "aerobic_load": 19.25,
+              "neuromuscular": 77,
+              "structural_lower": 42.35,
+              "structural_upper": 42.35,
+              "metabolic_strain": 26.950000000000003
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "gym"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-15",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 140,
+            "intensity": "easy",
+            "title": "strength 140 min",
+            "description": "easy strength for 140 minutes.",
+            "vectors": {
+              "aerobic_load": 19.25,
+              "neuromuscular": 77,
+              "structural_lower": 42.35,
+              "structural_upper": 42.35,
+              "metabolic_strain": 26.950000000000003
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "gym"
+          }
+        ],
+        "summary": "Generated 3 sessions (~7.0h) without a model. Maintenance week held at recent volume.",
+        "model": "deterministic",
+        "stubbed": true,
+        "stub_reason": "no planner service is configured (PLANNER_SERVICE_URL is unset)",
+        "seconds": 0,
+        "hours": 7,
+        "target_hours": 7,
+        "checks": [
+          {
+            "name": "produced",
+            "weight": 3,
+            "value": 1,
+            "detail": "3 sessions"
+          },
+          {
+            "name": "valid",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 of 3 needed repair or were dropped"
+          },
+          {
+            "name": "availability",
+            "weight": 2,
+            "value": 1,
+            "detail": "outside: "
+          },
+          {
+            "name": "sequence",
+            "weight": 2,
+            "value": 0.91,
+            "detail": "rule score 0.91"
+          },
+          {
+            "name": "no_strong_warnings",
+            "weight": 1,
+            "value": 1
+          },
+          {
+            "name": "hours",
+            "weight": 2,
+            "value": 1,
+            "detail": "7.0h against 7.0h"
+          },
+          {
+            "name": "focus_split",
+            "weight": 2,
+            "value": 1,
+            "detail": "0% of the time is in a different sport than the split asks"
+          },
+          {
+            "name": "justified",
+            "weight": 1,
+            "value": 1,
+            "detail": "0 sessions with no reason in the calendar"
+          },
+          {
+            "name": "written_out",
+            "weight": 1,
+            "value": 0,
+            "detail": "0 of 3 sessions have a written description"
+          },
+          {
+            "name": "has_strength",
+            "weight": 2,
+            "value": 1,
+            "detail": "3 strength sessions"
+          },
+          {
+            "name": "no_swim",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 swim sessions"
+          },
+          {
+            "name": "no_ruck",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 ruck sessions"
+          },
+          {
+            "name": "no_hike",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 hike sessions"
+          },
+          {
+            "name": "primary",
+            "weight": 2,
+            "value": 1,
+            "detail": "timeline leads with \"Squat 405\", want \"Squat 405\""
+          }
+        ],
+        "score": 95.5,
+        "warnings": [
+          {
+            "rule": "long_after_easy",
+            "severity": "moderate",
+            "message": "long session follows strength 140 min with little recovery",
+            "date": "2026-12-14"
+          },
+          {
+            "rule": "long_after_easy",
+            "severity": "moderate",
+            "message": "long session follows strength 140 min with little recovery",
+            "date": "2026-12-15"
+          }
+        ]
+      }
+    },
+    {
+      "id": "marathon-block",
+      "description": "A spring marathon with a training block built toward it.",
+      "run": {
+        "week_start": "2026-12-13",
+        "sessions": [
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-13",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 105,
+            "intensity": "moderate",
+            "title": "run 105 min",
+            "description": "moderate run for 105 minutes.",
+            "vectors": {
+              "aerobic_load": 78.75,
+              "neuromuscular": 7.875,
+              "structural_lower": 66.9375,
+              "structural_upper": 3.9375,
+              "metabolic_strain": 27.5625
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "trail"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-14",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 105,
+            "intensity": "easy",
+            "title": "run 105 min",
+            "description": "easy run for 105 minutes.",
+            "vectors": {
+              "aerobic_load": 57.75000000000001,
+              "neuromuscular": 5.775,
+              "structural_lower": 49.087500000000006,
+              "structural_upper": 2.8875,
+              "metabolic_strain": 20.212500000000002
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "trail"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-15",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 105,
+            "intensity": "easy",
+            "title": "run 105 min",
+            "description": "easy run for 105 minutes.",
+            "vectors": {
+              "aerobic_load": 57.75000000000001,
+              "neuromuscular": 5.775,
+              "structural_lower": 49.087500000000006,
+              "structural_upper": 2.8875,
+              "metabolic_strain": 20.212500000000002
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "trail"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-16",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 27,
+            "intensity": "moderate",
+            "title": "strength 27 min",
+            "description": "moderate strength for 27 minutes.",
+            "vectors": {
+              "aerobic_load": 5.0625,
+              "neuromuscular": 20.25,
+              "structural_lower": 11.137500000000001,
+              "structural_upper": 11.137500000000001,
+              "metabolic_strain": 7.0874999999999995
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "gym"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-17",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 27,
+            "intensity": "easy",
+            "title": "strength 27 min",
+            "description": "easy strength for 27 minutes.",
+            "vectors": {
+              "aerobic_load": 3.7125000000000004,
+              "neuromuscular": 14.850000000000001,
+              "structural_lower": 8.167500000000002,
+              "structural_upper": 8.167500000000002,
+              "metabolic_strain": 5.1975
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "gym"
+          }
+        ],
+        "summary": "Generated 5 sessions (~6.2h) without a model.",
+        "model": "deterministic",
+        "stubbed": true,
+        "stub_reason": "no planner service is configured (PLANNER_SERVICE_URL is unset)",
+        "seconds": 0,
+        "hours": 6.2,
+        "target_hours": 6.2,
+        "checks": [
+          {
+            "name": "produced",
+            "weight": 3,
+            "value": 1,
+            "detail": "5 sessions"
+          },
+          {
+            "name": "valid",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 of 5 needed repair or were dropped"
+          },
+          {
+            "name": "availability",
+            "weight": 2,
+            "value": 1,
+            "detail": "outside: "
+          },
+          {
+            "name": "sequence",
+            "weight": 2,
+            "value": 0.91,
+            "detail": "rule score 0.91"
+          },
+          {
+            "name": "no_strong_warnings",
+            "weight": 1,
+            "value": 1
+          },
+          {
+            "name": "hours",
+            "weight": 2,
+            "value": 1,
+            "detail": "6.2h against 6.2h"
+          },
+          {
+            "name": "focus_split",
+            "weight": 2,
+            "value": 1,
+            "detail": "0% of the time is in a different sport than the split asks"
+          },
+          {
+            "name": "justified",
+            "weight": 1,
+            "value": 1,
+            "detail": "0 sessions with no reason in the calendar"
+          },
+          {
+            "name": "written_out",
+            "weight": 1,
+            "value": 0,
+            "detail": "0 of 5 sessions have a written description"
+          },
+          {
+            "name": "key_session",
+            "weight": 1,
+            "value": 1,
+            "detail": "2 quality sessions for Spring marathon"
+          },
+          {
+            "name": "long_session",
+            "weight": 2,
+            "value": 0,
+            "detail": "longest run is 1.0× the others' average"
+          },
+          {
+            "name": "has_run",
+            "weight": 2,
+            "value": 1,
+            "detail": "3 run sessions"
+          },
+          {
+            "name": "no_swim",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 swim sessions"
+          },
+          {
+            "name": "no_ruck",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 ruck sessions"
+          },
+          {
+            "name": "no_hike",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 hike sessions"
+          },
+          {
+            "name": "max_hard",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 hard sessions, at most 3"
+          },
+          {
+            "name": "primary",
+            "weight": 2,
+            "value": 1,
+            "detail": "timeline leads with \"Spring marathon\", want \"Spring marathon\""
+          }
+        ],
+        "score": 89.7,
+        "warnings": [
+          {
+            "rule": "long_after_easy",
+            "severity": "moderate",
+            "message": "long session follows run 105 min with little recovery",
+            "date": "2026-12-14"
+          },
+          {
+            "rule": "long_after_easy",
+            "severity": "moderate",
+            "message": "long session follows run 105 min with little recovery",
+            "date": "2026-12-15"
+          }
+        ]
+      }
+    },
+    {
+      "id": "half-ironman-block",
+      "description": "Jordan's own history, a half Ironman in May and a block toward it.",
+      "run": {
+        "week_start": "2026-12-13",
+        "sessions": [
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-13",
+            "start_time": "04:30",
+            "sport": "bike",
+            "duration_min": 78,
+            "intensity": "moderate",
+            "title": "bike 78 min",
+            "description": "moderate bike for 78 minutes.",
+            "vectors": {
+              "aerobic_load": 49.724999999999994,
+              "neuromuscular": 4.68,
+              "structural_lower": 11.700000000000001,
+              "structural_upper": 1.17,
+              "metabolic_strain": 17.549999999999997
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "road"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-14",
+            "start_time": "04:30",
+            "sport": "bike",
+            "duration_min": 78,
+            "intensity": "easy",
+            "title": "bike 78 min",
+            "description": "easy bike for 78 minutes.",
+            "vectors": {
+              "aerobic_load": 36.465,
+              "neuromuscular": 3.4320000000000004,
+              "structural_lower": 8.580000000000002,
+              "structural_upper": 0.8580000000000001,
+              "metabolic_strain": 12.870000000000001
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "road"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-15",
+            "start_time": "04:30",
+            "sport": "bike",
+            "duration_min": 78,
+            "intensity": "easy",
+            "title": "bike 78 min",
+            "description": "easy bike for 78 minutes.",
+            "vectors": {
+              "aerobic_load": 36.465,
+              "neuromuscular": 3.4320000000000004,
+              "structural_lower": 8.580000000000002,
+              "structural_upper": 0.8580000000000001,
+              "metabolic_strain": 12.870000000000001
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "road"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-16",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 70,
+            "intensity": "moderate",
+            "title": "run 70 min",
+            "description": "moderate run for 70 minutes.",
+            "vectors": {
+              "aerobic_load": 52.5,
+              "neuromuscular": 5.25,
+              "structural_lower": 44.625,
+              "structural_upper": 2.625,
+              "metabolic_strain": 18.375
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "bike_path"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-17",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 70,
+            "intensity": "easy",
+            "title": "run 70 min",
+            "description": "easy run for 70 minutes.",
+            "vectors": {
+              "aerobic_load": 38.5,
+              "neuromuscular": 3.8500000000000005,
+              "structural_lower": 32.725,
+              "structural_upper": 1.9250000000000003,
+              "metabolic_strain": 13.475000000000001
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "bike_path"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-18",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 26,
+            "intensity": "moderate",
+            "title": "strength 26 min",
+            "description": "moderate strength for 26 minutes.",
+            "vectors": {
+              "aerobic_load": 4.875,
+              "neuromuscular": 19.5,
+              "structural_lower": 10.725000000000001,
+              "structural_upper": 10.725000000000001,
+              "metabolic_strain": 6.824999999999999
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "gym"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-19",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 26,
+            "intensity": "easy",
+            "title": "strength 26 min",
+            "description": "easy strength for 26 minutes.",
+            "vectors": {
+              "aerobic_load": 3.575,
+              "neuromuscular": 14.3,
+              "structural_lower": 7.865000000000001,
+              "structural_upper": 7.865000000000001,
+              "metabolic_strain": 5.005
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "gym"
+          }
+        ],
+        "summary": "Generated 7 sessions (~8.7h) without a model.",
+        "model": "deterministic",
+        "stubbed": true,
+        "stub_reason": "no planner service is configured (PLANNER_SERVICE_URL is unset)",
+        "seconds": 0,
+        "hours": 7.1,
+        "target_hours": 8.7,
+        "checks": [
+          {
+            "name": "produced",
+            "weight": 3,
+            "value": 1,
+            "detail": "7 sessions"
+          },
+          {
+            "name": "valid",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 of 7 needed repair or were dropped"
+          },
+          {
+            "name": "availability",
+            "weight": 2,
+            "value": 1,
+            "detail": "outside: "
+          },
+          {
+            "name": "sequence",
+            "weight": 2,
+            "value": 1,
+            "detail": "rule score 1.00"
+          },
+          {
+            "name": "no_strong_warnings",
+            "weight": 1,
+            "value": 1
+          },
+          {
+            "name": "hours",
+            "weight": 2,
+            "value": 0.9,
+            "detail": "7.1h against 8.7h"
+          },
+          {
+            "name": "focus_split",
+            "weight": 2,
+            "value": 0.73,
+            "detail": "18% of the time is in a different sport than the split asks"
+          },
+          {
+            "name": "justified",
+            "weight": 1,
+            "value": 1,
+            "detail": "0 sessions with no reason in the calendar"
+          },
+          {
+            "name": "written_out",
+            "weight": 1,
+            "value": 0,
+            "detail": "0 of 7 sessions have a written description"
+          },
+          {
+            "name": "long_session",
+            "weight": 2,
+            "value": 0,
+            "detail": "longest bike is 1.0× the others' average"
+          },
+          {
+            "name": "has_swim",
+            "weight": 2,
+            "value": 0,
+            "detail": "0 swim sessions"
+          },
+          {
+            "name": "has_bike",
+            "weight": 2,
+            "value": 1,
+            "detail": "3 bike sessions"
+          },
+          {
+            "name": "has_run",
+            "weight": 2,
+            "value": 1,
+            "detail": "2 run sessions"
+          },
+          {
+            "name": "no_ruck",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 ruck sessions"
+          },
+          {
+            "name": "no_hike",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 hike sessions"
+          },
+          {
+            "name": "primary",
+            "weight": 2,
+            "value": 1,
+            "detail": "timeline leads with \"Lakeside 70.3\", want \"Lakeside 70.3\""
+          }
+        ],
+        "score": 80.9,
+        "warnings": [
+          {
+            "rule": "focus_share",
+            "severity": "moderate",
+            "message": "swim is 0% of this week's time; your goals call for about 18%. Lakeside 70.3 leads this week."
+          }
+        ]
+      }
+    },
+    {
+      "id": "sprint-race-week",
+      "description": "A sprint triathlon on Saturday of the week being planned: taper and race.",
+      "run": {
+        "week_start": "2026-12-13",
+        "sessions": [
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-13",
+            "start_time": "04:30",
+            "sport": "bike",
+            "duration_min": 87,
+            "intensity": "moderate",
+            "title": "bike 87 min",
+            "description": "moderate bike for 87 minutes.",
+            "vectors": {
+              "aerobic_load": 55.462500000000006,
+              "neuromuscular": 5.22,
+              "structural_lower": 13.05,
+              "structural_upper": 1.305,
+              "metabolic_strain": 19.575
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "road"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-14",
+            "start_time": "04:30",
+            "sport": "bike",
+            "duration_min": 87,
+            "intensity": "easy",
+            "title": "bike 87 min",
+            "description": "easy bike for 87 minutes.",
+            "vectors": {
+              "aerobic_load": 40.67250000000001,
+              "neuromuscular": 3.8280000000000003,
+              "structural_lower": 9.570000000000002,
+              "structural_upper": 0.9570000000000001,
+              "metabolic_strain": 14.355
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "road"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-15",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 69,
+            "intensity": "moderate",
+            "title": "run 69 min",
+            "description": "moderate run for 69 minutes.",
+            "vectors": {
+              "aerobic_load": 51.75,
+              "neuromuscular": 5.175000000000001,
+              "structural_lower": 43.9875,
+              "structural_upper": 2.5875000000000004,
+              "metabolic_strain": 18.112499999999997
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "bike_path"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-16",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 69,
+            "intensity": "easy",
+            "title": "run 69 min",
+            "description": "easy run for 69 minutes.",
+            "vectors": {
+              "aerobic_load": 37.95,
+              "neuromuscular": 3.7950000000000004,
+              "structural_lower": 32.2575,
+              "structural_upper": 1.8975000000000002,
+              "metabolic_strain": 13.2825
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "bike_path"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-17",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 23,
+            "intensity": "moderate",
+            "title": "strength 23 min",
+            "description": "moderate strength for 23 minutes.",
+            "vectors": {
+              "aerobic_load": 4.3125,
+              "neuromuscular": 17.25,
+              "structural_lower": 9.4875,
+              "structural_upper": 9.4875,
+              "metabolic_strain": 6.0375
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "gym"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-18",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 23,
+            "intensity": "easy",
+            "title": "strength 23 min",
+            "description": "easy strength for 23 minutes.",
+            "vectors": {
+              "aerobic_load": 3.1625,
+              "neuromuscular": 12.65,
+              "structural_lower": 6.9575000000000005,
+              "structural_upper": 6.9575000000000005,
+              "metabolic_strain": 4.4275
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "gym"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-19",
+            "start_time": "04:30",
+            "sport": "swim",
+            "duration_min": 50,
+            "intensity": "moderate",
+            "title": "swim 50 min",
+            "description": "moderate swim for 50 minutes.",
+            "vectors": {
+              "aerobic_load": 30,
+              "neuromuscular": 1.875,
+              "structural_lower": 1.875,
+              "structural_upper": 13.125,
+              "metabolic_strain": 11.25
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "pool"
+          }
+        ],
+        "summary": "Generated 7 sessions (~7.7h) without a model. Maintenance week held at recent volume.",
+        "model": "deterministic",
+        "stubbed": true,
+        "stub_reason": "no planner service is configured (PLANNER_SERVICE_URL is unset)",
+        "seconds": 0,
+        "hours": 6.8,
+        "target_hours": 7.7,
+        "checks": [
+          {
+            "name": "produced",
+            "weight": 3,
+            "value": 1,
+            "detail": "7 sessions"
+          },
+          {
+            "name": "valid",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 of 7 needed repair or were dropped"
+          },
+          {
+            "name": "availability",
+            "weight": 2,
+            "value": 1,
+            "detail": "outside: "
+          },
+          {
+            "name": "sequence",
+            "weight": 2,
+            "value": 1,
+            "detail": "rule score 1.00"
+          },
+          {
+            "name": "no_strong_warnings",
+            "weight": 1,
+            "value": 1
+          },
+          {
+            "name": "hours",
+            "weight": 2,
+            "value": 1,
+            "detail": "6.8h against 7.7h"
+          },
+          {
+            "name": "focus_split",
+            "weight": 2,
+            "value": 1,
+            "detail": "10% of the time is in a different sport than the split asks"
+          },
+          {
+            "name": "justified",
+            "weight": 1,
+            "value": 1,
+            "detail": "0 sessions with no reason in the calendar"
+          },
+          {
+            "name": "written_out",
+            "weight": 1,
+            "value": 0,
+            "detail": "0 of 7 sessions have a written description"
+          },
+          {
+            "name": "max_hours",
+            "weight": 2,
+            "value": 0,
+            "detail": "6.8h, at most 5.0h"
+          },
+          {
+            "name": "max_hard",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 hard sessions, at most 2"
+          },
+          {
+            "name": "primary",
+            "weight": 2,
+            "value": 1,
+            "detail": "timeline leads with \"Holiday Sprint\", want \"Holiday Sprint\""
+          }
+        ],
+        "score": 86.4
+      }
+    },
+    {
+      "id": "hunt-prep",
+      "description": "An A elk hunt six weeks out.",
+      "run": {
+        "week_start": "2026-12-13",
+        "sessions": [
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-13",
+            "start_time": "04:30",
+            "sport": "hike",
+            "duration_min": 23,
+            "intensity": "moderate",
+            "title": "hike 23 min",
+            "description": "moderate hike for 23 minutes.",
+            "vectors": {
+              "aerobic_load": 10.35,
+              "neuromuscular": 1.725,
+              "structural_lower": 11.2125,
+              "structural_upper": 0.8625,
+              "metabolic_strain": 1.725
+            },
+            "key": true,
+            "status": "planned"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-14",
+            "start_time": "04:30",
+            "sport": "hike",
+            "duration_min": 23,
+            "intensity": "easy",
+            "title": "hike 23 min",
+            "description": "easy hike for 23 minutes.",
+            "vectors": {
+              "aerobic_load": 7.59,
+              "neuromuscular": 1.2650000000000003,
+              "structural_lower": 8.222500000000002,
+              "structural_upper": 0.6325000000000002,
+              "metabolic_strain": 1.2650000000000003
+            },
+            "key": false,
+            "status": "planned"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-15",
+            "start_time": "04:30",
+            "sport": "ruck",
+            "duration_min": 61,
+            "intensity": "moderate",
+            "title": "ruck 61 min",
+            "description": "moderate ruck for 61 minutes.",
+            "vectors": {
+              "aerobic_load": 34.3125,
+              "neuromuscular": 6.862500000000001,
+              "structural_lower": 41.175,
+              "structural_upper": 4.575,
+              "metabolic_strain": 6.862500000000001
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "trail_ruck"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-16",
+            "start_time": "04:30",
+            "sport": "ruck",
+            "duration_min": 61,
+            "intensity": "easy",
+            "title": "ruck 61 min",
+            "description": "easy ruck for 61 minutes.",
+            "vectors": {
+              "aerobic_load": 25.1625,
+              "neuromuscular": 5.032500000000001,
+              "structural_lower": 30.195,
+              "structural_upper": 3.3550000000000004,
+              "metabolic_strain": 5.032500000000001
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "road_ruck"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-17",
+            "start_time": "04:30",
+            "sport": "ruck",
+            "duration_min": 61,
+            "intensity": "easy",
+            "title": "ruck 61 min",
+            "description": "easy ruck for 61 minutes.",
+            "vectors": {
+              "aerobic_load": 25.1625,
+              "neuromuscular": 5.032500000000001,
+              "structural_lower": 30.195,
+              "structural_upper": 3.3550000000000004,
+              "metabolic_strain": 5.032500000000001
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "road_ruck"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-18",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 34,
+            "intensity": "moderate",
+            "title": "run 34 min",
+            "description": "moderate run for 34 minutes.",
+            "vectors": {
+              "aerobic_load": 25.5,
+              "neuromuscular": 2.5500000000000003,
+              "structural_lower": 21.674999999999997,
+              "structural_upper": 1.2750000000000001,
+              "metabolic_strain": 8.924999999999999
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "bike_path"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-19",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 34,
+            "intensity": "easy",
+            "title": "run 34 min",
+            "description": "easy run for 34 minutes.",
+            "vectors": {
+              "aerobic_load": 18.700000000000003,
+              "neuromuscular": 1.8700000000000003,
+              "structural_lower": 15.895000000000001,
+              "structural_upper": 0.9350000000000002,
+              "metabolic_strain": 6.545
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "bike_path"
+          }
+        ],
+        "summary": "Generated 7 sessions (~7.7h) without a model. Maintenance week held at recent volume.",
+        "model": "deterministic",
+        "stubbed": true,
+        "stub_reason": "no planner service is configured (PLANNER_SERVICE_URL is unset)",
+        "seconds": 0,
+        "hours": 5,
+        "target_hours": 7.7,
+        "checks": [
+          {
+            "name": "produced",
+            "weight": 3,
+            "value": 1,
+            "detail": "7 sessions"
+          },
+          {
+            "name": "valid",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 of 7 needed repair or were dropped"
+          },
+          {
+            "name": "availability",
+            "weight": 2,
+            "value": 1,
+            "detail": "outside: "
+          },
+          {
+            "name": "sequence",
+            "weight": 2,
+            "value": 1,
+            "detail": "rule score 1.00"
+          },
+          {
+            "name": "no_strong_warnings",
+            "weight": 1,
+            "value": 1
+          },
+          {
+            "name": "hours",
+            "weight": 2,
+            "value": 0.43,
+            "detail": "5.0h against 7.7h"
+          },
+          {
+            "name": "focus_split",
+            "weight": 2,
+            "value": 0.17,
+            "detail": "35% of the time is in a different sport than the split asks"
+          },
+          {
+            "name": "justified",
+            "weight": 1,
+            "value": 1,
+            "detail": "0 sessions with no reason in the calendar"
+          },
+          {
+            "name": "written_out",
+            "weight": 1,
+            "value": 0,
+            "detail": "0 of 7 sessions have a written description"
+          },
+          {
+            "name": "key_session",
+            "weight": 1,
+            "value": 1,
+            "detail": "3 quality sessions for Late-season elk"
+          },
+          {
+            "name": "long_session",
+            "weight": 2,
+            "value": 0,
+            "detail": "longest ruck is 1.0× the others' average"
+          },
+          {
+            "name": "has_ruck",
+            "weight": 2,
+            "value": 1,
+            "detail": "3 ruck sessions"
+          },
+          {
+            "name": "has_strength",
+            "weight": 2,
+            "value": 0,
+            "detail": "0 strength sessions"
+          },
+          {
+            "name": "primary",
+            "weight": 2,
+            "value": 1,
+            "detail": "timeline leads with \"Late-season elk\", want \"Late-season elk\""
+          }
+        ],
+        "score": 68.8,
+        "warnings": [
+          {
+            "rule": "focus_share",
+            "severity": "moderate",
+            "message": "strength is 0% of this week's time; your goals call for about 35%. Late-season elk leads this week."
+          }
+        ]
+      }
+    },
+    {
+      "id": "ruck-goal-no-hunt",
+      "description": "A loaded-carry goal with no hunt: rucking is justified by the goal alone.",
+      "run": {
+        "week_start": "2026-12-13",
+        "sessions": [
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-13",
+            "start_time": "04:30",
+            "sport": "ruck",
+            "duration_min": 146,
+            "intensity": "moderate",
+            "title": "ruck 146 min",
+            "description": "moderate ruck for 146 minutes.",
+            "vectors": {
+              "aerobic_load": 82.125,
+              "neuromuscular": 16.424999999999997,
+              "structural_lower": 98.55000000000001,
+              "structural_upper": 10.950000000000001,
+              "metabolic_strain": 16.424999999999997
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "trail_ruck"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-14",
+            "start_time": "04:30",
+            "sport": "ruck",
+            "duration_min": 146,
+            "intensity": "easy",
+            "title": "ruck 146 min",
+            "description": "easy ruck for 146 minutes.",
+            "vectors": {
+              "aerobic_load": 60.225,
+              "neuromuscular": 12.045,
+              "structural_lower": 72.27000000000001,
+              "structural_upper": 8.030000000000001,
+              "metabolic_strain": 12.045
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "trail_ruck"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-15",
+            "start_time": "04:30",
+            "sport": "ruck",
+            "duration_min": 146,
+            "intensity": "easy",
+            "title": "ruck 146 min",
+            "description": "easy ruck for 146 minutes.",
+            "vectors": {
+              "aerobic_load": 60.225,
+              "neuromuscular": 12.045,
+              "structural_lower": 72.27000000000001,
+              "structural_upper": 8.030000000000001,
+              "metabolic_strain": 12.045
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "trail_ruck"
+          }
+        ],
+        "summary": "Generated 3 sessions (~7.3h) without a model. Maintenance week held at recent volume.",
+        "model": "deterministic",
+        "stubbed": true,
+        "stub_reason": "no planner service is configured (PLANNER_SERVICE_URL is unset)",
+        "seconds": 0,
+        "hours": 7.3,
+        "target_hours": 7.3,
+        "checks": [
+          {
+            "name": "produced",
+            "weight": 3,
+            "value": 1,
+            "detail": "3 sessions"
+          },
+          {
+            "name": "valid",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 of 3 needed repair or were dropped"
+          },
+          {
+            "name": "availability",
+            "weight": 2,
+            "value": 1,
+            "detail": "outside: "
+          },
+          {
+            "name": "sequence",
+            "weight": 2,
+            "value": 0.91,
+            "detail": "rule score 0.91"
+          },
+          {
+            "name": "no_strong_warnings",
+            "weight": 1,
+            "value": 1
+          },
+          {
+            "name": "hours",
+            "weight": 2,
+            "value": 1,
+            "detail": "7.3h against 7.3h"
+          },
+          {
+            "name": "focus_split",
+            "weight": 2,
+            "value": 1,
+            "detail": "0% of the time is in a different sport than the split asks"
+          },
+          {
+            "name": "justified",
+            "weight": 1,
+            "value": 1,
+            "detail": "0 sessions with no reason in the calendar"
+          },
+          {
+            "name": "written_out",
+            "weight": 1,
+            "value": 0,
+            "detail": "0 of 3 sessions have a written description"
+          },
+          {
+            "name": "long_session",
+            "weight": 2,
+            "value": 0,
+            "detail": "longest ruck is 1.0× the others' average"
+          },
+          {
+            "name": "has_ruck",
+            "weight": 2,
+            "value": 1,
+            "detail": "3 ruck sessions"
+          },
+          {
+            "name": "primary",
+            "weight": 2,
+            "value": 1,
+            "detail": "timeline leads with \"Carry 50 lb for 10 miles\", want \"Carry 50 lb for 10 miles\""
+          }
+        ],
+        "score": 85.5,
+        "warnings": [
+          {
+            "rule": "long_after_easy",
+            "severity": "moderate",
+            "message": "long session follows ruck 146 min with little recovery",
+            "date": "2026-12-14"
+          },
+          {
+            "rule": "long_after_easy",
+            "severity": "moderate",
+            "message": "long session follows ruck 146 min with little recovery",
+            "date": "2026-12-15"
+          }
+        ]
+      }
+    },
+    {
+      "id": "triathlete-no-hunt",
+      "description": "Jordan's history includes rucking, but only a triathlon is ahead: no rucks or hikes.",
+      "run": {
+        "week_start": "2026-12-13",
+        "sessions": [
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-13",
+            "start_time": "04:30",
+            "sport": "bike",
+            "duration_min": 91,
+            "intensity": "moderate",
+            "title": "bike 91 min",
+            "description": "moderate bike for 91 minutes.",
+            "vectors": {
+              "aerobic_load": 58.012499999999996,
+              "neuromuscular": 5.46,
+              "structural_lower": 13.649999999999999,
+              "structural_upper": 1.365,
+              "metabolic_strain": 20.475
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "road"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-14",
+            "start_time": "04:30",
+            "sport": "bike",
+            "duration_min": 91,
+            "intensity": "easy",
+            "title": "bike 91 min",
+            "description": "easy bike for 91 minutes.",
+            "vectors": {
+              "aerobic_load": 42.5425,
+              "neuromuscular": 4.0040000000000004,
+              "structural_lower": 10.01,
+              "structural_upper": 1.0010000000000001,
+              "metabolic_strain": 15.015000000000002
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "road"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-15",
+            "start_time": "04:30",
+            "sport": "bike",
+            "duration_min": 91,
+            "intensity": "easy",
+            "title": "bike 91 min",
+            "description": "easy bike for 91 minutes.",
+            "vectors": {
+              "aerobic_load": 42.5425,
+              "neuromuscular": 4.0040000000000004,
+              "structural_lower": 10.01,
+              "structural_upper": 1.0010000000000001,
+              "metabolic_strain": 15.015000000000002
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "road"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-16",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 82,
+            "intensity": "moderate",
+            "title": "run 82 min",
+            "description": "moderate run for 82 minutes.",
+            "vectors": {
+              "aerobic_load": 61.5,
+              "neuromuscular": 6.15,
+              "structural_lower": 52.275000000000006,
+              "structural_upper": 3.075,
+              "metabolic_strain": 21.525
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "bike_path"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-17",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 82,
+            "intensity": "easy",
+            "title": "run 82 min",
+            "description": "easy run for 82 minutes.",
+            "vectors": {
+              "aerobic_load": 45.1,
+              "neuromuscular": 4.510000000000001,
+              "structural_lower": 38.33500000000001,
+              "structural_upper": 2.2550000000000003,
+              "metabolic_strain": 15.785
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "bike_path"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-18",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 30,
+            "intensity": "moderate",
+            "title": "strength 30 min",
+            "description": "moderate strength for 30 minutes.",
+            "vectors": {
+              "aerobic_load": 5.625,
+              "neuromuscular": 22.5,
+              "structural_lower": 12.375,
+              "structural_upper": 12.375,
+              "metabolic_strain": 7.875
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "gym"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-19",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 30,
+            "intensity": "easy",
+            "title": "strength 30 min",
+            "description": "easy strength for 30 minutes.",
+            "vectors": {
+              "aerobic_load": 4.125,
+              "neuromuscular": 16.5,
+              "structural_lower": 9.075000000000001,
+              "structural_upper": 9.075000000000001,
+              "metabolic_strain": 5.775
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "gym"
+          }
+        ],
+        "summary": "Generated 7 sessions (~10.2h) without a model. Maintenance week held at recent volume.",
+        "model": "deterministic",
+        "stubbed": true,
+        "stub_reason": "no planner service is configured (PLANNER_SERVICE_URL is unset)",
+        "seconds": 0,
+        "hours": 8.3,
+        "target_hours": 10.2,
+        "checks": [
+          {
+            "name": "produced",
+            "weight": 3,
+            "value": 1,
+            "detail": "7 sessions"
+          },
+          {
+            "name": "valid",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 of 7 needed repair or were dropped"
+          },
+          {
+            "name": "availability",
+            "weight": 2,
+            "value": 1,
+            "detail": "outside: "
+          },
+          {
+            "name": "sequence",
+            "weight": 2,
+            "value": 1,
+            "detail": "rule score 1.00"
+          },
+          {
+            "name": "no_strong_warnings",
+            "weight": 1,
+            "value": 1
+          },
+          {
+            "name": "hours",
+            "weight": 2,
+            "value": 0.9,
+            "detail": "8.3h against 10.2h"
+          },
+          {
+            "name": "focus_split",
+            "weight": 2,
+            "value": 0.73,
+            "detail": "18% of the time is in a different sport than the split asks"
+          },
+          {
+            "name": "justified",
+            "weight": 1,
+            "value": 1,
+            "detail": "0 sessions with no reason in the calendar"
+          },
+          {
+            "name": "written_out",
+            "weight": 1,
+            "value": 0,
+            "detail": "0 of 7 sessions have a written description"
+          },
+          {
+            "name": "long_session",
+            "weight": 2,
+            "value": 0,
+            "detail": "longest bike is 1.0× the others' average"
+          },
+          {
+            "name": "has_swim",
+            "weight": 2,
+            "value": 0,
+            "detail": "0 swim sessions"
+          },
+          {
+            "name": "has_bike",
+            "weight": 2,
+            "value": 1,
+            "detail": "3 bike sessions"
+          },
+          {
+            "name": "has_run",
+            "weight": 2,
+            "value": 1,
+            "detail": "2 run sessions"
+          },
+          {
+            "name": "no_ruck",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 ruck sessions"
+          },
+          {
+            "name": "no_hike",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 hike sessions"
+          }
+        ],
+        "score": 79.5,
+        "warnings": [
+          {
+            "rule": "focus_share",
+            "severity": "moderate",
+            "message": "swim is 0% of this week's time; your goals call for about 18%. Lakeside 70.3 leads this week."
+          }
+        ]
+      }
+    },
+    {
+      "id": "shift-worker-sprint",
+      "description": "Alex: rotating shifts and a first sprint triathlon in May.",
+      "run": {
+        "week_start": "2026-12-13",
+        "sessions": [
+          {
+            "id": 0,
+            "user_id": 2,
+            "plan_id": 0,
+            "date": "2026-12-13",
+            "start_time": "04:30",
+            "sport": "bike",
+            "duration_min": 70,
+            "intensity": "moderate",
+            "title": "bike 70 min",
+            "description": "moderate bike for 70 minutes.",
+            "vectors": {
+              "aerobic_load": 44.625,
+              "neuromuscular": 4.2,
+              "structural_lower": 10.5,
+              "structural_upper": 1.05,
+              "metabolic_strain": 15.75
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "road"
+          },
+          {
+            "id": 0,
+            "user_id": 2,
+            "plan_id": 0,
+            "date": "2026-12-14",
+            "start_time": "04:30",
+            "sport": "bike",
+            "duration_min": 70,
+            "intensity": "easy",
+            "title": "bike 70 min",
+            "description": "easy bike for 70 minutes.",
+            "vectors": {
+              "aerobic_load": 32.725,
+              "neuromuscular": 3.0800000000000005,
+              "structural_lower": 7.700000000000001,
+              "structural_upper": 0.7700000000000001,
+              "metabolic_strain": 11.55
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "road"
+          },
+          {
+            "id": 0,
+            "user_id": 2,
+            "plan_id": 0,
+            "date": "2026-12-15",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 55,
+            "intensity": "moderate",
+            "title": "run 55 min",
+            "description": "moderate run for 55 minutes.",
+            "vectors": {
+              "aerobic_load": 41.25,
+              "neuromuscular": 4.125,
+              "structural_lower": 35.0625,
+              "structural_upper": 2.0625,
+              "metabolic_strain": 14.4375
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "bike_path"
+          },
+          {
+            "id": 0,
+            "user_id": 2,
+            "plan_id": 0,
+            "date": "2026-12-16",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 55,
+            "intensity": "easy",
+            "title": "run 55 min",
+            "description": "easy run for 55 minutes.",
+            "vectors": {
+              "aerobic_load": 30.250000000000004,
+              "neuromuscular": 3.0250000000000004,
+              "structural_lower": 25.712500000000002,
+              "structural_upper": 1.5125000000000002,
+              "metabolic_strain": 10.5875
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "bike_path"
+          },
+          {
+            "id": 0,
+            "user_id": 2,
+            "plan_id": 0,
+            "date": "2026-12-17",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 37,
+            "intensity": "moderate",
+            "title": "strength 37 min",
+            "description": "moderate strength for 37 minutes.",
+            "vectors": {
+              "aerobic_load": 6.9375,
+              "neuromuscular": 27.75,
+              "structural_lower": 15.262500000000001,
+              "structural_upper": 15.262500000000001,
+              "metabolic_strain": 9.712499999999999
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "gym"
+          },
+          {
+            "id": 0,
+            "user_id": 2,
+            "plan_id": 0,
+            "date": "2026-12-18",
+            "start_time": "04:30",
+            "sport": "swim",
+            "duration_min": 40,
+            "intensity": "moderate",
+            "title": "swim 40 min",
+            "description": "moderate swim for 40 minutes.",
+            "vectors": {
+              "aerobic_load": 24,
+              "neuromuscular": 1.5,
+              "structural_lower": 1.5,
+              "structural_upper": 10.5,
+              "metabolic_strain": 9
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "pool"
+          },
+          {
+            "id": 0,
+            "user_id": 2,
+            "plan_id": 0,
+            "date": "2026-12-19",
+            "start_time": "04:30",
+            "sport": "swim",
+            "duration_min": 40,
+            "intensity": "easy",
+            "title": "swim 40 min",
+            "description": "easy swim for 40 minutes.",
+            "vectors": {
+              "aerobic_load": 17.6,
+              "neuromuscular": 1.1,
+              "structural_lower": 1.1,
+              "structural_upper": 7.700000000000001,
+              "metabolic_strain": 6.6000000000000005
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "pool"
+          }
+        ],
+        "summary": "Generated 7 sessions (~6.2h) without a model. Maintenance week held at recent volume.",
+        "model": "deterministic",
+        "stubbed": true,
+        "stub_reason": "no planner service is configured (PLANNER_SERVICE_URL is unset)",
+        "seconds": 0,
+        "hours": 6.1,
+        "target_hours": 6.2,
+        "checks": [
+          {
+            "name": "produced",
+            "weight": 3,
+            "value": 1,
+            "detail": "7 sessions"
+          },
+          {
+            "name": "valid",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 of 7 needed repair or were dropped"
+          },
+          {
+            "name": "availability",
+            "weight": 2,
+            "value": 1,
+            "detail": "outside: "
+          },
+          {
+            "name": "sequence",
+            "weight": 2,
+            "value": 1,
+            "detail": "rule score 1.00"
+          },
+          {
+            "name": "no_strong_warnings",
+            "weight": 1,
+            "value": 1
+          },
+          {
+            "name": "hours",
+            "weight": 2,
+            "value": 1,
+            "detail": "6.1h against 6.2h"
+          },
+          {
+            "name": "focus_split",
+            "weight": 2,
+            "value": 1,
+            "detail": "0% of the time is in a different sport than the split asks"
+          },
+          {
+            "name": "justified",
+            "weight": 1,
+            "value": 1,
+            "detail": "0 sessions with no reason in the calendar"
+          },
+          {
+            "name": "written_out",
+            "weight": 1,
+            "value": 0,
+            "detail": "0 of 7 sessions have a written description"
+          },
+          {
+            "name": "long_session",
+            "weight": 2,
+            "value": 0,
+            "detail": "longest bike is 1.0× the others' average"
+          },
+          {
+            "name": "has_swim",
+            "weight": 2,
+            "value": 1,
+            "detail": "2 swim sessions"
+          },
+          {
+            "name": "has_bike",
+            "weight": 2,
+            "value": 1,
+            "detail": "2 bike sessions"
+          },
+          {
+            "name": "has_run",
+            "weight": 2,
+            "value": 1,
+            "detail": "2 run sessions"
+          },
+          {
+            "name": "primary",
+            "weight": 2,
+            "value": 1,
+            "detail": "timeline leads with \"Boulder Sprint Tri\", want \"Boulder Sprint Tri\""
+          }
+        ],
+        "score": 88.5
+      }
+    },
+    {
+      "id": "sore-achilles",
+      "description": "A runner asks for no running this week because of a sore Achilles.",
+      "run": {
+        "week_start": "2026-12-13",
+        "sessions": [
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-13",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 130,
+            "intensity": "moderate",
+            "title": "run 130 min",
+            "description": "moderate run for 130 minutes.",
+            "vectors": {
+              "aerobic_load": 97.5,
+              "neuromuscular": 9.75,
+              "structural_lower": 82.875,
+              "structural_upper": 4.875,
+              "metabolic_strain": 34.125
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "trail"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-14",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 130,
+            "intensity": "easy",
+            "title": "run 130 min",
+            "description": "easy run for 130 minutes.",
+            "vectors": {
+              "aerobic_load": 71.5,
+              "neuromuscular": 7.15,
+              "structural_lower": 60.775000000000006,
+              "structural_upper": 3.575,
+              "metabolic_strain": 25.025000000000002
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "trail"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-15",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 130,
+            "intensity": "easy",
+            "title": "run 130 min",
+            "description": "easy run for 130 minutes.",
+            "vectors": {
+              "aerobic_load": 71.5,
+              "neuromuscular": 7.15,
+              "structural_lower": 60.775000000000006,
+              "structural_upper": 3.575,
+              "metabolic_strain": 25.025000000000002
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "trail"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-16",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 34,
+            "intensity": "moderate",
+            "title": "strength 34 min",
+            "description": "moderate strength for 34 minutes.",
+            "vectors": {
+              "aerobic_load": 6.375,
+              "neuromuscular": 25.5,
+              "structural_lower": 14.025000000000002,
+              "structural_upper": 14.025000000000002,
+              "metabolic_strain": 8.924999999999999
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "gym"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-17",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 34,
+            "intensity": "easy",
+            "title": "strength 34 min",
+            "description": "easy strength for 34 minutes.",
+            "vectors": {
+              "aerobic_load": 4.675000000000001,
+              "neuromuscular": 18.700000000000003,
+              "structural_lower": 10.285000000000002,
+              "structural_upper": 10.285000000000002,
+              "metabolic_strain": 6.545
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "gym"
+          }
+        ],
+        "summary": "Generated 5 sessions (~7.7h) without a model. Maintenance week held at recent volume.",
+        "model": "deterministic",
+        "stubbed": true,
+        "stub_reason": "no planner service is configured (PLANNER_SERVICE_URL is unset)",
+        "seconds": 0,
+        "hours": 7.6,
+        "target_hours": 7.7,
+        "checks": [
+          {
+            "name": "produced",
+            "weight": 3,
+            "value": 1,
+            "detail": "5 sessions"
+          },
+          {
+            "name": "valid",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 of 5 needed repair or were dropped"
+          },
+          {
+            "name": "availability",
+            "weight": 2,
+            "value": 1,
+            "detail": "outside: "
+          },
+          {
+            "name": "sequence",
+            "weight": 2,
+            "value": 0.91,
+            "detail": "rule score 0.91"
+          },
+          {
+            "name": "no_strong_warnings",
+            "weight": 1,
+            "value": 1
+          },
+          {
+            "name": "hours",
+            "weight": 2,
+            "value": 1,
+            "detail": "7.6h against 7.7h"
+          },
+          {
+            "name": "focus_split",
+            "weight": 2,
+            "value": 1,
+            "detail": "0% of the time is in a different sport than the split asks"
+          },
+          {
+            "name": "justified",
+            "weight": 1,
+            "value": 1,
+            "detail": "0 sessions with no reason in the calendar"
+          },
+          {
+            "name": "written_out",
+            "weight": 1,
+            "value": 0,
+            "detail": "0 of 5 sessions have a written description"
+          },
+          {
+            "name": "long_session",
+            "weight": 2,
+            "value": 0,
+            "detail": "longest run is 1.0× the others' average"
+          },
+          {
+            "name": "no_run",
+            "weight": 2,
+            "value": 0,
+            "detail": "3 run sessions"
+          },
+          {
+            "name": "max_hard",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 hard sessions, at most 2"
+          }
+        ],
+        "score": 76.5,
+        "warnings": [
+          {
+            "rule": "long_after_easy",
+            "severity": "moderate",
+            "message": "long session follows run 130 min with little recovery",
+            "date": "2026-12-14"
+          },
+          {
+            "rule": "long_after_easy",
+            "severity": "moderate",
+            "message": "long session follows run 130 min with little recovery",
+            "date": "2026-12-15"
+          }
+        ]
+      }
+    },
+    {
+      "id": "keep-saturday-free",
+      "description": "The athlete asks for Saturday off.",
+      "run": {
+        "week_start": "2026-12-13",
+        "sessions": [
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-13",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 130,
+            "intensity": "moderate",
+            "title": "run 130 min",
+            "description": "moderate run for 130 minutes.",
+            "vectors": {
+              "aerobic_load": 97.5,
+              "neuromuscular": 9.75,
+              "structural_lower": 82.875,
+              "structural_upper": 4.875,
+              "metabolic_strain": 34.125
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "trail"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-14",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 130,
+            "intensity": "easy",
+            "title": "run 130 min",
+            "description": "easy run for 130 minutes.",
+            "vectors": {
+              "aerobic_load": 71.5,
+              "neuromuscular": 7.15,
+              "structural_lower": 60.775000000000006,
+              "structural_upper": 3.575,
+              "metabolic_strain": 25.025000000000002
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "trail"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-15",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 130,
+            "intensity": "easy",
+            "title": "run 130 min",
+            "description": "easy run for 130 minutes.",
+            "vectors": {
+              "aerobic_load": 71.5,
+              "neuromuscular": 7.15,
+              "structural_lower": 60.775000000000006,
+              "structural_upper": 3.575,
+              "metabolic_strain": 25.025000000000002
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "trail"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-16",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 34,
+            "intensity": "moderate",
+            "title": "strength 34 min",
+            "description": "moderate strength for 34 minutes.",
+            "vectors": {
+              "aerobic_load": 6.375,
+              "neuromuscular": 25.5,
+              "structural_lower": 14.025000000000002,
+              "structural_upper": 14.025000000000002,
+              "metabolic_strain": 8.924999999999999
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "gym"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-17",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 34,
+            "intensity": "easy",
+            "title": "strength 34 min",
+            "description": "easy strength for 34 minutes.",
+            "vectors": {
+              "aerobic_load": 4.675000000000001,
+              "neuromuscular": 18.700000000000003,
+              "structural_lower": 10.285000000000002,
+              "structural_upper": 10.285000000000002,
+              "metabolic_strain": 6.545
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "gym"
+          }
+        ],
+        "summary": "Generated 5 sessions (~7.7h) without a model. Maintenance week held at recent volume.",
+        "model": "deterministic",
+        "stubbed": true,
+        "stub_reason": "no planner service is configured (PLANNER_SERVICE_URL is unset)",
+        "seconds": 0,
+        "hours": 7.6,
+        "target_hours": 7.7,
+        "checks": [
+          {
+            "name": "produced",
+            "weight": 3,
+            "value": 1,
+            "detail": "5 sessions"
+          },
+          {
+            "name": "valid",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 of 5 needed repair or were dropped"
+          },
+          {
+            "name": "availability",
+            "weight": 2,
+            "value": 1,
+            "detail": "outside: "
+          },
+          {
+            "name": "sequence",
+            "weight": 2,
+            "value": 0.91,
+            "detail": "rule score 0.91"
+          },
+          {
+            "name": "no_strong_warnings",
+            "weight": 1,
+            "value": 1
+          },
+          {
+            "name": "hours",
+            "weight": 2,
+            "value": 1,
+            "detail": "7.6h against 7.7h"
+          },
+          {
+            "name": "focus_split",
+            "weight": 2,
+            "value": 1,
+            "detail": "0% of the time is in a different sport than the split asks"
+          },
+          {
+            "name": "justified",
+            "weight": 1,
+            "value": 1,
+            "detail": "0 sessions with no reason in the calendar"
+          },
+          {
+            "name": "written_out",
+            "weight": 1,
+            "value": 0,
+            "detail": "0 of 5 sessions have a written description"
+          },
+          {
+            "name": "long_session",
+            "weight": 2,
+            "value": 0,
+            "detail": "longest run is 1.0× the others' average"
+          },
+          {
+            "name": "free_2026-12-19",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 sessions on 2026-12-19"
+          }
+        ],
+        "score": 84.1,
+        "warnings": [
+          {
+            "rule": "long_after_easy",
+            "severity": "moderate",
+            "message": "long session follows run 130 min with little recovery",
+            "date": "2026-12-14"
+          },
+          {
+            "rule": "long_after_easy",
+            "severity": "moderate",
+            "message": "long session follows run 130 min with little recovery",
+            "date": "2026-12-15"
+          }
+        ]
+      }
+    },
+    {
+      "id": "busy-days",
+      "description": "Two days fully blocked on the calendar.",
+      "run": {
+        "week_start": "2026-12-13",
+        "sessions": [
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-13",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 130,
+            "intensity": "moderate",
+            "title": "run 130 min",
+            "description": "moderate run for 130 minutes.",
+            "vectors": {
+              "aerobic_load": 97.5,
+              "neuromuscular": 9.75,
+              "structural_lower": 82.875,
+              "structural_upper": 4.875,
+              "metabolic_strain": 34.125
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "trail"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-14",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 130,
+            "intensity": "easy",
+            "title": "run 130 min",
+            "description": "easy run for 130 minutes.",
+            "vectors": {
+              "aerobic_load": 71.5,
+              "neuromuscular": 7.15,
+              "structural_lower": 60.775000000000006,
+              "structural_upper": 3.575,
+              "metabolic_strain": 25.025000000000002
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "trail"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-17",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 130,
+            "intensity": "easy",
+            "title": "run 130 min",
+            "description": "easy run for 130 minutes.",
+            "vectors": {
+              "aerobic_load": 71.5,
+              "neuromuscular": 7.15,
+              "structural_lower": 60.775000000000006,
+              "structural_upper": 3.575,
+              "metabolic_strain": 25.025000000000002
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "trail"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-18",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 34,
+            "intensity": "moderate",
+            "title": "strength 34 min",
+            "description": "moderate strength for 34 minutes.",
+            "vectors": {
+              "aerobic_load": 6.375,
+              "neuromuscular": 25.5,
+              "structural_lower": 14.025000000000002,
+              "structural_upper": 14.025000000000002,
+              "metabolic_strain": 8.924999999999999
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "gym"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-19",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 34,
+            "intensity": "easy",
+            "title": "strength 34 min",
+            "description": "easy strength for 34 minutes.",
+            "vectors": {
+              "aerobic_load": 4.675000000000001,
+              "neuromuscular": 18.700000000000003,
+              "structural_lower": 10.285000000000002,
+              "structural_upper": 10.285000000000002,
+              "metabolic_strain": 6.545
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "gym"
+          }
+        ],
+        "summary": "Generated 5 sessions (~7.7h) without a model. Maintenance week held at recent volume.",
+        "model": "deterministic",
+        "stubbed": true,
+        "stub_reason": "no planner service is configured (PLANNER_SERVICE_URL is unset)",
+        "seconds": 0,
+        "hours": 7.6,
+        "target_hours": 7.7,
+        "checks": [
+          {
+            "name": "produced",
+            "weight": 3,
+            "value": 1,
+            "detail": "5 sessions"
+          },
+          {
+            "name": "valid",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 of 5 needed repair or were dropped"
+          },
+          {
+            "name": "availability",
+            "weight": 2,
+            "value": 1,
+            "detail": "outside: "
+          },
+          {
+            "name": "sequence",
+            "weight": 2,
+            "value": 0.85,
+            "detail": "rule score 0.85"
+          },
+          {
+            "name": "no_strong_warnings",
+            "weight": 1,
+            "value": 1
+          },
+          {
+            "name": "hours",
+            "weight": 2,
+            "value": 1,
+            "detail": "7.6h against 7.7h"
+          },
+          {
+            "name": "focus_split",
+            "weight": 2,
+            "value": 1,
+            "detail": "0% of the time is in a different sport than the split asks"
+          },
+          {
+            "name": "justified",
+            "weight": 1,
+            "value": 1,
+            "detail": "0 sessions with no reason in the calendar"
+          },
+          {
+            "name": "written_out",
+            "weight": 1,
+            "value": 0,
+            "detail": "0 of 5 sessions have a written description"
+          },
+          {
+            "name": "long_session",
+            "weight": 2,
+            "value": 0,
+            "detail": "longest run is 1.0× the others' average"
+          },
+          {
+            "name": "free_2026-12-15",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 sessions on 2026-12-15"
+          },
+          {
+            "name": "free_2026-12-16",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 sessions on 2026-12-16"
+          }
+        ],
+        "score": 85,
+        "warnings": [
+          {
+            "rule": "long_after_easy",
+            "severity": "moderate",
+            "message": "long session follows run 130 min with little recovery",
+            "date": "2026-12-14"
+          },
+          {
+            "rule": "no_consecutive_rest_middle",
+            "severity": "mild",
+            "message": "two clear days without training mid-week back-loads the remaining stimulus",
+            "date": "2026-12-17"
+          }
+        ]
+      }
+    },
+    {
+      "id": "swim-preference",
+      "description": "A triathlete who wants at most one swim a week.",
+      "run": {
+        "week_start": "2026-12-13",
+        "sessions": [
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-13",
+            "start_time": "04:30",
+            "sport": "bike",
+            "duration_min": 91,
+            "intensity": "moderate",
+            "title": "bike 91 min",
+            "description": "moderate bike for 91 minutes.",
+            "vectors": {
+              "aerobic_load": 58.012499999999996,
+              "neuromuscular": 5.46,
+              "structural_lower": 13.649999999999999,
+              "structural_upper": 1.365,
+              "metabolic_strain": 20.475
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "road"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-14",
+            "start_time": "04:30",
+            "sport": "bike",
+            "duration_min": 91,
+            "intensity": "easy",
+            "title": "bike 91 min",
+            "description": "easy bike for 91 minutes.",
+            "vectors": {
+              "aerobic_load": 42.5425,
+              "neuromuscular": 4.0040000000000004,
+              "structural_lower": 10.01,
+              "structural_upper": 1.0010000000000001,
+              "metabolic_strain": 15.015000000000002
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "road"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-15",
+            "start_time": "04:30",
+            "sport": "bike",
+            "duration_min": 91,
+            "intensity": "easy",
+            "title": "bike 91 min",
+            "description": "easy bike for 91 minutes.",
+            "vectors": {
+              "aerobic_load": 42.5425,
+              "neuromuscular": 4.0040000000000004,
+              "structural_lower": 10.01,
+              "structural_upper": 1.0010000000000001,
+              "metabolic_strain": 15.015000000000002
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "road"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-16",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 82,
+            "intensity": "moderate",
+            "title": "run 82 min",
+            "description": "moderate run for 82 minutes.",
+            "vectors": {
+              "aerobic_load": 61.5,
+              "neuromuscular": 6.15,
+              "structural_lower": 52.275000000000006,
+              "structural_upper": 3.075,
+              "metabolic_strain": 21.525
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "bike_path"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-17",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 82,
+            "intensity": "easy",
+            "title": "run 82 min",
+            "description": "easy run for 82 minutes.",
+            "vectors": {
+              "aerobic_load": 45.1,
+              "neuromuscular": 4.510000000000001,
+              "structural_lower": 38.33500000000001,
+              "structural_upper": 2.2550000000000003,
+              "metabolic_strain": 15.785
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "bike_path"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-18",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 30,
+            "intensity": "moderate",
+            "title": "strength 30 min",
+            "description": "moderate strength for 30 minutes.",
+            "vectors": {
+              "aerobic_load": 5.625,
+              "neuromuscular": 22.5,
+              "structural_lower": 12.375,
+              "structural_upper": 12.375,
+              "metabolic_strain": 7.875
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "gym"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-19",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 30,
+            "intensity": "easy",
+            "title": "strength 30 min",
+            "description": "easy strength for 30 minutes.",
+            "vectors": {
+              "aerobic_load": 4.125,
+              "neuromuscular": 16.5,
+              "structural_lower": 9.075000000000001,
+              "structural_upper": 9.075000000000001,
+              "metabolic_strain": 5.775
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "gym"
+          }
+        ],
+        "summary": "Generated 7 sessions (~10.2h) without a model. Maintenance week held at recent volume.",
+        "model": "deterministic",
+        "stubbed": true,
+        "stub_reason": "no planner service is configured (PLANNER_SERVICE_URL is unset)",
+        "seconds": 0,
+        "hours": 8.3,
+        "target_hours": 10.2,
+        "checks": [
+          {
+            "name": "produced",
+            "weight": 3,
+            "value": 1,
+            "detail": "7 sessions"
+          },
+          {
+            "name": "valid",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 of 7 needed repair or were dropped"
+          },
+          {
+            "name": "availability",
+            "weight": 2,
+            "value": 1,
+            "detail": "outside: "
+          },
+          {
+            "name": "sequence",
+            "weight": 2,
+            "value": 1,
+            "detail": "rule score 1.00"
+          },
+          {
+            "name": "no_strong_warnings",
+            "weight": 1,
+            "value": 1
+          },
+          {
+            "name": "hours",
+            "weight": 2,
+            "value": 0.9,
+            "detail": "8.3h against 10.2h"
+          },
+          {
+            "name": "focus_split",
+            "weight": 2,
+            "value": 0.73,
+            "detail": "18% of the time is in a different sport than the split asks"
+          },
+          {
+            "name": "preferences",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 frequency preferences missed"
+          },
+          {
+            "name": "justified",
+            "weight": 1,
+            "value": 1,
+            "detail": "0 sessions with no reason in the calendar"
+          },
+          {
+            "name": "written_out",
+            "weight": 1,
+            "value": 0,
+            "detail": "0 of 7 sessions have a written description"
+          },
+          {
+            "name": "long_session",
+            "weight": 2,
+            "value": 0,
+            "detail": "longest bike is 1.0× the others' average"
+          },
+          {
+            "name": "has_swim",
+            "weight": 2,
+            "value": 0,
+            "detail": "0 swim sessions"
+          },
+          {
+            "name": "has_bike",
+            "weight": 2,
+            "value": 1,
+            "detail": "3 bike sessions"
+          },
+          {
+            "name": "has_run",
+            "weight": 2,
+            "value": 1,
+            "detail": "2 run sessions"
+          }
+        ],
+        "score": 77.9,
+        "warnings": [
+          {
+            "rule": "focus_share",
+            "severity": "moderate",
+            "message": "swim is 0% of this week's time; your goals call for about 18%. Lakeside 70.3 leads this week."
+          }
+        ]
+      }
+    },
+    {
+      "id": "week-underway",
+      "description": "Regenerating on a Thursday: only Thursday to Saturday are left.",
+      "run": {
+        "week_start": "2026-12-06",
+        "sessions": [
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-10",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 84,
+            "intensity": "moderate",
+            "title": "run 84 min",
+            "description": "moderate run for 84 minutes.",
+            "vectors": {
+              "aerobic_load": 63,
+              "neuromuscular": 6.300000000000001,
+              "structural_lower": 53.55,
+              "structural_upper": 3.1500000000000004,
+              "metabolic_strain": 22.049999999999997
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "bike_path"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-11",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 84,
+            "intensity": "easy",
+            "title": "run 84 min",
+            "description": "easy run for 84 minutes.",
+            "vectors": {
+              "aerobic_load": 46.2,
+              "neuromuscular": 4.620000000000001,
+              "structural_lower": 39.269999999999996,
+              "structural_upper": 2.3100000000000005,
+              "metabolic_strain": 16.17
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "bike_path"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-12",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 29,
+            "intensity": "moderate",
+            "title": "strength 29 min",
+            "description": "moderate strength for 29 minutes.",
+            "vectors": {
+              "aerobic_load": 5.4375,
+              "neuromuscular": 21.75,
+              "structural_lower": 11.9625,
+              "structural_upper": 11.9625,
+              "metabolic_strain": 7.612499999999999
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "gym"
+          }
+        ],
+        "summary": "Generated 3 sessions (~3.3h) without a model. Maintenance week held at recent volume.",
+        "model": "deterministic",
+        "stubbed": true,
+        "stub_reason": "no planner service is configured (PLANNER_SERVICE_URL is unset)",
+        "seconds": 0,
+        "hours": 3.3,
+        "target_hours": 3.3,
+        "checks": [
+          {
+            "name": "produced",
+            "weight": 3,
+            "value": 1,
+            "detail": "3 sessions"
+          },
+          {
+            "name": "valid",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 of 3 needed repair or were dropped"
+          },
+          {
+            "name": "availability",
+            "weight": 2,
+            "value": 1,
+            "detail": "outside: "
+          },
+          {
+            "name": "sequence",
+            "weight": 2,
+            "value": 1,
+            "detail": "rule score 1.00"
+          },
+          {
+            "name": "no_strong_warnings",
+            "weight": 1,
+            "value": 1
+          },
+          {
+            "name": "hours",
+            "weight": 2,
+            "value": 1,
+            "detail": "3.3h against 3.3h"
+          },
+          {
+            "name": "focus_split",
+            "weight": 2,
+            "value": 1,
+            "detail": "0% of the time is in a different sport than the split asks"
+          },
+          {
+            "name": "justified",
+            "weight": 1,
+            "value": 1,
+            "detail": "0 sessions with no reason in the calendar"
+          },
+          {
+            "name": "written_out",
+            "weight": 1,
+            "value": 0,
+            "detail": "0 of 3 sessions have a written description"
+          },
+          {
+            "name": "long_session",
+            "weight": 2,
+            "value": 0,
+            "detail": "longest run is 1.0× the others' average"
+          },
+          {
+            "name": "no_ruck",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 ruck sessions"
+          },
+          {
+            "name": "no_hike",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 hike sessions"
+          }
+        ],
+        "score": 86.4
+      }
+    },
+    {
+      "id": "beginner-first-5k",
+      "description": "New to training, about 90 minutes a week, first 5k in ten weeks.",
+      "run": {
+        "week_start": "2026-12-13",
+        "sessions": [
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-13",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 33,
+            "intensity": "moderate",
+            "title": "run 33 min",
+            "description": "moderate run for 33 minutes.",
+            "vectors": {
+              "aerobic_load": 24.75,
+              "neuromuscular": 2.475,
+              "structural_lower": 21.0375,
+              "structural_upper": 1.2375,
+              "metabolic_strain": 8.6625
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "bike_path"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-14",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 33,
+            "intensity": "easy",
+            "title": "run 33 min",
+            "description": "easy run for 33 minutes.",
+            "vectors": {
+              "aerobic_load": 18.150000000000002,
+              "neuromuscular": 1.8150000000000004,
+              "structural_lower": 15.427500000000002,
+              "structural_upper": 0.9075000000000002,
+              "metabolic_strain": 6.3525
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "bike_path"
+          }
+        ],
+        "summary": "Generated 2 sessions (~1.3h) without a model. Maintenance week held at recent volume.",
+        "model": "deterministic",
+        "stubbed": true,
+        "stub_reason": "no planner service is configured (PLANNER_SERVICE_URL is unset)",
+        "seconds": 0,
+        "hours": 1.1,
+        "target_hours": 1.3,
+        "checks": [
+          {
+            "name": "produced",
+            "weight": 3,
+            "value": 1,
+            "detail": "2 sessions"
+          },
+          {
+            "name": "valid",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 of 2 needed repair or were dropped"
+          },
+          {
+            "name": "availability",
+            "weight": 2,
+            "value": 1,
+            "detail": "outside: "
+          },
+          {
+            "name": "sequence",
+            "weight": 2,
+            "value": 1,
+            "detail": "rule score 1.00"
+          },
+          {
+            "name": "no_strong_warnings",
+            "weight": 1,
+            "value": 1
+          },
+          {
+            "name": "hours",
+            "weight": 2,
+            "value": 0.99,
+            "detail": "1.1h against 1.3h"
+          },
+          {
+            "name": "focus_split",
+            "weight": 2,
+            "value": 0.83,
+            "detail": "15% of the time is in a different sport than the split asks"
+          },
+          {
+            "name": "justified",
+            "weight": 1,
+            "value": 1,
+            "detail": "0 sessions with no reason in the calendar"
+          },
+          {
+            "name": "written_out",
+            "weight": 1,
+            "value": 0,
+            "detail": "0 of 2 sessions have a written description"
+          },
+          {
+            "name": "long_session",
+            "weight": 2,
+            "value": 0,
+            "detail": "longest run is 1.0× the others' average"
+          },
+          {
+            "name": "no_swim",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 swim sessions"
+          },
+          {
+            "name": "no_ruck",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 ruck sessions"
+          },
+          {
+            "name": "no_hike",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 hike sessions"
+          },
+          {
+            "name": "max_hours",
+            "weight": 2,
+            "value": 1,
+            "detail": "1.1h, at most 3.0h"
+          },
+          {
+            "name": "max_hard",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 hard sessions, at most 1"
+          },
+          {
+            "name": "max_sessions",
+            "weight": 2,
+            "value": 1,
+            "detail": "2 sessions, at most 4"
+          },
+          {
+            "name": "primary",
+            "weight": 2,
+            "value": 1,
+            "detail": "timeline leads with \"Park 5k\", want \"Park 5k\""
+          }
+        ],
+        "score": 89.5,
+        "warnings": [
+          {
+            "rule": "focus_share",
+            "severity": "moderate",
+            "message": "strength is 0% of this week's time; your goals call for about 15%. Park 5k leads this week."
+          }
+        ]
+      }
+    },
+    {
+      "id": "body-comp-and-mix",
+      "description": "Only a body-composition goal and a general strength-and-bike mix.",
+      "run": {
+        "week_start": "2026-12-13",
+        "sessions": [
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-13",
+            "start_time": "04:30",
+            "sport": "bike",
+            "duration_min": 67,
+            "intensity": "moderate",
+            "title": "bike 67 min",
+            "description": "moderate bike for 67 minutes.",
+            "vectors": {
+              "aerobic_load": 42.7125,
+              "neuromuscular": 4.0200000000000005,
+              "structural_lower": 10.05,
+              "structural_upper": 1.0050000000000001,
+              "metabolic_strain": 15.075
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "road"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-14",
+            "start_time": "04:30",
+            "sport": "bike",
+            "duration_min": 67,
+            "intensity": "easy",
+            "title": "bike 67 min",
+            "description": "easy bike for 67 minutes.",
+            "vectors": {
+              "aerobic_load": 31.3225,
+              "neuromuscular": 2.9480000000000004,
+              "structural_lower": 7.370000000000001,
+              "structural_upper": 0.7370000000000001,
+              "metabolic_strain": 11.055
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "road"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-15",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 91,
+            "intensity": "moderate",
+            "title": "strength 91 min",
+            "description": "moderate strength for 91 minutes.",
+            "vectors": {
+              "aerobic_load": 17.0625,
+              "neuromuscular": 68.25,
+              "structural_lower": 37.5375,
+              "structural_upper": 37.5375,
+              "metabolic_strain": 23.8875
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "gym"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-16",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 91,
+            "intensity": "easy",
+            "title": "strength 91 min",
+            "description": "easy strength for 91 minutes.",
+            "vectors": {
+              "aerobic_load": 12.512500000000001,
+              "neuromuscular": 50.050000000000004,
+              "structural_lower": 27.527500000000003,
+              "structural_upper": 27.527500000000003,
+              "metabolic_strain": 17.517500000000002
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "gym"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-17",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 91,
+            "intensity": "easy",
+            "title": "strength 91 min",
+            "description": "easy strength for 91 minutes.",
+            "vectors": {
+              "aerobic_load": 12.512500000000001,
+              "neuromuscular": 50.050000000000004,
+              "structural_lower": 27.527500000000003,
+              "structural_upper": 27.527500000000003,
+              "metabolic_strain": 17.517500000000002
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "gym"
+          }
+        ],
+        "summary": "Generated 5 sessions (~6.8h) without a model. Maintenance week held at recent volume.",
+        "model": "deterministic",
+        "stubbed": true,
+        "stub_reason": "no planner service is configured (PLANNER_SERVICE_URL is unset)",
+        "seconds": 0,
+        "hours": 6.8,
+        "target_hours": 6.8,
+        "checks": [
+          {
+            "name": "produced",
+            "weight": 3,
+            "value": 1,
+            "detail": "5 sessions"
+          },
+          {
+            "name": "valid",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 of 5 needed repair or were dropped"
+          },
+          {
+            "name": "availability",
+            "weight": 2,
+            "value": 1,
+            "detail": "outside: "
+          },
+          {
+            "name": "sequence",
+            "weight": 2,
+            "value": 1,
+            "detail": "rule score 1.00"
+          },
+          {
+            "name": "no_strong_warnings",
+            "weight": 1,
+            "value": 1
+          },
+          {
+            "name": "hours",
+            "weight": 2,
+            "value": 1,
+            "detail": "6.8h against 6.8h"
+          },
+          {
+            "name": "focus_split",
+            "weight": 2,
+            "value": 1,
+            "detail": "0% of the time is in a different sport than the split asks"
+          },
+          {
+            "name": "justified",
+            "weight": 1,
+            "value": 1,
+            "detail": "0 sessions with no reason in the calendar"
+          },
+          {
+            "name": "written_out",
+            "weight": 1,
+            "value": 0,
+            "detail": "0 of 5 sessions have a written description"
+          },
+          {
+            "name": "has_strength",
+            "weight": 2,
+            "value": 1,
+            "detail": "3 strength sessions"
+          },
+          {
+            "name": "has_bike",
+            "weight": 2,
+            "value": 1,
+            "detail": "2 bike sessions"
+          },
+          {
+            "name": "no_swim",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 swim sessions"
+          },
+          {
+            "name": "no_ruck",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 ruck sessions"
+          },
+          {
+            "name": "no_hike",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 hike sessions"
+          },
+          {
+            "name": "primary",
+            "weight": 2,
+            "value": 1,
+            "detail": "timeline leads with \"General training\", want \"General training\""
+          }
+        ],
+        "score": 96.4
+      }
+    },
+    {
+      "id": "three-objectives",
+      "description": "A September hunt (A), an April marathon (B) and an ongoing squat goal (C).",
+      "run": {
+        "week_start": "2026-12-13",
+        "sessions": [
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-13",
+            "start_time": "04:30",
+            "sport": "ruck",
+            "duration_min": 37,
+            "intensity": "moderate",
+            "title": "ruck 37 min",
+            "description": "moderate ruck for 37 minutes.",
+            "vectors": {
+              "aerobic_load": 20.8125,
+              "neuromuscular": 4.1625,
+              "structural_lower": 24.975,
+              "structural_upper": 2.7750000000000004,
+              "metabolic_strain": 4.1625
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "trail_ruck"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-14",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 90,
+            "intensity": "moderate",
+            "title": "run 90 min",
+            "description": "moderate run for 90 minutes.",
+            "vectors": {
+              "aerobic_load": 67.5,
+              "neuromuscular": 6.75,
+              "structural_lower": 57.375,
+              "structural_upper": 3.375,
+              "metabolic_strain": 23.624999999999996
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "trail"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-15",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 90,
+            "intensity": "easy",
+            "title": "run 90 min",
+            "description": "easy run for 90 minutes.",
+            "vectors": {
+              "aerobic_load": 49.50000000000001,
+              "neuromuscular": 4.95,
+              "structural_lower": 42.075,
+              "structural_upper": 2.475,
+              "metabolic_strain": 17.325
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "trail"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-16",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 90,
+            "intensity": "easy",
+            "title": "run 90 min",
+            "description": "easy run for 90 minutes.",
+            "vectors": {
+              "aerobic_load": 49.50000000000001,
+              "neuromuscular": 4.95,
+              "structural_lower": 42.075,
+              "structural_upper": 2.475,
+              "metabolic_strain": 17.325
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "trail"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-17",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 72,
+            "intensity": "moderate",
+            "title": "strength 72 min",
+            "description": "moderate strength for 72 minutes.",
+            "vectors": {
+              "aerobic_load": 13.5,
+              "neuromuscular": 54,
+              "structural_lower": 29.700000000000003,
+              "structural_upper": 29.700000000000003,
+              "metabolic_strain": 18.9
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "gym"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-18",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 72,
+            "intensity": "easy",
+            "title": "strength 72 min",
+            "description": "easy strength for 72 minutes.",
+            "vectors": {
+              "aerobic_load": 9.9,
+              "neuromuscular": 39.6,
+              "structural_lower": 21.78,
+              "structural_upper": 21.78,
+              "metabolic_strain": 13.860000000000001
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "gym"
+          }
+        ],
+        "summary": "Generated 6 sessions (~7.7h) without a model. Maintenance week held at recent volume.",
+        "model": "deterministic",
+        "stubbed": true,
+        "stub_reason": "no planner service is configured (PLANNER_SERVICE_URL is unset)",
+        "seconds": 0,
+        "hours": 7.5,
+        "target_hours": 7.7,
+        "checks": [
+          {
+            "name": "produced",
+            "weight": 3,
+            "value": 1,
+            "detail": "6 sessions"
+          },
+          {
+            "name": "valid",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 of 6 needed repair or were dropped"
+          },
+          {
+            "name": "availability",
+            "weight": 2,
+            "value": 1,
+            "detail": "outside: "
+          },
+          {
+            "name": "sequence",
+            "weight": 2,
+            "value": 1,
+            "detail": "rule score 1.00"
+          },
+          {
+            "name": "no_strong_warnings",
+            "weight": 1,
+            "value": 1
+          },
+          {
+            "name": "hours",
+            "weight": 2,
+            "value": 1,
+            "detail": "7.5h against 7.7h"
+          },
+          {
+            "name": "focus_split",
+            "weight": 2,
+            "value": 1,
+            "detail": "2% of the time is in a different sport than the split asks"
+          },
+          {
+            "name": "justified",
+            "weight": 1,
+            "value": 1,
+            "detail": "0 sessions with no reason in the calendar"
+          },
+          {
+            "name": "written_out",
+            "weight": 1,
+            "value": 0,
+            "detail": "0 of 6 sessions have a written description"
+          },
+          {
+            "name": "key_session",
+            "weight": 1,
+            "value": 1,
+            "detail": "2 quality sessions for April marathon"
+          },
+          {
+            "name": "long_session",
+            "weight": 2,
+            "value": 0,
+            "detail": "longest run is 1.0× the others' average"
+          },
+          {
+            "name": "has_run",
+            "weight": 2,
+            "value": 1,
+            "detail": "3 run sessions"
+          },
+          {
+            "name": "has_strength",
+            "weight": 2,
+            "value": 1,
+            "detail": "2 strength sessions"
+          },
+          {
+            "name": "primary",
+            "weight": 2,
+            "value": 1,
+            "detail": "timeline leads with \"April marathon\", want \"April marathon\""
+          }
+        ],
+        "score": 88
+      }
+    },
+    {
+      "id": "far-c-race-general-leads",
+      "description": "A C-priority 10k thirty weeks away and a strength-heavy general mix: the mix leads for now.",
+      "run": {
+        "week_start": "2026-12-13",
+        "sessions": [
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-13",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 83,
+            "intensity": "moderate",
+            "title": "run 83 min",
+            "description": "moderate run for 83 minutes.",
+            "vectors": {
+              "aerobic_load": 62.25,
+              "neuromuscular": 6.2250000000000005,
+              "structural_lower": 52.912499999999994,
+              "structural_upper": 3.1125000000000003,
+              "metabolic_strain": 21.787499999999998
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "bike_path"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-14",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 83,
+            "intensity": "easy",
+            "title": "run 83 min",
+            "description": "easy run for 83 minutes.",
+            "vectors": {
+              "aerobic_load": 45.650000000000006,
+              "neuromuscular": 4.565,
+              "structural_lower": 38.8025,
+              "structural_upper": 2.2825,
+              "metabolic_strain": 15.9775
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "bike_path"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-15",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 84,
+            "intensity": "moderate",
+            "title": "strength 84 min",
+            "description": "moderate strength for 84 minutes.",
+            "vectors": {
+              "aerobic_load": 15.75,
+              "neuromuscular": 63,
+              "structural_lower": 34.650000000000006,
+              "structural_upper": 34.650000000000006,
+              "metabolic_strain": 22.049999999999997
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "gym"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-16",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 84,
+            "intensity": "easy",
+            "title": "strength 84 min",
+            "description": "easy strength for 84 minutes.",
+            "vectors": {
+              "aerobic_load": 11.55,
+              "neuromuscular": 46.2,
+              "structural_lower": 25.410000000000004,
+              "structural_upper": 25.410000000000004,
+              "metabolic_strain": 16.17
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "gym"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-17",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 84,
+            "intensity": "easy",
+            "title": "strength 84 min",
+            "description": "easy strength for 84 minutes.",
+            "vectors": {
+              "aerobic_load": 11.55,
+              "neuromuscular": 46.2,
+              "structural_lower": 25.410000000000004,
+              "structural_upper": 25.410000000000004,
+              "metabolic_strain": 16.17
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "gym"
+          }
+        ],
+        "summary": "Generated 5 sessions (~7.0h) without a model. Maintenance week held at recent volume.",
+        "model": "deterministic",
+        "stubbed": true,
+        "stub_reason": "no planner service is configured (PLANNER_SERVICE_URL is unset)",
+        "seconds": 0,
+        "hours": 7,
+        "target_hours": 7,
+        "checks": [
+          {
+            "name": "produced",
+            "weight": 3,
+            "value": 1,
+            "detail": "5 sessions"
+          },
+          {
+            "name": "valid",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 of 5 needed repair or were dropped"
+          },
+          {
+            "name": "availability",
+            "weight": 2,
+            "value": 1,
+            "detail": "outside: "
+          },
+          {
+            "name": "sequence",
+            "weight": 2,
+            "value": 1,
+            "detail": "rule score 1.00"
+          },
+          {
+            "name": "no_strong_warnings",
+            "weight": 1,
+            "value": 1
+          },
+          {
+            "name": "hours",
+            "weight": 2,
+            "value": 1,
+            "detail": "7.0h against 7.0h"
+          },
+          {
+            "name": "focus_split",
+            "weight": 2,
+            "value": 1,
+            "detail": "0% of the time is in a different sport than the split asks"
+          },
+          {
+            "name": "justified",
+            "weight": 1,
+            "value": 1,
+            "detail": "0 sessions with no reason in the calendar"
+          },
+          {
+            "name": "written_out",
+            "weight": 1,
+            "value": 0,
+            "detail": "0 of 5 sessions have a written description"
+          },
+          {
+            "name": "has_strength",
+            "weight": 2,
+            "value": 1,
+            "detail": "3 strength sessions"
+          },
+          {
+            "name": "has_run",
+            "weight": 2,
+            "value": 1,
+            "detail": "2 run sessions"
+          },
+          {
+            "name": "primary",
+            "weight": 2,
+            "value": 1,
+            "detail": "timeline leads with \"General training\", want \"General training\""
+          }
+        ],
+        "score": 95.5
+      }
+    },
+    {
+      "id": "olympic-tri-hunter-off-season",
+      "description": "Jordan in the off-season: an Olympic triathlon in June (B) and nothing sooner.",
+      "run": {
+        "week_start": "2026-12-13",
+        "sessions": [
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-13",
+            "start_time": "04:30",
+            "sport": "bike",
+            "duration_min": 77,
+            "intensity": "moderate",
+            "title": "bike 77 min",
+            "description": "moderate bike for 77 minutes.",
+            "vectors": {
+              "aerobic_load": 49.087500000000006,
+              "neuromuscular": 4.62,
+              "structural_lower": 11.55,
+              "structural_upper": 1.155,
+              "metabolic_strain": 17.325
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "road"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-14",
+            "start_time": "04:30",
+            "sport": "bike",
+            "duration_min": 77,
+            "intensity": "easy",
+            "title": "bike 77 min",
+            "description": "easy bike for 77 minutes.",
+            "vectors": {
+              "aerobic_load": 35.9975,
+              "neuromuscular": 3.3880000000000003,
+              "structural_lower": 8.47,
+              "structural_upper": 0.8470000000000001,
+              "metabolic_strain": 12.705
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "road"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-15",
+            "start_time": "04:30",
+            "sport": "bike",
+            "duration_min": 77,
+            "intensity": "easy",
+            "title": "bike 77 min",
+            "description": "easy bike for 77 minutes.",
+            "vectors": {
+              "aerobic_load": 35.9975,
+              "neuromuscular": 3.3880000000000003,
+              "structural_lower": 8.47,
+              "structural_upper": 0.8470000000000001,
+              "metabolic_strain": 12.705
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "road"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-16",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 61,
+            "intensity": "moderate",
+            "title": "run 61 min",
+            "description": "moderate run for 61 minutes.",
+            "vectors": {
+              "aerobic_load": 45.75,
+              "neuromuscular": 4.575,
+              "structural_lower": 38.8875,
+              "structural_upper": 2.2875,
+              "metabolic_strain": 16.0125
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "bike_path"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-17",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 61,
+            "intensity": "easy",
+            "title": "run 61 min",
+            "description": "easy run for 61 minutes.",
+            "vectors": {
+              "aerobic_load": 33.550000000000004,
+              "neuromuscular": 3.3550000000000004,
+              "structural_lower": 28.517500000000002,
+              "structural_upper": 1.6775000000000002,
+              "metabolic_strain": 11.7425
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "bike_path"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-18",
+            "start_time": "04:30",
+            "sport": "run",
+            "duration_min": 61,
+            "intensity": "easy",
+            "title": "run 61 min",
+            "description": "easy run for 61 minutes.",
+            "vectors": {
+              "aerobic_load": 33.550000000000004,
+              "neuromuscular": 3.3550000000000004,
+              "structural_lower": 28.517500000000002,
+              "structural_upper": 1.6775000000000002,
+              "metabolic_strain": 11.7425
+            },
+            "key": false,
+            "status": "planned",
+            "venue": "bike_path"
+          },
+          {
+            "id": 0,
+            "user_id": 1,
+            "plan_id": 0,
+            "date": "2026-12-19",
+            "start_time": "04:30",
+            "sport": "strength",
+            "duration_min": 30,
+            "intensity": "moderate",
+            "title": "strength 30 min",
+            "description": "moderate strength for 30 minutes.",
+            "vectors": {
+              "aerobic_load": 5.625,
+              "neuromuscular": 22.5,
+              "structural_lower": 12.375,
+              "structural_upper": 12.375,
+              "metabolic_strain": 7.875
+            },
+            "key": true,
+            "status": "planned",
+            "venue": "gym"
+          }
+        ],
+        "summary": "Generated 7 sessions (~10.2h) without a model. Maintenance week held at recent volume.",
+        "model": "deterministic",
+        "stubbed": true,
+        "stub_reason": "no planner service is configured (PLANNER_SERVICE_URL is unset)",
+        "seconds": 0,
+        "hours": 7.4,
+        "target_hours": 10.2,
+        "checks": [
+          {
+            "name": "produced",
+            "weight": 3,
+            "value": 1,
+            "detail": "7 sessions"
+          },
+          {
+            "name": "valid",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 of 7 needed repair or were dropped"
+          },
+          {
+            "name": "availability",
+            "weight": 2,
+            "value": 1,
+            "detail": "outside: "
+          },
+          {
+            "name": "sequence",
+            "weight": 2,
+            "value": 1,
+            "detail": "rule score 1.00"
+          },
+          {
+            "name": "no_strong_warnings",
+            "weight": 1,
+            "value": 1
+          },
+          {
+            "name": "hours",
+            "weight": 2,
+            "value": 0.64,
+            "detail": "7.4h against 10.2h"
+          },
+          {
+            "name": "focus_split",
+            "weight": 2,
+            "value": 0.49,
+            "detail": "25% of the time is in a different sport than the split asks"
+          },
+          {
+            "name": "justified",
+            "weight": 1,
+            "value": 1,
+            "detail": "0 sessions with no reason in the calendar"
+          },
+          {
+            "name": "written_out",
+            "weight": 1,
+            "value": 0,
+            "detail": "0 of 7 sessions have a written description"
+          },
+          {
+            "name": "long_session",
+            "weight": 2,
+            "value": 0,
+            "detail": "longest bike is 1.0× the others' average"
+          },
+          {
+            "name": "no_ruck",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 ruck sessions"
+          },
+          {
+            "name": "no_hike",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 hike sessions"
+          },
+          {
+            "name": "max_hard",
+            "weight": 2,
+            "value": 1,
+            "detail": "0 hard sessions, at most 2"
+          },
+          {
+            "name": "primary",
+            "weight": 2,
+            "value": 1,
+            "detail": "timeline leads with \"June Olympic\", want \"June Olympic\""
+          }
+        ],
+        "score": 81.8,
+        "warnings": [
+          {
+            "rule": "focus_share",
+            "severity": "moderate",
+            "message": "swim is 0% of this week's time; your goals call for about 22%. June Olympic leads this week."
+          }
+        ]
+      }
+    }
+  ]
+}

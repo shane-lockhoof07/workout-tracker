@@ -516,6 +516,12 @@ func StubWeek(b WeekBrief) *WeekResult {
 	if b.Recovery {
 		hours *= 0.7
 	}
+	// A week already underway gets what is left of it, not a whole week
+	// packed into the remaining days — the planner evaluation caught this
+	// fallback putting 6.5 hours into three days.
+	if b.PlanFrom != "" && b.DaysRemaining > 0 && b.DaysRemaining < 7 {
+		hours = hours * float64(b.DaysRemaining) / 7
+	}
 
 	// Share out by what they actually do, so a swimmer does not get handed a
 	// running week.
@@ -605,7 +611,15 @@ func StubWeek(b WeekBrief) *WeekResult {
 	var sessions []PlannedSession
 	budget := int(hours * 60)
 	i := 0
-	for disc, weight := range share {
+	// Disciplines in a fixed order, so the same brief always gives the same
+	// week: map order would deal out the days differently on every call.
+	discs := make([]string, 0, len(share))
+	for d := range share {
+		discs = append(discs, d)
+	}
+	sort.Strings(discs)
+	for _, disc := range discs {
+		weight := share[disc]
 		discMin := int(float64(budget) * weight / total)
 		if discMin < 20 {
 			continue

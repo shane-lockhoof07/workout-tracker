@@ -209,6 +209,16 @@ Nothing above can be tuned without a fixed set of test cases:
 - **Use:** run every candidate model, prompt change or adapter against the set
   and compare. The deterministic planner is the baseline everything must beat.
 
+**Built:** 24 scenarios in `eval/scenarios`, the scorer in
+`api-go/internal/eval.go`, and the runner in `api-go/cmd/planner-eval`. How to run
+it, what each check measures and how to add a scenario are in
+[eval/README.md](../eval/README.md). The built-in planner's baseline is **87.0**
+(`eval/baseline-built-in.json`). The Go checks include three that look at quality
+rather than validity: a long session for an endurance lead, a quality session in
+a build, and sessions that are written out. They're there so the baseline
+doesn't score near 100 just by being valid. The rubric layer (a large model or a
+person judging session quality) is not built.
+
 ## 5. Milestones
 
 | # | Milestone | Status |
@@ -217,8 +227,9 @@ Nothing above can be tuned without a fixed set of test cases:
 | 2 | General focus and saved conflict choices in preferences, with the question in the week dialog | Done |
 | 3 | `priorities` and `season_outline` in the week brief, a prompt section for them, focus-share warnings | Done |
 | 4 | Season outline shown on the Goals page | Done |
-| 5 | Evaluation scenarios and scorer | Next |
+| 5 | Evaluation scenarios and scorer; built-in baseline | Done |
 | 5a | Timeline in the block, assessment and revision prompts, not only the week | Planned |
+| 5b | First model runs on the evaluation set (local GPU) | Waiting on GPU infrastructure |
 | 6 | Blocks driven by the timeline instead of one event (hours and phases from the timeline) | Planned |
 | 7 | Specialist per-sport calls plus coordinator, behind a setting, compared on the evaluation set | Planned |
 | 8 | Per-sport adapters for local models, trained on accepted weeks | Planned |

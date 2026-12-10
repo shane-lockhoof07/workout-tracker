@@ -1,0 +1,37 @@
+{
+  "id": "olympic-tri-hunter-off-season",
+  "description": "Jordan in the off-season: an Olympic triathlon in June (B) and nothing sooner.",
+  "today": "2026-12-10",
+  "athlete": "jordan",
+  "events": [
+    {
+      "name": "June Olympic",
+      "kind": "triathlon_olympic",
+      "date": "2027-06-13",
+      "priority": "B",
+      "sub_events": [
+        {
+          "discipline": "swim",
+          "distance_m": 1500
+        },
+        {
+          "discipline": "bike",
+          "distance_m": 40000
+        },
+        {
+          "discipline": "run",
+          "distance_m": 10000
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "primary": "June Olympic",
+    "sports_absent": [
+      "ruck",
+      "hike"
+    ],
+    "max_hard": 2
+  },
+  "goals": []
+}

@@ -1,0 +1,48 @@
+{
+  "id": "competing-a-goals-balanced",
+  "description": "The same two A goals, balanced equally by the athlete's choice.",
+  "today": "2026-12-10",
+  "athlete": "jordan",
+  "history": {
+    "strength": 3,
+    "run": 3
+  },
+  "events": [
+    {
+      "name": "Winter 10k",
+      "kind": "run",
+      "date": "2027-01-30",
+      "priority": "A",
+      "sub_events": [
+        {
+          "discipline": "run",
+          "distance_m": 10000
+        }
+      ]
+    },
+    {
+      "name": "Deadlift meet",
+      "kind": "strength",
+      "date": "2027-02-20",
+      "priority": "A"
+    }
+  ],
+  "preferences": {
+    "focus_choices": [
+      {
+        "between": [
+          "Winter 10k",
+          "Deadlift meet"
+        ],
+        "choice": "balance"
+      }
+    ]
+  },
+  "expect": {
+    "sports_present": [
+      "run",
+      "strength"
+    ]
+  },
+  "goals": []
+}

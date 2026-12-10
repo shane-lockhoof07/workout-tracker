@@ -1,0 +1,29 @@
+{
+  "id": "runner-general-mix",
+  "description": "No events or goals; a runner who set a general mix of mostly running plus some strength.",
+  "today": "2026-12-10",
+  "athlete": "jordan",
+  "history": {
+    "run": 4,
+    "strength": 1
+  },
+  "preferences": {
+    "sport_weights": {
+      "run": 3,
+      "strength": 1
+    }
+  },
+  "expect": {
+    "primary": "General training",
+    "sports_present": [
+      "run"
+    ],
+    "sports_absent": [
+      "swim",
+      "ruck",
+      "hike"
+    ]
+  },
+  "events": [],
+  "goals": []
+}

@@ -1,0 +1,32 @@
+{
+  "id": "keep-saturday-free",
+  "description": "The athlete asks for Saturday off.",
+  "today": "2026-12-10",
+  "athlete": "jordan",
+  "history": {
+    "run": 3,
+    "bike": 2,
+    "strength": 1
+  },
+  "events": [
+    {
+      "name": "Spring half",
+      "kind": "run",
+      "date": "2027-03-20",
+      "priority": "A",
+      "sub_events": [
+        {
+          "discipline": "run",
+          "distance_m": 21097
+        }
+      ]
+    }
+  ],
+  "request": "Keep Saturday completely free, family visiting.",
+  "expect": {
+    "free_days": [
+      "2026-12-19"
+    ]
+  },
+  "goals": []
+}

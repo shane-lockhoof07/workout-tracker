@@ -373,3 +373,17 @@ func TestBuildingSecondaryKeepsItsRunning(t *testing.T) {
 		t.Errorf("run share %.2f, the 10k alone needs %.2f", f.SportShares["run"], ten.Share*0.85)
 	}
 }
+
+// The built-in planner sizes a week already underway to the days left.
+func TestStubWeekUnderwayUsesTheDaysLeft(t *testing.T) {
+	b := WeekBrief{TargetHours: 7, PlanFrom: "2026-12-10", DaysRemaining: 3,
+		Availability: []DayAvailability{
+			{Date: "2026-12-10", Windows: []string{"06:00–09:00"}},
+			{Date: "2026-12-11", Windows: []string{"06:00–09:00"}},
+			{Date: "2026-12-12", Windows: []string{"06:00–09:00"}},
+		},
+		RecentByDisc: []map[string]any{{"discipline": "run", "weekly_minutes": 300}}}
+	if h := sessionHours(StubWeek(b).Sessions); h > 3.2 {
+		t.Errorf("%.1fh written into three days of a 7h week", h)
+	}
+}

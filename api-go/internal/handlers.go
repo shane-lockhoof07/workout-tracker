@@ -4431,24 +4431,9 @@ func (a *API) generateWeek(w http.ResponseWriter, r *http.Request) {
 	}
 	problems = append(problems, UnjustifiedSessions(sessions, setup.events, setup.goals...)...)
 
-	refs := a.S.Refs(uid)
 	// Score even when proposing: the athlete is shown the quality score and
 	// warnings before deciding, and those are computed from the vectors.
-	for i := range sessions {
-		s := &sessions[i]
-		s.UserID = uid
-		s.Status = "planned"
-		if s.Venue == "" {
-			s.Venue = DefaultVenue(s.Sport, s.Intensity, s.DurationMin, s.Key)
-		}
-		s.Vectors = ScoreVectors(s.Sport, s.Intensity, s.DurationMin, 0, refs.WeightKg, 0)
-	}
-
-	score, warnings := EvaluateWeek(sessions, RuleContext{Shifts: setup.shifts})
-	warnings = append(warnings, PreferenceWarnings(
-		weekSessionsWith(setup.kept, sessions), setup.brief.Preferences)...)
-	warnings = append(warnings, FocusShareWarnings(
-		weekSessionsWith(setup.kept, sessions), setup.brief.Priorities)...)
+	score, warnings := a.finishProposal(uid, setup, sessions)
 
 	resp := map[string]any{
 		"week_start":     weekStart,
@@ -4496,6 +4481,30 @@ func (a *API) generateWeek(w http.ResponseWriter, r *http.Request) {
 
 	resp["saved"] = true
 	writeJSON(w, 200, resp)
+}
+
+// finishProposal readies a planner's sessions for the athlete, in place —
+// owner, status, a venue, vectors — and scores the week against every
+// advisory rule.
+//
+// Shared by the week dialog and the planner evaluation (eval.go), so a score
+// in the evaluation is the score the athlete would have been shown.
+func (a *API) finishProposal(uid int, setup *weekPlanSetup, sessions []PlannedSession) (float64, []Warning) {
+	refs := a.S.Refs(uid)
+	for i := range sessions {
+		s := &sessions[i]
+		s.UserID = uid
+		s.Status = "planned"
+		if s.Venue == "" {
+			s.Venue = DefaultVenue(s.Sport, s.Intensity, s.DurationMin, s.Key)
+		}
+		s.Vectors = ScoreVectors(s.Sport, s.Intensity, s.DurationMin, 0, refs.WeightKg, 0)
+	}
+	score, warnings := EvaluateWeek(sessions, RuleContext{Shifts: setup.shifts})
+	week := weekSessionsWith(setup.kept, sessions)
+	warnings = append(warnings, PreferenceWarnings(week, setup.brief.Preferences)...)
+	warnings = append(warnings, FocusShareWarnings(week, setup.brief.Priorities)...)
+	return score, warnings
 }
 
 // runWeekGeneration calls the planner, falling back to the built-in generator.

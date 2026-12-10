@@ -1,0 +1,39 @@
+{
+  "id": "competing-a-goals",
+  "description": "A strength meet and a 10k, both A, both inside their builds. Unanswered, the sooner one leads.",
+  "today": "2026-12-10",
+  "athlete": "jordan",
+  "history": {
+    "strength": 3,
+    "run": 3
+  },
+  "events": [
+    {
+      "name": "Winter 10k",
+      "kind": "run",
+      "date": "2027-01-30",
+      "priority": "A",
+      "sub_events": [
+        {
+          "discipline": "run",
+          "distance_m": 10000
+        }
+      ]
+    },
+    {
+      "name": "Deadlift meet",
+      "kind": "strength",
+      "date": "2027-02-20",
+      "priority": "A"
+    }
+  ],
+  "expect": {
+    "conflict": true,
+    "primary": "Winter 10k",
+    "sports_present": [
+      "run",
+      "strength"
+    ]
+  },
+  "goals": []
+}

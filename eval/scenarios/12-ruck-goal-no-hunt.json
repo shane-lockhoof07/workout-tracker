@@ -1,0 +1,27 @@
+{
+  "id": "ruck-goal-no-hunt",
+  "description": "A loaded-carry goal with no hunt: rucking is justified by the goal alone.",
+  "today": "2026-12-10",
+  "athlete": "jordan",
+  "history": {
+    "ruck": 1,
+    "run": 2,
+    "strength": 2
+  },
+  "goals": [
+    {
+      "name": "Carry 50 lb for 10 miles",
+      "kind": "performance",
+      "discipline": "ruck",
+      "target_date": "2027-03-15",
+      "priority": "A"
+    }
+  ],
+  "expect": {
+    "primary": "Carry 50 lb for 10 miles",
+    "sports_present": [
+      "ruck"
+    ]
+  },
+  "events": []
+}

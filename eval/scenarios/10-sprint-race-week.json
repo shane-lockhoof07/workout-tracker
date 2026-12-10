@@ -1,0 +1,39 @@
+{
+  "id": "sprint-race-week",
+  "description": "A sprint triathlon on Saturday of the week being planned: taper and race.",
+  "today": "2026-12-10",
+  "athlete": "jordan",
+  "history": {
+    "swim": 1.5,
+    "bike": 2.5,
+    "run": 2
+  },
+  "events": [
+    {
+      "name": "Holiday Sprint",
+      "kind": "triathlon_sprint",
+      "date": "2026-12-19",
+      "priority": "A",
+      "sub_events": [
+        {
+          "discipline": "swim",
+          "distance_m": 750
+        },
+        {
+          "discipline": "bike",
+          "distance_m": 20000
+        },
+        {
+          "discipline": "run",
+          "distance_m": 5000
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "primary": "Holiday Sprint",
+    "max_hard": 2,
+    "max_hours": 5
+  },
+  "goals": []
+}
