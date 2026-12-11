@@ -76,7 +76,7 @@ class NotConfigured(RuntimeError):
 @dataclass
 class Spec:
     """One attempt, as the Go API sends it."""
-    kind: str                 # anthropic | google | openai_compatible
+    kind: str                 # anthropic | google | openai_compatible | ollama
     model: str
     api_key: str = ""
     base_url: str = ""
@@ -84,6 +84,11 @@ class Spec:
     # Anthropic's server-side refusal fallback: "" or "default" (the API
     # picks by refusal category), "off", or a model id.
     fallback: str = ""
+    # model-hub, for an Ollama attempt that goes through its GPU queue:
+    # {"url", "token", "priority"}. Empty: call the model server directly.
+    hub: dict[str, str] | None = None
+    # The route being served, set by call(): model-hub logs it as the job kind.
+    route: str = ""
 
     @classmethod
     def parse(cls, raw: dict[str, Any]) -> "Spec":
@@ -94,10 +99,20 @@ class Spec:
         return cls(kind=kind, model=model, api_key=str(raw.get("api_key") or ""),
                    base_url=str(raw.get("base_url") or ""),
                    effort=str(raw.get("effort") or ""),
-                   fallback=str(raw.get("fallback") or ""))
+                   fallback=str(raw.get("fallback") or ""),
+                   hub=_hub(raw.get("hub")))
 
     def __repr__(self) -> str:  # never print the key
         return f"Spec({self.kind}/{self.model}, effort={self.effort or '-'})"
+
+
+def _hub(raw: Any) -> dict[str, str] | None:
+    if not isinstance(raw, dict) or not raw.get("url") or not raw.get("token"):
+        return None
+    priority = str(raw.get("priority") or "bulk")
+    if priority not in ("interactive", "bulk"):
+        priority = "bulk"
+    return {"url": str(raw["url"]).rstrip("/"), "token": str(raw["token"]), "priority": priority}
 
 
 # JSON Schema keywords that structured outputs reject.
@@ -336,10 +351,155 @@ class OpenAICompatibleProvider:
         )
 
 
+def ollama_context(system: str, prompt: str, max_tokens: int) -> int:
+    """The context window to ask Ollama for: the prompt plus the output budget.
+
+    Ollama loads a model with a small window (4096 tokens by default) and its
+    OpenAI-compatible endpoint can't change it, so a week prompt fails with
+    "the prompt is longer than the context length". Three characters a token
+    overestimates English and JSON a little, which is the safe side. Rounded
+    up to 4096 so nearby requests share a size and Ollama needn't reload.
+    """
+    need = (len(system) + len(prompt)) // 3 + max_tokens + 512
+    return min(-(-need // 4096) * 4096, OLLAMA_MAX_CONTEXT)
+
+
+OLLAMA_MAX_CONTEXT = 65536
+
+
+class OllamaProvider:
+    """A model on Ollama, through its native chat endpoint.
+
+    Unlike its OpenAI-compatible endpoint, the native one takes a context
+    size per request, and thinking can be turned off: qwen3.5 thinks by
+    default, and its thinking shares the output budget. `effort` set to
+    anything but "none" lets the model think.
+    """
+
+    name = "ollama"
+
+    # How long a call may wait in model-hub's queue and run, all told. Go
+    # gives the whole request 12 minutes; past this the request is withdrawn
+    # and the app writes the week with its built-in planner.
+    HUB_DEADLINE_S = 600
+
+    def __init__(self, post: Callable[..., Any] | None = None,
+                 clock: Callable[[], float] = time.monotonic) -> None:
+        self._post = post  # injected by tests: (method, url, body) -> reply
+        self._clock = clock
+
+    def _http(self, method: str, url: str, body: dict[str, Any] | None, token: str,
+              timeout: float = 600) -> dict[str, Any]:
+        if self._post is not None:
+            return self._post(method, url, body)
+        import urllib.error
+        import urllib.request
+
+        headers = {"Content-Type": "application/json"}
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+        data = json.dumps(body).encode() if body is not None else None
+        req = urllib.request.Request(url, data=data, headers=headers, method=method)
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as resp:
+                raw = resp.read()
+                return json.loads(raw) if raw else {}
+        except urllib.error.HTTPError as e:
+            detail = e.read().decode(errors="replace")[:300]
+            raise RuntimeError(f"{'model-hub' if '/api/requests' in url else 'ollama'} "
+                               f"{e.code}: {detail}") from None
+
+    def _direct(self, base: str, body: dict[str, Any], api_key: str) -> dict[str, Any]:
+        return self._http("POST", f"{base}/api/chat", body, api_key)
+
+    def _queued(self, hub: dict[str, str], route: str, body: dict[str, Any]) -> dict[str, Any]:
+        """Run the call through model-hub's queue and wait for its result.
+
+        model-hub runs one call at a time on the GPU, so this can wait behind
+        other apps' work, or, for a big model in the day, until its nightly
+        window. Past HUB_DEADLINE_S the request is withdrawn.
+        """
+        url, token = hub["url"], hub["token"]
+        kind = route if route and route.replace("_", "").isalnum() else "plan"
+        req = self._http("POST", f"{url}/api/requests", {
+            "model": body["model"], "endpoint": "chat", "priority": hub["priority"],
+            "kind": kind.lower(), "ref": f"workout-tracker:{kind.lower()}", "body": body,
+        }, token, timeout=30)
+        rid = req.get("id")
+        if not rid:
+            raise RuntimeError("model-hub: no request id")
+        deadline = self._clock() + self.HUB_DEADLINE_S
+        state = req
+        while state.get("state") in ("queued", "running", None):
+            left = deadline - self._clock()
+            if left <= 0:
+                held = state.get("held")
+                try:
+                    self._http("DELETE", f"{url}/api/requests/{rid}", None, token, timeout=10)
+                except RuntimeError:
+                    pass  # it started meanwhile; its result is simply not collected
+                raise RuntimeError("model-hub: not done in time"
+                                   + (f" (held: {held})" if held else ""))
+            wait = int(min(60, max(1, left)))
+            state = self._http("GET", f"{url}/api/requests/{rid}?wait={wait}", None, token,
+                               timeout=wait + 15)
+        if state.get("state") != "done":
+            raise RuntimeError(f"model-hub: {state.get('state')}: {state.get('error') or 'no reason'}")
+        if state.get("result_gone") or not isinstance(state.get("result"), dict):
+            raise RuntimeError("model-hub: result gone")
+        return state["result"]
+
+    def generate(
+        self, *, system: str, prompt: str, schema: dict[str, Any],
+        model: str, effort: str = "", max_tokens: int = 8000,
+        fallback: str = "", spec: Spec | None = None,
+    ) -> ModelResult:
+        assert spec is not None
+        base = (spec.base_url or "http://localhost:11434").rstrip("/")
+        base = base.removesuffix("/v1")
+        body: dict[str, Any] = {
+            "model": model,
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
+            "format": sanitise_schema(schema),
+            "stream": False,
+            "think": bool(effort) and effort != "none",
+            "options": {"num_ctx": ollama_context(system, prompt, max_tokens),
+                        "num_predict": max_tokens},
+        }
+        if spec.hub:
+            def send() -> dict[str, Any]:
+                return self._queued(spec.hub, spec.route, body)
+        else:
+            def send() -> dict[str, Any]:
+                return self._direct(base, body, spec.api_key)
+        started = time.time()
+        try:
+            resp = send()
+        except RuntimeError as e:
+            # A model with no thinking mode refuses the flag, even false.
+            if "think" not in str(e):
+                raise
+            del body["think"]
+            resp = send()
+        if resp.get("done_reason") == "length":
+            raise TruncatedResponse(
+                f"response hit the {max_tokens}-token limit and was truncated")
+        text = (resp.get("message") or {}).get("content") or ""
+        if not text:
+            raise RuntimeError("empty response from model")
+        return ModelResult(
+            data=json.loads(text), provider=self.name, model=model,
+            input_tokens=int(resp.get("prompt_eval_count") or 0),
+            output_tokens=int(resp.get("eval_count") or 0),
+            latency_ms=int((time.time() - started) * 1000),
+        )
+
+
 PROVIDERS: dict[str, Any] = {
     "anthropic": AnthropicProvider(),
     "google": GeminiProvider(),
     "openai_compatible": OpenAICompatibleProvider(),
+    "ollama": OllamaProvider(),
 }
 KINDS = frozenset(PROVIDERS)
 
@@ -365,6 +525,7 @@ def call(route: str, *, system: str, prompt: str, schema: dict[str, Any],
     attempts = parse_attempts(ai)
     errors: list[str] = []
     for spec in attempts:
+        spec.route = route
         provider = PROVIDERS[spec.kind]
         budget = max_tokens
         for attempt in range(2):

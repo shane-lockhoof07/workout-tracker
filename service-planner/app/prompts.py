@@ -981,6 +981,13 @@ decide, and record any assumption that matters in `notes`."""),
 asked for changes. Revise that week; do not write a new one. Sessions they did \
 not mention should come back recognisably the same, on the same days."""),
 
+    ("corrections", lambda b: bool(b.get("corrections")), """\
+**`corrections`** are what the app measured wrong in `previous_proposal`: \
+hours off the target, sessions outside the athlete's windows, time off the \
+`priorities` split, rules broken. They are measurements, not suggestions. Fix \
+every one, and change nothing else that is not needed to fix them. In the \
+summary, describe the week as it now is; do not mention the corrections."""),
+
     ("performance", lambda b: bool(b.get("performance")), """\
 **Prescribe in `performance` numbers.** It holds the athlete's tested \
 references with zones already computed — bike watts, swim pace per 100, run \

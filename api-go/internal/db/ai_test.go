@@ -230,3 +230,41 @@ func TestAdminAIAPI(t *testing.T) {
 	}
 	_ = time.Now
 }
+
+// An Ollama provider needs no key, and with model-hub set up its calls carry
+// the queue's address and token; cloud providers' calls do not.
+func TestOllamaGoesThroughModelHub(t *testing.T) {
+	a, _ := aiFixture(t)
+	ctx := context.Background()
+	t.Setenv("ANTHROPIC_API_KEY", "")
+	pid, err := a.AI.SaveProvider(ctx, 0, ai.ProviderInput{Name: "GPU", Kind: ai.KindOllama})
+	if err != nil {
+		t.Fatalf("an ollama provider with no key or URL: %v", err)
+	}
+	key := fakeKey
+	bid, _ := a.AI.SaveProvider(ctx, 0, ai.ProviderInput{Name: "Anthropic", Kind: ai.KindAnthropic, APIKey: &key})
+	for _, route := range []string{"week", "assessment"} {
+		if err := a.AI.SaveRoute(ctx, ai.Route{Route: route, ProviderID: &pid, Model: "qwen3.5:9b",
+			Effort: "none", BackupProvider: &bid, BackupModel: "claude-haiku-5-5"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	specs, err := a.AI.Attempts(ctx, "week")
+	if err != nil || len(specs) != 2 || specs[0].Kind != ai.KindOllama || specs[0].Hub != nil {
+		t.Fatalf("without model-hub, no hub: %+v %v", specs, err)
+	}
+
+	a.AI.Hub = &ai.Hub{URL: "http://hub:8080", Token: "mh_test"}
+	specs, _ = a.AI.Attempts(ctx, "week")
+	if specs[0].Hub == nil || specs[0].Hub.Token != "mh_test" || specs[0].Hub.Priority != "interactive" {
+		t.Errorf("week through model-hub, interactive: %+v", specs[0].Hub)
+	}
+	if specs[1].Hub != nil {
+		t.Error("a cloud backup must not go to model-hub")
+	}
+	specs, _ = a.AI.Attempts(ctx, "assessment")
+	if specs[0].Hub == nil || specs[0].Hub.Priority != "bulk" {
+		t.Errorf("the weekly assessment queues as bulk: %+v", specs[0].Hub)
+	}
+}

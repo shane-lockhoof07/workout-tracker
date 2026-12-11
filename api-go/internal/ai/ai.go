@@ -32,12 +32,49 @@ const (
 	KindAnthropic = "anthropic"
 	KindGoogle    = "google"
 	KindOpenAI    = "openai_compatible"
+	// KindOllama is a model on Ollama, called through its native API, which
+	// (unlike its OpenAI-compatible one) takes a context size per request.
+	// With model-hub set up (Hub), the call goes through model-hub's GPU
+	// queue instead of to the provider's base URL.
+	KindOllama = "ollama"
 )
 
-func ValidKind(k string) bool { return k == KindAnthropic || k == KindGoogle || k == KindOpenAI }
+func ValidKind(k string) bool {
+	return k == KindAnthropic || k == KindGoogle || k == KindOpenAI || k == KindOllama
+}
 
+// ValidEffort: "none" turns a local model's thinking off; for the cloud
+// providers it means the same as "".
 func ValidEffort(e string) bool {
-	return e == "" || e == "low" || e == "medium" || e == "high" || e == "xhigh" || e == "max"
+	return e == "" || e == "none" || e == "low" || e == "medium" || e == "high" || e == "xhigh" || e == "max"
+}
+
+// Hub is a model-hub server (the household's GPU queue). Ollama calls go
+// through it when it is set: it runs them one at a time, keeps big models to
+// their nightly window, wakes the GPU machine and logs each call as a job.
+type Hub struct {
+	URL   string // e.g. http://api.model-hub.svc.cluster.local:8080
+	Token string // an app token: model-hub client-add workout-tracker --role app
+}
+
+// HubSpec is how the worker reaches model-hub for one attempt.
+type HubSpec struct {
+	URL      string `json:"url"`
+	Token    string `json:"token"`
+	Priority string `json:"priority"` // interactive | bulk
+}
+
+// interactiveRoutes are the ones someone is waiting on at the screen. The
+// rest (the weekly assessment, revisions, predictions) run unattended and
+// queue as bulk, behind anyone who is waiting.
+var interactiveRoutes = map[string]bool{"week": true, "chat": true, "onboard": true, "block": true}
+
+// HubPriority is the queue priority for a route.
+func HubPriority(route string) string {
+	if interactiveRoutes[route] {
+		return "interactive"
+	}
+	return "bulk"
 }
 
 // DefaultMonthlyCents is each user's limit when none is set ($10).
@@ -130,6 +167,8 @@ type Spec struct {
 	Model    string `json:"model"`
 	Effort   string `json:"effort,omitempty"`
 	Fallback string `json:"fallback,omitempty"`
+	// Hub routes an Ollama attempt through model-hub's queue.
+	Hub *HubSpec `json:"hub,omitempty"`
 	// Not sent:
 	ProviderName string `json:"-"`
 	Source       string `json:"-"` // database | environment
@@ -148,6 +187,9 @@ type Store struct {
 	DB   *sql.DB
 	Keys *crypto.Keyring
 	Now  func() time.Time
+	// Hub, when set, carries Ollama calls (see Hub). Nil: they go to the
+	// provider's base URL directly.
+	Hub *Hub
 }
 
 func (s *Store) now() time.Time {
@@ -203,9 +245,8 @@ type ProviderInput struct {
 // defence; the worker's NetworkPolicy is the network half).
 func CheckBaseURL(ctx context.Context, kind, raw string) (string, error) {
 	if raw == "" {
-		if kind == KindOpenAI {
-			return "", nil // OpenAI's own endpoint
-		}
+		// OpenAI's own endpoint; for Ollama, model-hub (which knows where
+		// the model server is) or the worker's localhost.
 		return "", nil
 	}
 	if kind == KindGoogle {
@@ -368,6 +409,11 @@ func (s *Store) Attempts(ctx context.Context, route string) ([]Spec, error) {
 	if len(out) == 0 {
 		return nil, ErrNotConfigured
 	}
+	for i := range out {
+		if out[i].Kind == KindOllama && s.Hub != nil {
+			out[i].Hub = &HubSpec{URL: s.Hub.URL, Token: s.Hub.Token, Priority: HubPriority(route)}
+		}
+	}
 	return out, nil
 }
 
@@ -380,7 +426,7 @@ func (s *Store) specFor(ctx context.Context, pid int, model, effort, fallback st
 	if err != nil {
 		return Spec{}, fmt.Errorf("provider %s: %w", p.Name, err)
 	}
-	if p.Kind != KindOpenAI && key == "" {
+	if p.Kind != KindOpenAI && p.Kind != KindOllama && key == "" {
 		return Spec{}, fmt.Errorf("provider %s has no key", p.Name)
 	}
 	// Checked again before every call, not only when saved: a host name can
@@ -396,7 +442,11 @@ func (s *Store) specFor(ctx context.Context, pid int, model, effort, fallback st
 
 // SpecForTest builds one spec for "test this provider".
 func (s *Store) SpecForTest(ctx context.Context, pid int, model string) (Spec, error) {
-	return s.specFor(ctx, pid, model, "low", "")
+	spec, err := s.specFor(ctx, pid, model, "low", "")
+	if err == nil && spec.Kind == KindOllama && s.Hub != nil {
+		spec.Hub = &HubSpec{URL: s.Hub.URL, Token: s.Hub.Token, Priority: "interactive"}
+	}
+	return spec, err
 }
 
 func or(v, def string) string {

@@ -117,6 +117,10 @@ type API struct {
 	// Planner is nil when no model service is configured, in which case every
 	// AI path uses the deterministic stub instead of failing.
 	Planner *PlannerClient
+	// NoWeekCorrections skips sending a measurably-off week back to the
+	// model (corrections.go). Only the evaluation sets it, to measure a
+	// model's first pass on its own.
+	NoWeekCorrections bool
 	// Scheduler runs the daily sync and the weekly assessment.
 	Scheduler *Scheduler
 	// Auth is sign-in: accounts, sessions, limits. See authz.go.
@@ -4532,6 +4536,16 @@ func (a *API) runWeekGeneration(uid int, setup *weekPlanSetup, brief WeekBrief) 
 			out.StubReason = gerr.Error()
 			return out
 		} else {
+			res = a.correctWeek(uid, setup, brief, res, red)
+			if emptyWeek(brief, res) {
+				log.Printf("week generation returned no sessions twice, using the built-in generator")
+				out := StubWeek(brief)
+				out.StubReason = "the planner returned an empty week"
+				return out
+			}
+			for i := range res.Corrections {
+				res.Corrections[i] = red.Restore(res.Corrections[i])
+			}
 			for i := range res.Sessions {
 				res.Sessions[i].Title = red.Restore(res.Sessions[i].Title)
 				res.Sessions[i].Description = red.Restore(res.Sessions[i].Description)

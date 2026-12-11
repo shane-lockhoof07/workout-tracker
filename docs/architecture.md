@@ -22,7 +22,7 @@ device (coaster) ──► api :8081 (intake port, device tokens)
 | **api** | Go, standard library HTTP. Every number the app shows: load, fitness, readiness, predictions, the solver, linking. Sign-in, access control, AI settings and spend, the daily scheduler | Postgres |
 | **postgres** | The app's own Postgres 17. The app connects as a role that owns its database, never as the superuser | its volume |
 | **garmin** | Python (`garminconnect`): signs in per user, pulls activities, sleep, HRV and hydration; parses `.fit`, CSV and export archives | token files, one directory per user |
-| **planner** | Python: calls Anthropic, Google or an OpenAI-compatible server with structured output, and returns schema-valid JSON | none |
+| **planner** | Python: calls Anthropic, Google, an OpenAI-compatible server or Ollama with structured output, and returns schema-valid JSON | none |
 
 Go owns everything that must be reproducible; models supply judgment on top
 (is this target realistic, what is limiting you, how to restructure a
@@ -77,6 +77,26 @@ every call.
 
 Names and contact details are stripped before anything leaves for a provider
 (`internal/redact.go` says what it removes and what it deliberately keeps).
+
+**Local models** use the `ollama` provider kind: Ollama's native API, which
+takes a context size per request (its OpenAI-compatible endpoint loads models
+with a 4k window, too small for a week prompt) and can turn a model's thinking
+off (effort `none`). With `MODELHUB_URL` and `MODELHUB_TOKEN` set, Ollama calls
+go through model-hub, the household GPU queue: it runs them one at a time,
+keeps big models to their nightly window, wakes the GPU machine and logs each
+call as a job. The athlete's routes (week, chat, onboard, block) queue as
+`interactive`, the unattended ones as `bulk`. A call still waiting after ten
+minutes is withdrawn and the app uses its built-in planner.
+
+**Checking a week.** After a model writes a week, Go measures it against what
+it computed beforehand: hours against the target, start times against the
+windows, time by sport against the `priorities` split, and the rules' strong
+warnings. A week that is plainly off goes back to the model once, with what is
+wrong in numbers (`corrections` in the brief), and Go keeps whichever version
+measures better (`internal/corrections.go`). Whether the week honours the
+athlete's own words stays the model's to judge. A week that comes back with no
+sessions and nothing asked is requested once more, then written by the built-in
+planner.
 
 The week prompt is assembled per brief rather than sent whole
 (`service-planner/app/prompts.py`, `WEEK_SECTIONS`): each rule carries the

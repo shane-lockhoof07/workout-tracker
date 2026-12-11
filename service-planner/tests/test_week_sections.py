@@ -56,6 +56,7 @@ def test_optional_inputs_bring_their_rules():
         "athlete_request": "keep Saturday free",
         "athlete_preferences": {"notes": "no treadmill"},
         "previous_proposal": [{"sport": "run"}],
+        "corrections": ["The week holds 9.0 hours; it should hold about 6.0."],
         "answers_to_your_questions": [{"question": "q", "answer": "a"}],
         "performance": {"custom_tests": [{"name": "hill"}]},
         "plan_from": "2026-12-09",
@@ -63,12 +64,12 @@ def test_optional_inputs_bring_their_rules():
         "discipline_guidance": {"discouraged": ["ruck"]},
     }
     got = names(brief)
-    for n in ("request", "preferences", "previous_proposal", "answers",
+    for n in ("request", "preferences", "previous_proposal", "corrections", "answers",
               "performance", "custom_tests", "underway", "reference_workouts",
               "discipline_guidance", "no_hike"):
         assert n in got, n
     bare = names({})
-    for n in ("request", "preferences", "previous_proposal", "answers",
+    for n in ("request", "preferences", "previous_proposal", "corrections", "answers",
               "performance", "underway", "reference_workouts", "discipline_guidance"):
         assert n not in bare, n
 

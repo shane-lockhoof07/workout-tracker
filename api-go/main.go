@@ -329,6 +329,10 @@ func authConfig(store internal.AuthStore) *internal.AuthConfig {
 // in-memory demo. WT_MASTER_KEYS ("1:<base64>") encrypts the keys saved in
 // the admin page; without it they cannot be saved, though an
 // ANTHROPIC_API_KEY in the environment still works.
+//
+// MODELHUB_URL and MODELHUB_TOKEN (an app token from `model-hub client-add
+// workout-tracker --role app`) send Ollama calls through model-hub's GPU
+// queue. Both or neither.
 func aiStore(store internal.Store) *ai.Store {
 	pg, ok := store.(*db.Store)
 	if !ok {
@@ -341,7 +345,17 @@ func aiStore(store internal.Store) *ai.Store {
 	if !keys.Configured() {
 		log.Printf("ai: no WT_MASTER_KEYS: provider keys cannot be saved in the app")
 	}
-	return &ai.Store{DB: pg.Conn(), Keys: keys}
+	st := &ai.Store{DB: pg.Conn(), Keys: keys}
+	url := strings.TrimRight(strings.TrimSpace(os.Getenv("MODELHUB_URL")), "/")
+	token := strings.TrimSpace(os.Getenv("MODELHUB_TOKEN"))
+	switch {
+	case url != "" && token != "":
+		st.Hub = &ai.Hub{URL: url, Token: token}
+		log.Printf("ai: Ollama calls go through model-hub at %s", url)
+	case url != "" || token != "":
+		log.Printf("ai: MODELHUB_URL and MODELHUB_TOKEN go together; model-hub is off")
+	}
+	return st
 }
 
 // libraryStore is the workout library over the app's database, or held in

@@ -108,6 +108,7 @@ func main() {
 	aiFile := flag.String("ai", "", `with -planner: a JSON file naming the model, as the app sends it:
 {"attempts": [{"kind": "openai_compatible", "model": "...", "base_url": "..."}]}.
 An "api_key" left out is read from PLANNER_EVAL_API_KEY.`)
+	noCorrect := flag.Bool("no-corrections", false, "score the model's first week only: no correction pass")
 	verbose := flag.Bool("v", false, "print every check, not just the ones that lost points")
 	flag.Parse()
 	log.SetFlags(0)
@@ -143,6 +144,10 @@ An "api_key" left out is read from PLANNER_EVAL_API_KEY.`)
 			os.Exit(2)
 		}
 		rep.Planner = model.label
+		model.noCorrect = *noCorrect
+		if *noCorrect {
+			rep.Planner += " (no corrections)"
+		}
 	}
 	for _, sc := range scenarios {
 		r := result{ID: sc.ID, Description: sc.Description}
@@ -225,9 +230,10 @@ func loadScenarios(dir, only string) ([]scenario, error) {
 
 // modelConfig is the planner service and the model it should use.
 type modelConfig struct {
-	url   string
-	ai    map[string]any
-	label string
+	url       string
+	ai        map[string]any
+	label     string
+	noCorrect bool
 }
 
 func loadModel(url, path string) (*modelConfig, error) {
@@ -408,6 +414,7 @@ func runScenario(sc scenario, model *modelConfig) (*internal.EvalRun, internal.W
 	if model != nil {
 		api.Planner = internal.NewPlannerClient(model.url)
 		api.Planner.Resolve = func(string) (any, error) { return model.ai, nil }
+		api.NoWeekCorrections = model.noCorrect
 	}
 
 	ws, _ := internal.WeekBounds(now)
@@ -475,6 +482,13 @@ func printReport(w io.Writer, rep report, prev *report, verbose bool) {
 		// the wrong thing, and must say so rather than blend in.
 		if rep.Planner != "built-in" && r.Run.Stubbed {
 			fmt.Fprintf(w, "    FELL BACK to the built-in planner: %s\n", r.Run.StubReason)
+		}
+		if len(r.Run.Corrections) > 0 {
+			verdict := "kept the first week"
+			if r.Run.Revised {
+				verdict = "revised"
+			}
+			fmt.Fprintf(w, "    corrected (%s): %s\n", verdict, strings.Join(r.Run.Corrections, " | "))
 		}
 		if verbose {
 			for _, c := range r.Run.Checks {

@@ -54,7 +54,8 @@ const fallbackItems = [
   { title: 'Automatic', value: '' },
   { title: 'Off', value: 'off' },
 ]
-const effortItems = ['', 'low', 'medium', 'high', 'xhigh', 'max']
+// 'none' turns a local model's thinking off (Ollama); the cloud ignores it.
+const effortItems = ['', 'none', 'low', 'medium', 'high', 'xhigh', 'max']
 
 async function loadAI() {
   try {
@@ -228,9 +229,14 @@ const fmt = (d) => d ? new Date(d).toLocaleString() : '—'
                   hide-details style="max-width: 160px" />
                 <v-select v-model="providerForm.kind" :items="ai.kinds" label="Kind" density="compact"
                   variant="outlined" hide-details style="max-width: 200px" />
-                <v-text-field v-if="providerForm.kind === 'openai_compatible'" v-model="providerForm.base_url"
-                  label="Base URL" density="compact" variant="outlined" hide-details style="max-width: 240px" />
-                <v-text-field v-model="providerForm.api_key" label="API key" type="password" density="compact"
+                <v-text-field v-if="providerForm.kind === 'openai_compatible' || (providerForm.kind === 'ollama' && !ai.model_hub)"
+                  v-model="providerForm.base_url" :label="providerForm.kind === 'ollama' ? 'Ollama URL' : 'Base URL'"
+                  :placeholder="providerForm.kind === 'ollama' ? 'http://192.168.1.20:11434' : ''"
+                  density="compact" variant="outlined" hide-details style="max-width: 240px" />
+                <span v-if="providerForm.kind === 'ollama' && ai.model_hub" class="text-caption text-medium-emphasis">
+                  Calls go through model-hub's GPU queue.
+                </span>
+                <v-text-field v-if="providerForm.kind !== 'ollama'" v-model="providerForm.api_key" label="API key" type="password" density="compact"
                   variant="outlined" hide-details autocomplete="off" style="max-width: 240px" />
                 <v-btn type="submit" color="primary" variant="flat" :disabled="!providerForm.name">Add provider</v-btn>
               </form>

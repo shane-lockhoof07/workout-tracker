@@ -229,7 +229,9 @@ person judging session quality) is not built.
 | 4 | Season outline shown on the Goals page | Done |
 | 5 | Evaluation scenarios and scorer; built-in baseline | Done |
 | 5a | Timeline in the block, assessment and revision prompts, not only the week | Planned |
-| 5b | First model runs on the evaluation set (local GPU) | Waiting on GPU infrastructure |
+| 5b | First model runs on the evaluation set (local GPU); results in `eval/README.md` | Done |
+| 5c | `ollama` provider kind, routed through model-hub's GPU queue when configured | Done |
+| 5d | Go measures each model-written week and sends it back once when hours, windows or split are off | Done |
 | 6 | Blocks driven by the timeline instead of one event (hours and phases from the timeline) | Planned |
 | 7 | Specialist per-sport calls plus coordinator, behind a setting, compared on the evaluation set | Planned |
 | 8 | Per-sport adapters for local models, trained on accepted weeks | Planned |

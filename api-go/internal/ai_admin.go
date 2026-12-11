@@ -117,7 +117,9 @@ func (a *API) aiSettings(w http.ResponseWriter, r *http.Request) {
 		"users":               users,
 		"keys_can_be_saved":   a.AI.Keys.Configured(),
 		"environment_key":     os.Getenv("ANTHROPIC_API_KEY") != "",
-		"kinds":               []string{ai.KindAnthropic, ai.KindGoogle, ai.KindOpenAI},
+		"kinds":               []string{ai.KindAnthropic, ai.KindGoogle, ai.KindOpenAI, ai.KindOllama},
+		// Ollama calls go through model-hub's GPU queue (MODELHUB_URL).
+		"model_hub": a.AI.Hub != nil,
 	})
 }
 

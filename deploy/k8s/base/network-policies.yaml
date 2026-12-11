@@ -3,6 +3,7 @@
 #   browser -> ingress -> web:8080 -> api:8080 -> postgres:5432
 #                                            -> garmin:8000  -> Garmin (443)
 #                                            -> planner:8000 -> model APIs (443)
+#                                                            -> model-hub:8080 (GPU queue)
 #   db-backup job -> postgres:5432
 #
 # The API reaches nothing outside the namespace. The two services that talk
@@ -134,3 +135,23 @@ spec:
             except: [10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16, 100.64.0.0/10, 169.254.0.0/16, 127.0.0.0/8]
       ports:
         - { protocol: TCP, port: 443 }
+---
+# The planner's local-model calls go through model-hub's GPU queue, in its
+# own namespace. Nothing else in this namespace reaches it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: planner-model-hub
+  namespace: workout-tracker
+spec:
+  podSelector:
+    matchLabels: { app: planner }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: model-hub }
+          podSelector:
+            matchLabels: { app: model-hub }
+      ports:
+        - { protocol: TCP, port: 8080 }

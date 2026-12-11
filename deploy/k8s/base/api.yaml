@@ -65,6 +65,13 @@ spec:
             # Private hosts the planner may call (a LAN model server); the
             # planner's NetworkPolicy must allow them too.
             - { name: OUTBOUND_ALLOW_HOSTS, value: "" }
+            # Optional: model-hub, the household GPU queue. With its app token
+            # (model-hub client-add workout-tracker --role app) in the secret,
+            # Ollama providers' calls queue there instead of going direct.
+            - { name: MODELHUB_URL, value: "http://api.model-hub.svc.cluster.local:8080" }
+            - name: MODELHUB_TOKEN
+              valueFrom:
+                secretKeyRef: { name: workout-api, key: modelhub-token, optional: true }
             # Encrypts AI provider keys saved in the app ("1:<base64>"; make
             # one with `api new-master-key`).
             - name: WT_MASTER_KEYS

@@ -4,6 +4,8 @@ metadata:
   name: workout-tracker
   labels:
     kubernetes.io/metadata.name: workout-tracker
+    # model-hub accepts traffic only from namespaces with this label.
+    model-hub.client: "true"
     # Pod Security "restricted": no root, no privilege escalation, no extra
     # capabilities, no host access. Every pod here meets it.
     pod-security.kubernetes.io/enforce: restricted

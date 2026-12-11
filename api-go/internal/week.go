@@ -128,6 +128,11 @@ type WeekBrief struct {
 	// asked to change. Present only when iterating; without it the model
 	// rewrites from scratch and discards everything they did not object to.
 	PreviousProposal []PlannedSession `json:"previous_proposal,omitempty"`
+	// Corrections are what Go's checks found wrong with PreviousProposal,
+	// in numbers: hours off the target, sessions outside the windows, time
+	// off the priorities split. Set only on the one revision pass
+	// (corrections.go).
+	Corrections []string `json:"corrections,omitempty"`
 	// Performance is what the athlete's tests say about intensity — power,
 	// pace and load zones — so sessions can be prescribed in numbers. Only
 	// what has been measured is present; `missing` lists the rest.
@@ -427,6 +432,10 @@ type WeekResult struct {
 	// session, with nothing to explain it. Earlier in this project the same
 	// silence hid a schema bug for hours behind plausible-looking output.
 	StubReason string `json:"stub_reason,omitempty"`
+	// Corrections are what Go's checks found wrong with the model's first
+	// week; Revised says the model's revision was better and is this week.
+	Corrections []string `json:"corrections,omitempty"`
+	Revised     bool     `json:"revised,omitempty"`
 }
 
 // ValidateWeekSessions checks and repairs a model-written week.

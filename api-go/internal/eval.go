@@ -73,6 +73,10 @@ type EvalRun struct {
 	Warnings   []Warning        `json:"warnings,omitempty"`
 	Problems   []string         `json:"problems,omitempty"`
 	Questions  []WeekQuestion   `json:"questions,omitempty"`
+	// Corrections Go sent back to the model; Revised says the revision was
+	// kept.
+	Corrections []string `json:"corrections,omitempty"`
+	Revised     bool     `json:"revised,omitempty"`
 }
 
 // EvalWeek writes and grades one week for an athlete.
@@ -95,8 +99,9 @@ func (a *API) EvalWeek(uid int, weekStart, request string, expect EvalExpect) (*
 		WeekStart: setup.weekStart, Brief: brief,
 		Summary: result.Summary, Model: result.Model, Stubbed: result.Stubbed,
 		StubReason: result.StubReason, CostUSD: result.CostUSD,
-		Seconds:   math.Round(time.Since(started).Seconds()*10) / 10,
-		Questions: result.Questions,
+		Seconds:     math.Round(time.Since(started).Seconds()*10) / 10,
+		Questions:   result.Questions,
+		Corrections: result.Corrections, Revised: result.Revised,
 	}
 
 	sessions, problems := validateWeekSessionsFrom(result.Sessions, setup.weekStart, brief.PlanFrom)
