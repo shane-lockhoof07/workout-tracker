@@ -1,0 +1,51 @@
+{
+  "id": "sprint-tri-peak-and-race",
+  "description": "The last three weeks before a sprint triathlon: peak, taper and race week.",
+  "today": "2026-12-10",
+  "athlete": "jordan",
+  "history": {
+    "swim": 1.5,
+    "bike": 3,
+    "run": 2.5
+  },
+  "profile": {
+    "typical_weekly_hours": 7
+  },
+  "events": [
+    {
+      "name": "New Year sprint triathlon",
+      "kind": "triathlon_sprint",
+      "date": "2027-01-02",
+      "priority": "A",
+      "sub_events": [
+        {
+          "discipline": "swim",
+          "distance_m": 750
+        },
+        {
+          "discipline": "bike",
+          "distance_m": 20000
+        },
+        {
+          "discipline": "run",
+          "distance_m": 5000
+        }
+      ]
+    }
+  ],
+  "goals": [],
+  "block": "New Year sprint triathlon",
+  "weeks": 3,
+  "expect": {
+    "primary": "New Year sprint triathlon",
+    "sports_present": [
+      "swim",
+      "bike",
+      "run"
+    ],
+    "sports_absent": [
+      "ruck",
+      "hike"
+    ]
+  }
+}

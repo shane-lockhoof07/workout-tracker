@@ -2,7 +2,7 @@ package internal
 
 import (
 	"fmt"
-	"math"
+	"strconv"
 	"time"
 )
 
@@ -68,6 +68,13 @@ type TrainingBlock struct {
 	// PendingRevision holds week changes awaiting the athlete's approval.
 	// Stored on the block, so it survives a restart.
 	PendingRevision *PlanRevision `json:"pending_revision,omitempty"`
+
+	// Benchmarks are the field tests the block schedules and what it
+	// predicts they will show (benchmarks.go).
+	Benchmarks []BlockBenchmark `json:"benchmarks,omitempty"`
+	// Progress is the prediction against the results so far. Computed when
+	// blocks are read, never stored.
+	Progress *BlockProgress `json:"progress,omitempty"`
 }
 
 // BlockWeek is one week's intent — volume and emphasis, not sessions. The
@@ -88,11 +95,22 @@ type BlockWeek struct {
 	Recovery bool   `json:"recovery"`
 	Focus    string `json:"focus"`
 	Note     string `json:"note,omitempty"`
+	// Toward names the event or goal this week builds toward, and TowardKey
+	// identifies it on the timeline ("event:12"). Empty on a block with
+	// nothing dated and on blocks from before they had legs.
+	Toward    string `json:"toward,omitempty"`
+	TowardKey string `json:"toward_key,omitempty"`
 	// Generated is true once real sessions exist for this week.
 	Generated bool `json:"generated"`
+	// Draft is set on a week the nightly job wrote (upkeep.go).
+	Draft *WeekDraft `json:"draft,omitempty"`
+	// Tests are the benchmark tests scheduled this week.
+	Tests []TestKind `json:"tests,omitempty"`
 }
 
-// BuildBlock lays out the weeks between now and an event.
+// BuildBlock lays out the weeks between now and one event, or a four-week
+// cycle without one. A block with several objectives is laid out the same
+// way, one leg per objective: see season_block.go.
 //
 // The shape is standard periodisation: build in three-week cycles with a
 // recovery week, then taper. What varies is how many cycles fit, which is
@@ -101,115 +119,12 @@ func BuildBlock(user User, ev *Event, startingHours, peakHours float64,
 	now time.Time) (TrainingBlock, error) {
 
 	start, _ := WeekBounds(now)
-
-	var weeks int
-	var eventDate time.Time
+	p := blockPlan{Start: start, StartingHours: startingHours, PeakHours: peakHours, PeakSet: true}
 	if ev != nil {
-		d, err := time.Parse("2006-01-02", ev.Date)
-		if err != nil {
-			return TrainingBlock{}, fmt.Errorf("event has an unusable date: %w", err)
-		}
-		eventDate = d
-		weeks = int(math.Ceil(d.Sub(start).Hours() / (24 * 7)))
-		if weeks < 1 {
-			return TrainingBlock{}, fmt.Errorf("%s has already passed", ev.Name)
-		}
-		// Beyond about six months the later weeks are guesswork. Cap the block
-		// and let the next one be planned when it is closer.
-		if weeks > MaxBlockWeeks {
-			weeks = MaxBlockWeeks
-		}
-	} else {
-		// No event: a four-week cycle, which is long enough to have a shape
-		// and short enough not to pretend at precision.
-		weeks = 4
+		p.Legs = []blockLeg{{Key: fmt.Sprintf("event:%d", ev.ID), Name: ev.Name, Date: ev.Date,
+			End: ev.Date, Taper: taperWeeks(ev), Event: true}}
 	}
-
-	taper := taperWeeks(ev)
-	if taper >= weeks {
-		// Very short runway — the whole thing is a taper.
-		taper = weeks - 1
-		if taper < 0 {
-			taper = 0
-		}
-	}
-
-	block := TrainingBlock{
-		UserID: user.ID, StartDate: start.Format("2006-01-02"),
-		Status: "active", CreatedAt: now.Format(time.RFC3339),
-		PeakHours: peakHours,
-	}
-	if ev != nil {
-		id := ev.ID
-		block.EventID = &id
-		block.Name = fmt.Sprintf("%s — %d weeks", ev.Name, weeks)
-		block.EndDate = ev.Date
-	} else {
-		block.Name = fmt.Sprintf("%d-week block", weeks)
-		block.EndDate = start.AddDate(0, 0, weeks*7-1).Format("2006-01-02")
-	}
-
-	buildWeeks := weeks - taper
-	for i := 1; i <= weeks; i++ {
-		ws := start.AddDate(0, 0, (i-1)*7)
-		w := BlockWeek{Index: i, WeekStart: ws.Format("2006-01-02")}
-
-		if i > buildWeeks {
-			// Taper. Volume drops sharply while intensity is retained — the
-			// point is freshness, not detraining.
-			into := i - buildWeeks
-			frac := 1.0 - 0.25*float64(into)
-			if frac < 0.4 {
-				frac = 0.4
-			}
-			w.Phase = PhaseTaper
-			w.Hours = round1(peakHours * frac)
-			w.Focus = "Sharpen and freshen"
-			w.Note = "Volume down, intensity kept. Resist adding work — the fitness is already made."
-			block.Weeks = append(block.Weeks, w)
-			continue
-		}
-
-		// Every fourth week is recovery, so the body absorbs the previous
-		// three — except the last build week, which is the peak.
-		//
-		// Without that exception a block whose build phase is a multiple of
-		// four makes its biggest week a recovery week, and the 0.7 multiplier
-		// leaves the "peak" lighter than the taper that follows it. The point
-		// of the peak week is to be the hardest week of the block; a recovery
-		// week is the one thing it must not be.
-		w.Recovery = i%4 == 0 && i != buildWeeks
-		progress := float64(i-1) / math.Max(float64(buildWeeks-1), 1)
-		w.Hours = round1(startingHours + (peakHours-startingHours)*progress)
-		if w.Recovery {
-			w.Hours = round1(w.Hours * 0.7)
-		}
-
-		switch {
-		case progress < 0.4:
-			w.Phase = PhaseBase
-			w.Focus = "Aerobic volume"
-			w.Note = "Mostly easy. The engine is built here, and it is built slowly."
-		case progress < 0.8:
-			w.Phase = PhaseBuild
-			w.Focus = "Race-specific intensity"
-		default:
-			w.Phase = PhasePeak
-			w.Focus = "Highest specific load"
-			w.Note = "The hardest weeks of the block. Recovery matters more than usual."
-		}
-		if w.Recovery {
-			w.Focus = "Recovery week"
-			w.Note = "Deliberately light. Adaptation happens now, not during the hard weeks."
-		}
-		block.Weeks = append(block.Weeks, w)
-	}
-
-	if ev != nil && !eventDate.IsZero() {
-		block.Note = fmt.Sprintf(
-			"%d weeks to %s, ending with a %d-week taper.", weeks, ev.Name, taper)
-	}
-	return block, nil
+	return seasonBlock(user, p, now)
 }
 
 // taperWeeks is how long to taper for, which depends on the event's demands.
@@ -323,6 +238,7 @@ func (a *API) acceptPreviewedBlock(uid int, b TrainingBlock) (TrainingBlock, err
 	}
 	b.ID = 0
 	b.UserID = uid
+	b.Progress = nil
 	b.Status = "active"
 	b.CreatedAt = now.Format(time.RFC3339)
 	RepairBlock(&b, b.StartDate, len(b.Weeks))
@@ -330,11 +246,12 @@ func (a *API) acceptPreviewedBlock(uid int, b TrainingBlock) (TrainingBlock, err
 		// Nothing has been generated for a block that is not saved yet,
 		// whatever the client says.
 		b.Weeks[i].Generated = false
+		b.Weeks[i].Draft = nil
 	}
 	stampDesignedHours(&b)
 	b.Warnings = ValidateBlock(b, ev, user)
 	b.Warnings = append(b.Warnings, ValidateBlockStart(b.Weeks,
-		TrainingBaselineHours(a.activitiesLive(uid), planDisciplines(ev), ws, 4),
+		TrainingBaselineHours(a.activitiesLive(uid), a.blockDisciplines(uid, b, ev), ws, 4),
 		b.StartDate)...)
 	return b, nil
 }
@@ -350,4 +267,16 @@ func buildWeeksAfterFirst(b TrainingBlock) int {
 		n++
 	}
 	return n
+}
+
+// BuildBlockFor is the deterministic block the app builds toward an event:
+// starting hours from recent training, a peak the runway can reach. With no
+// planner configured it is the block the app saves; with one, the shape the
+// model's design is compared against. The planner evaluation builds every
+// scenario's block this way, so all models are graded on the same block.
+func (a *API) BuildBlockFor(uid, eventID int) (TrainingBlock, error) {
+	saved := a.Planner
+	a.Planner = nil
+	defer func() { a.Planner = saved }()
+	return a.buildBlockFor(uid, strconv.Itoa(eventID), "")
 }

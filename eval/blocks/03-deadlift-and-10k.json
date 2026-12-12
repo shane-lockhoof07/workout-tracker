@@ -1,0 +1,63 @@
+{
+  "id": "deadlift-and-10k",
+  "description": "A 10k block with a deadlift goal of equal priority running alongside it.",
+  "today": "2026-12-10",
+  "athlete": "jordan",
+  "history": {
+    "run": 3,
+    "strength": 3
+  },
+  "profile": {
+    "typical_weekly_hours": 6
+  },
+  "events": [
+    {
+      "name": "Valentine 10k",
+      "kind": "run",
+      "date": "2027-02-13",
+      "priority": "A",
+      "sub_events": [
+        {
+          "discipline": "run",
+          "distance_m": 10000
+        }
+      ]
+    }
+  ],
+  "goals": [
+    {
+      "name": "Deadlift 405 lb",
+      "kind": "performance",
+      "discipline": "strength",
+      "target_date": "2027-03-15",
+      "priority": "A",
+      "current_value": 365,
+      "target_value": 405,
+      "unit": "lb"
+    }
+  ],
+  "preferences": {
+    "focus_choices": [
+      {
+        "between": [
+          "Valentine 10k",
+          "Deadlift 405 lb"
+        ],
+        "choice": "balance"
+      }
+    ]
+  },
+  "block": "Valentine 10k",
+  "weeks": 4,
+  "expect": {
+    "sports_present": [
+      "run",
+      "strength"
+    ],
+    "sports_absent": [
+      "swim",
+      "ruck",
+      "hike"
+    ]
+  }
+}

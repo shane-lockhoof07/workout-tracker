@@ -32,7 +32,30 @@ func NewStore(now time.Time, liveUsers map[int]bool) *MemStore {
 	return &MemStore{s: Generate(now, liveUsers), now: now}
 }
 
-func (m *MemStore) Now() time.Time { return m.now }
+// NewStoreFrom wraps data that was generated and then adjusted — the planner
+// evaluation (cmd/planner-eval) replaces a demo athlete's events, goals and
+// history to set up each scenario.
+func NewStoreFrom(now time.Time, s *Store) *MemStore {
+	return &MemStore{s: s, now: now}
+}
+
+// NextID hands out an id unique within the store, for data added to it
+// before it is wrapped.
+func (s *Store) NextID() int { return s.id() }
+
+func (m *MemStore) Now() time.Time {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.now
+}
+
+// SetNow moves the store's clock. The planner evaluation uses it to write
+// several weeks in a row, each from the Saturday evening before it.
+func (m *MemStore) SetNow(t time.Time) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.now = t
+}
 
 func (m *MemStore) Users() []internal.User {
 	m.mu.RLock()

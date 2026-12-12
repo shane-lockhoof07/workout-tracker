@@ -261,3 +261,30 @@ func TestNonNumericAltitudeIsRejectedClearly(t *testing.T) {
 		t.Errorf("unhelpful error for a bad altitude: %v", err)
 	}
 }
+
+// The timeline carries the athlete's own names for things into every brief,
+// and the assessment a revision reads has had its real names put back.
+func TestTimelineAndRevisionBriefsAreRedacted(t *testing.T) {
+	users := []User{{ID: 1, Name: "Jordan Example", Email: "jordan@example.com"}}
+	red := NewRedactor(users, 1, true)
+	f := &WeekFocus{Objectives: []FocusEntry{{Name: "Beat Jordan Example", Supporting: []string{"jordan@example.com"}}}}
+	o := []OutlineWindow{{Primary: "Jordan Example 10k", Secondary: []string{"Jordan Example"}}}
+	p := &PlanPreferences{Notes: "mail jordan@example.com"}
+	rb := red.RedactReadinessBrief(ReadinessBrief{Priorities: f, SeasonOutline: o, Preferences: p})
+	rv := red.RedactRevisionBrief(RevisionBrief{Priorities: f, SeasonOutline: o, Preferences: p,
+		Event:          map[string]any{"name": "Jordan Example 10k"},
+		Assessment:     map[string]any{"headline": "Jordan Example is ready"},
+		RemainingWeeks: []map[string]any{{"toward": "Jordan Example 10k"}}})
+	for name, v := range map[string]any{"assessment": rb, "revision": rv} {
+		b, err := json.Marshal(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if s := string(b); strings.Contains(s, "Jordan Example") || strings.Contains(s, "jordan@") {
+			t.Errorf("%s brief still names the athlete: %s", name, s)
+		}
+	}
+	if f.Objectives[0].Name != "Beat Jordan Example" || o[0].Primary != "Jordan Example 10k" {
+		t.Error("redacting changed the originals")
+	}
+}

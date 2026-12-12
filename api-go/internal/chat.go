@@ -39,12 +39,23 @@ type ChatRequest struct {
 	// Sessions is the working set the conversation is editing — the live
 	// proposal if one exists, otherwise the saved plan.
 	Sessions []PlannedSession `json:"sessions"`
+	// Adjust is changes the athlete has agreed to, to make now. Write is the
+	// ids of sessions to write up again after one. See plan_chat.go.
+	Adjust *WeekAdjust `json:"adjust,omitempty"`
+	Write  []int       `json:"write,omitempty"`
 }
 
 type ChatResponse struct {
 	Reply       ChatMessage      `json:"reply"`
 	Sessions    []PlannedSession `json:"sessions"`
 	Suggestions []string         `json:"suggestions"`
+	// Understood is the message read back as changes, and Adjust the changes
+	// themselves, to send back once the athlete agrees.
+	Understood []string    `json:"understood,omitempty"`
+	Adjust     *WeekAdjust `json:"adjust,omitempty"`
+	// Write is the sessions whose text is still to be written.
+	Write   []int   `json:"write,omitempty"`
+	CostUSD float64 `json:"cost_usd,omitempty"`
 }
 
 // intent is what the user's message asks for. A real model infers this; the

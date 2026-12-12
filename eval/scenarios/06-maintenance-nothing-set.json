@@ -1,0 +1,21 @@
+{
+  "id": "maintenance-nothing-set",
+  "description": "No events, goals or preferences: hold what they have been doing.",
+  "today": "2026-12-10",
+  "athlete": "jordan",
+  "history": {
+    "run": 2,
+    "bike": 2,
+    "strength": 1
+  },
+  "expect": {
+    "sports_absent": [
+      "ruck",
+      "hike",
+      "swim"
+    ],
+    "max_hard": 2
+  },
+  "events": [],
+  "goals": []
+}

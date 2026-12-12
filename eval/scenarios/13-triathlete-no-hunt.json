@@ -1,0 +1,40 @@
+{
+  "id": "triathlete-no-hunt",
+  "description": "Jordan's history includes rucking, but only a triathlon is ahead: no rucks or hikes.",
+  "today": "2026-12-10",
+  "athlete": "jordan",
+  "events": [
+    {
+      "name": "Lakeside 70.3",
+      "kind": "triathlon_70.3",
+      "date": "2027-05-16",
+      "priority": "A",
+      "sub_events": [
+        {
+          "discipline": "swim",
+          "distance_m": 1900
+        },
+        {
+          "discipline": "bike",
+          "distance_m": 90000
+        },
+        {
+          "discipline": "run",
+          "distance_m": 21100
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "sports_absent": [
+      "ruck",
+      "hike"
+    ],
+    "sports_present": [
+      "swim",
+      "bike",
+      "run"
+    ]
+  },
+  "goals": []
+}

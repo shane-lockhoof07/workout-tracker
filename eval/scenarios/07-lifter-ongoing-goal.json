@@ -1,0 +1,30 @@
+{
+  "id": "lifter-ongoing-goal",
+  "description": "A lifter with an undated squat goal and nothing else.",
+  "today": "2026-12-10",
+  "athlete": "jordan",
+  "history": {
+    "strength": 4,
+    "bike": 0.5
+  },
+  "goals": [
+    {
+      "name": "Squat 405",
+      "kind": "performance",
+      "discipline": "strength",
+      "priority": "A"
+    }
+  ],
+  "expect": {
+    "primary": "Squat 405",
+    "sports_present": [
+      "strength"
+    ],
+    "sports_absent": [
+      "swim",
+      "ruck",
+      "hike"
+    ]
+  },
+  "events": []
+}

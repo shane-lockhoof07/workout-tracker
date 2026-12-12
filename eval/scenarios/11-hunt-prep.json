@@ -1,0 +1,28 @@
+{
+  "id": "hunt-prep",
+  "description": "An A elk hunt six weeks out.",
+  "today": "2026-12-10",
+  "athlete": "jordan",
+  "history": {
+    "ruck": 2,
+    "run": 2,
+    "strength": 2
+  },
+  "events": [
+    {
+      "name": "Late-season elk",
+      "kind": "hunt",
+      "date": "2027-01-23",
+      "end_date": "2027-01-30",
+      "priority": "A"
+    }
+  ],
+  "expect": {
+    "primary": "Late-season elk",
+    "sports_present": [
+      "ruck",
+      "strength"
+    ]
+  },
+  "goals": []
+}

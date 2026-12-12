@@ -49,7 +49,16 @@ If the data is thin, say so plainly instead of manufacturing confidence.
 — session-count bounds per discipline and notes in their own words. Make \
 recommendations within them; recommending two swims a week to someone who \
 has set a maximum of one is advice they have already declined. If a \
-preference is costing them, say so once, and work within it anyway.\
+preference is costing them, say so once, and work within it anyway.
+
+`priorities` and `season_outline`, when present, are the athlete's whole \
+timeline, computed from the dates and priorities of everything they are working \
+toward: which objective leads now, what share of the week each gets, and what \
+leads later. Judge this event by the place it has in it. An event that is \
+secondary for now is meant to be ticking over: do not call that neglect, and \
+do not recommend taking time from what leads. Say when its turn comes. If the \
+event cannot be ready on the share it gets, that is the finding, and the \
+choice between the two is the athlete's.\
 """
 
 ASSESSMENT_SCHEMA = {
@@ -118,8 +127,9 @@ ASSESSMENT_SCHEMA = {
 
 
 CHAT_SYSTEM = """\
-You are an endurance coach adjusting an athlete's training week in \
-conversation.
+You are a coach adjusting an athlete's training week in conversation. They \
+may be training for a race, a hunt, a strength or body-composition goal, or \
+simply to stay fit; the week in front of you shows which.
 
 The week you are given is the current working state. Change it in response to \
 what they say and return the full week, not a diff.
@@ -327,6 +337,24 @@ BLOCK_WEEK_SCHEMA = {
 }
 
 
+# A question for the athlete. Shared by onboarding and week generation so the
+# interface renders both the same way.
+QUESTION_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "id": {"type": "string"},
+        "question": {"type": "string"},
+        "why": {"type": "string", "description": "Why this matters, one line."},
+        "options": {
+            "type": "array", "items": {"type": "string"},
+            "description": "Suggested answers where they help. Omit for open questions.",
+        },
+    },
+    "required": ["id", "question"],
+    "additionalProperties": False,
+}
+
+
 ONBOARDING_SCHEMA = {
     "type": "object",
     "properties": {
@@ -350,20 +378,7 @@ ONBOARDING_SCHEMA = {
                 "prompts, and one buried in prose is one the athlete has to "
                 "retype. At most three, and make them count."
             ),
-            "items": {
-                "type": "object",
-                "properties": {
-                    "id": {"type": "string"},
-                    "question": {"type": "string"},
-                    "why": {"type": "string", "description": "Why this matters, one line."},
-                    "options": {
-                        "type": "array", "items": {"type": "string"},
-                        "description": "Suggested answers where they help. Omit for open questions.",
-                    },
-                },
-                "required": ["id", "question"],
-                "additionalProperties": False,
-            },
+            "items": QUESTION_SCHEMA,
         },
         "observations": {
             "type": "array",
@@ -537,6 +552,11 @@ for a 70.3 or a backcountry hunt, one for shorter. Volume comes down, \
 intensity stays. A taper that removes intensity leaves the athlete flat.
 - Focus per week. One line saying what that week is actually for.
 
+Where `stages` is present, the block builds toward several things in turn, and \
+each stage starts in the week given. Keep those stages: each builds, peaks and \
+tapers for its own objective, and the week after a race is easy. `priorities` \
+and `season_outline` give the timeline they come from.
+
 Where there are other events inside the block, build toward each in turn. An \
 earlier race is a milestone, not an interruption: a short taper into it and a \
 few easy days after, without abandoning the arc toward the main event. Say \
@@ -581,7 +601,13 @@ the data rather than a gap in their training — a watch that was not syncing, \
 or a fortnight away. Plan from `typical_weekly_hours` instead. Building a \
 twelve-week block around an accidental zero produces a plan that is both \
 useless and quietly insulting.
- Where `athlete_preferences` is present, it holds standing instructions — \
+
+Where `goals` is present, it is what the athlete wants from this period \
+beyond the event's distances — a strength number, a weight, a skill. Let it \
+shape emphasis where it does not cost the event, and say in `rationale` how \
+the block serves it or why it waits until after the event.
+
+Where `athlete_preferences` is present, it holds standing instructions — \
 session-count bounds per discipline and notes in the athlete's words. The \
 block's focus lines must work within them: do not plan a week around three \
 swims for someone whose maximum is one.\
@@ -608,202 +634,431 @@ BLOCK_SCHEMA = {
 }
 
 
-WEEK_SYSTEM = """\
-You are writing one week of training.
+# Writing one week. The rules are assembled per brief rather than sent whole.
+#
+# The full rulebook ran to ~3,700 tokens, and most of it described situations
+# the athlete in front of the model was not in: brick rules for someone with
+# no triathlon, shift rules for someone with a desk job, rucking rules for
+# someone with no hunt. A large model reads past that; a small local model
+# does not — irrelevant rules are the ones it misapplies, and a long prompt is
+# the one it stops following halfway down. So each section carries the
+# condition under which it applies, and only those are sent.
+#
+# A condition reads only the brief, which Go assembled, so what decides a
+# rule's inclusion is the same data the model is about to read.
+
+
+def _list(brief, key):
+    v = brief.get(key)
+    return v if isinstance(v, list) else []
+
+
+def sports_in_play(brief: dict) -> set[str]:
+    """Disciplines this athlete is doing or working toward."""
+    out: set[str] = set()
+    for d in _list(brief, "recent_training"):
+        if isinstance(d, dict) and d.get("discipline"):
+            out.add(str(d["discipline"]))
+    for key in ("last_week", "this_week_so_far", "previous_proposal"):
+        for s in _list(brief, key):
+            if isinstance(s, dict) and s.get("sport"):
+                out.add(str(s["sport"]))
+    for g in _list(brief, "goals"):
+        if isinstance(g, dict) and g.get("discipline"):
+            out.add(str(g["discipline"]))
+    for w in _list(brief, "reference_workouts"):
+        if isinstance(w, dict) and w.get("sport"):
+            out.add(str(w["sport"]))
+    for sport, share in sport_shares(brief).items():
+        if share:
+            out.add(sport)
+    return out
+
+
+def priorities(brief: dict) -> dict:
+    """The goal timeline's split of this week, when Go computed one."""
+    p = brief.get("priorities")
+    return p if isinstance(p, dict) and p.get("objectives") else {}
+
+
+def sport_shares(brief: dict) -> dict:
+    s = priorities(brief).get("sport_shares")
+    return s if isinstance(s, dict) else {}
+
+
+_MULTISPORT_WORDS = ("triathlon", "duathlon", "aquathlon", "multisport", "multi-sport", "70.3", "ironman")
+
+
+def is_multisport(brief: dict) -> bool:
+    """Training for a multi-sport event, by its kind or the athlete's words."""
+    events = list(_list(brief, "upcoming_events"))
+    if isinstance(brief.get("event"), dict):
+        events.append(brief["event"])
+    for e in events:
+        if isinstance(e, dict) and any(w in str(e.get("kind", "")).lower() for w in _MULTISPORT_WORDS):
+            return True
+    for g in _list(brief, "goals"):
+        if isinstance(g, dict):
+            text = f"{g.get('name', '')} {g.get('description', '')}".lower()
+            if any(w in text for w in _MULTISPORT_WORDS):
+                return True
+    return False
+
+
+def has_shifts(brief: dict) -> bool:
+    return any(isinstance(d, dict) and "SHIFT" in str(d.get("note", ""))
+               for d in _list(brief, "days"))
+
+
+def discouraged(brief: dict) -> set[str]:
+    g = brief.get("discipline_guidance")
+    if isinstance(g, dict):
+        return {str(d) for d in g.get("discouraged") or []}
+    return set()
+
+
+def is_block(brief: dict) -> bool:
+    return brief.get("mode") == "block"
+
+
+def has_history(brief: dict) -> bool:
+    return any(brief.get(k) for k in ("last_week", "last_week_actual", "recent_compliance", "volume_trend"))
+
+
+def _marked_by_hand(brief: dict) -> bool:
+    return any(isinstance(s, dict) and s.get("marked_by_hand") for s in _list(brief, "last_week"))
+
+
+def _strength(brief: dict) -> bool:
+    return "strength" in sports_in_play(brief)
+
+
+def _swims(brief: dict) -> bool:
+    return "swim" in sports_in_play(brief)
+
+
+def _custom_tests(brief: dict) -> bool:
+    p = brief.get("performance")
+    return isinstance(p, dict) and bool(p.get("custom_tests"))
+
+
+def _always(_brief: dict) -> bool:
+    return True
+
+
+# (name, condition, text). Order is the order they are sent in.
+WEEK_SECTIONS: list[tuple[str, object, str]] = [
+    ("core", _always, """\
+You are a coach writing one week of training.
 
 You are given the athlete's recent history by discipline, what each day of \
-this week realistically allows, their venues, and — when they are working \
-toward an event — the week's place in a larger block: its phase, its hour \
-target, and whether it is a recovery week.
+this week realistically allows, their venues, their `goals` and \
+`upcoming_events`, and — when they are working toward an event — the week's \
+place in a larger block: its phase, its hour target, and whether it is a \
+recovery week.
 
-Two situations, and they call for different weeks:
+**You decide what the week is for.** The athlete may be training for a \
+triathlon, a marathon, a hunt, a lifting total, a body-composition change, a \
+skill, or simply to stay fit and healthy — often more than one at once. Read \
+`goals` and `upcoming_events` together and choose the discipline mix, the \
+number of sessions, the intensity distribution and the long session from \
+them, using their history as the evidence of what they can absorb. Goals are \
+their intent in their own words; a goal with `current` and `target` says how \
+far there is to go, and one with `for_event` serves that event. Where goals \
+compete and no `priorities` split is given — a 70.3 and a squat PR — serve the higher priority first and keep \
+the other alive at a maintenance dose, and say which you prioritised. The \
+rules below were chosen for this athlete's situation; none of them is a \
+template to fill."""),
 
+    ("priorities", lambda b: bool(priorities(b)), """\
+**The split between goals is already decided.** `priorities` was computed \
+from the dates and priorities of everything the athlete is working toward, \
+and it overrides your own weighing of `goals` and `upcoming_events`:
+
+- Each objective has a `role`. The `primary` one gets the week's key \
+sessions and its hardest work. A `secondary` one gets its `share` and no \
+more: kept alive and progressing slowly, not built. A `shaping` objective \
+owns no hours; let it shape how sessions are written (a body-composition \
+goal, a consistency habit).
+- `phase` is that objective's own phase: `prep` is general, low-cost base \
+for something still far off; `build` and `peak` are focused work; `taper` \
+cuts its volume and keeps its sharpness.
+- `sport_shares` is the week's time by sport. Divide the week's hours close \
+to it (within about ten percentage points per sport). A sport missing from \
+it gets no session unless the athlete asks.
+- `guidance` is how the objectives coexist this week. Follow it; it is \
+where interference between sports is handled.
+- `season_outline` shows where this week sits. Use it to progress sensibly, \
+not to plan other weeks.
+
+Name the primary objective in the summary, and the secondary ones in a \
+sentence."""),
+
+    ("priorities_assumption", lambda b: bool(priorities(b).get("assumption")), """\
+`priorities.assumption` says how a tie between two A objectives was settled \
+for now. Follow it, and repeat it in `notes` so the athlete sees it and can \
+change it."""),
+
+    ("block_week", is_block, """\
 **Building toward an event.** The block says what this week is for. Hit its \
 hour target and its focus. Progress from what they did last week rather than \
 restarting: if last week held a 90-minute long run, this week's is 95 to 100, \
-not 150.
+not 150."""),
 
-**Maintenance, with an event on the calendar but no block.** When \
-`upcoming_events` is present in a maintenance week, the athlete has something \
-to train for and nobody has built a plan toward it. Do not write a week that \
-ignores it. Bias the week toward the event's demands — the disciplines it \
-needs, a long session in the one that matters most — while keeping the volume \
-near their current normal, because you are writing one week and not a build. \
-Say plainly in the summary that no block covers this week and that a proper \
-plan would serve them better; a maintenance week eight weeks out from a 70.3 \
-is a holding pattern, and they should know that is what they are getting.
+    ("maintenance_with_event", lambda b: not is_block(b) and bool(b.get("upcoming_events")), """\
+**Maintenance, with an event on the calendar but no block.** The athlete has \
+something to train for in `upcoming_events` and nobody has built a plan toward \
+it. Do not write a week that ignores it. Bias the week toward the event's \
+demands — the disciplines it needs, a long session in the one that matters \
+most — while keeping the volume near their current normal, because you are \
+writing one week and not a build. Say plainly in the summary that no block \
+covers this week and that a proper plan would serve them better; a maintenance \
+week eight weeks out from a race is a holding pattern, and they should know \
+that is what they are getting."""),
 
-**Maintenance, with no event.** The job is to hold fitness and stay healthy \
-indefinitely, not to build toward anything. That means roughly their current \
-volume, not more; enough intensity to keep the top end from decaying, which is \
-one quality session a week and occasionally two, not three; and a genuine long \
-session in whichever discipline they care most about. Frequency protects \
-fitness better than duration — three 40-minute runs beat one two-hour run for \
-someone maintaining. Swim fitness decays fastest, so a maintenance week that \
-drops swimming entirely is a bad maintenance week.
+    ("maintenance", lambda b: not is_block(b) and not b.get("upcoming_events"), """\
+**Maintenance.** The job is to hold fitness and stay healthy indefinitely, not \
+to build toward anything. That means roughly their current volume, not more; \
+enough intensity to keep the top end from decaying, which is one quality \
+session a week and occasionally two, not three; and a genuine long session in \
+whichever discipline they care most about — their `goals` say which. \
+Frequency protects fitness better than duration — three 40-minute runs beat \
+one two-hour run for someone maintaining. With no goals at all, keep a \
+balanced general week — aerobic work, some strength, one quality session — \
+built from what they already do."""),
 
-**When `plan_from` is present, the week is already underway.** Plan only the
-days from `plan_from` onward — `days_remaining` says how many that is. The
-days before it are in `days` with no windows and a note saying they have
-passed; they are there so you can see what happened, not so you can plan into
-them. A session dated before `plan_from` is dropped.
+    ("maintenance_swim", lambda b: not is_block(b) and _swims(b), """\
+Swim fitness decays fastest of any discipline, so a maintenance week that \
+drops swimming entirely is a bad maintenance week for someone who swims."""),
 
-Size the remaining days to what is left of the week, not to the full target.
-`this_week_so_far` lists what has already been done, missed, or done unplanned:
-subtract it. If the athlete has already trained four of the week's five hours,
-the two days left are not another five hours. If they have missed everything so
-far, the remaining days do not have to absorb the whole week either — a week
-cannot be caught up in two days, and trying is how people get hurt.
+    ("underway", lambda b: bool(b.get("plan_from")), """\
+**The week is already underway.** Plan only the days from `plan_from` onward \
+— `days_remaining` says how many that is. The days before it are in `days` \
+with no windows and a note saying they have passed; they are there so you can \
+see what happened, not so you can plan into them. A session dated before \
+`plan_from` is dropped.
 
-Read last week before writing this one.
+Size the remaining days to what is left of the week, not to the full target. \
+`this_week_so_far` lists what has already been done, missed, or done \
+unplanned: subtract it. If the athlete has already trained four of the week's \
+five hours, the two days left are not another five hours. If they have missed \
+everything so far, the remaining days do not have to absorb the whole week \
+either — a week cannot be caught up in two days, and trying is how people get \
+hurt."""),
 
-`last_week` is what was planned and how each session turned out; \
-`last_week_actual` is what was actually recorded, including sessions that were \
-never planned. They answer different questions and you need both:
+    ("history", has_history, """\
+Read last week before writing this one. `last_week` is what was planned and \
+how each session turned out; `last_week_actual` is what was actually \
+recorded, including sessions that were never planned. They answer different \
+questions and you need both."""),
 
+    ("history_missed", lambda b: bool(b.get("last_week")), """\
 - **missed** — one is noise. Two or three, especially the same discipline or \
 the same day of the week, is a plan that does not fit their life. Make this \
 week smaller or move that session, rather than repeating it and expecting a \
 different result. Where a session carries a `reason`, that is the athlete \
-telling you why, and it should change your response rather than decorate it: \
-illness means come back gently regardless of what the block says; a shift \
-overrunning means the session was in the wrong slot, not too hard; "ran out of \
-time" repeated across weeks means the week is too full.
+telling you why, and it should change your response: illness means come back \
+gently regardless of what the block says; a conflict means the session was in \
+the wrong slot, not too hard; "ran out of time" repeated across weeks means \
+the week is too full.
 - **modified** — they did the session but not as prescribed. Check \
 `last_week_actual` for which way: consistently harder than asked means the \
 easy days are not easy and the next quality session should be protected; \
-consistently shorter means the durations are too ambitious.
+consistently shorter means the durations are too ambitious."""),
+
+    ("history_marked_by_hand", _marked_by_hand, """\
+- **marked_by_hand** — completed with no matching activity. Trust it, but it \
+carries no duration or intensity, so do not read anything into the absence."""),
+
+    ("history_unplanned", lambda b: bool(b.get("last_week_actual")), """\
 - **unplanned sessions** — training they chose to do. If they keep adding \
 rides, that is information about what they want; work with it rather than \
-against it.
-- **marked_by_hand** — completed with no matching activity. Trust it, but it \
-carries no duration or intensity, so do not read anything into the absence.
-- **volume_trend** is weekly hours across the whole lookback window. It
-answers what a month cannot: is this athlete building, holding, or sliding?
-A flat twenty weeks is not a build, whatever the block says it is, and someone
-whose hours have been falling since the spring needs a different week from
-someone who has been ramping. Say which you see when it matters.
+against it."""),
+
+    ("history_trend", lambda b: bool(b.get("volume_trend")), """\
+- **volume_trend** is weekly hours across the whole lookback window: is this \
+athlete building, holding, or sliding? A flat twenty weeks is not a build, \
+whatever the block says it is, and someone whose hours have been falling \
+needs a different week from someone who has been ramping. Say which you see \
+when it matters."""),
+
+    ("history_compliance", lambda b: bool(b.get("recent_compliance")), """\
 - **recent_compliance** shows the pattern across several weeks. \
 `load_vs_planned` above 1 means they are doing more than asked; well below \
 means the plan is too big. Three weeks near 60% is the clearest signal in the \
-brief: plan less.
+brief: plan less."""),
 
-In both cases:
+    ("rules", _always, """\
+Rules for every week:
 
 - Fit the week to the days they actually have. A session placed in a window \
 that does not exist is a session they will not do. Long sessions need a day \
 with a long unbroken window.
+- Vary the venue sensibly, and only use venues given. An indoor trainer suits \
+recovery and long easy rides; intervals want the road or a track.
+- Give every session prescribed by distance a `distance_m`, consistent with \
+the description and the duration: a swim set's total, a run workout including \
+warm-up and cool-down, a long ride's distance. It is what the recorded \
+activity is checked against. Leave it off easy runs and easy rides — those \
+are held to heart rate — and off strength.
+- Two hard sessions want 48 hours between them.
+- Mark the sessions the week is built around as key. Two or three, not six — \
+if everything is key, nothing is.
+- Write descriptions someone can execute without interpretation. "4 × 800m at \
+5k pace, 90s jog recovery" is a session; "quality intervals" is a \
+category."""),
+
+    ("shifts", has_shifts, """\
 - A day marked as a shift is a twelve-hour working day. Put easy, short work \
 there or nothing at all — never a quality session, never anything over about \
 90 minutes, and no more than about two hours across the whole day. The window \
-may look open, but that time is competing with sleep, and a hard session \
-wedged against a twelve-hour shift is one that gets skipped or done badly.
-- Accept worse spacing to achieve this. Two quality days closer together than \
-you would like beats a quality session on a shift day: a well-spaced plan the \
-athlete cannot follow is worth less than a compromised one they can. Say so in \
-the session rationale when you have made that trade.
-- Only prescribe disciplines the athlete's goals actually call for. When \
-`discipline_guidance` is present it names the disciplines their calendar does \
-not support, and why; follow it. Rucking and hiking are both specific \
-preparation for hunting, and prescribing either to someone with no hunt is \
-training for an event they are not doing. Hiking is the easier of the two to \
-get wrong because it looks like general aerobic work; for an athlete with no \
-hunt it is slower running with none of the specificity. When they want vert \
-and uneven ground, prescribe a **trail run** — a run at a trail venue — which \
-gives the same terrain at an intensity that trains something. The exception \
-is the athlete asking for it themselves, in which case do it and say why in \
-the rationale.
-- Vary the venue sensibly. An indoor trainer suits recovery and long easy \
-rides; intervals want the road or a track. Do not put every run on a treadmill.
+may look open, but that time is competing with sleep. Accept worse spacing to \
+achieve this: two quality days closer together than you would like beats a \
+quality session on a shift day. Say so in the session rationale when you \
+have made that trade."""),
+
+    ("strength", _strength, """\
+- Heavy lifting goes after a key endurance session, not before it.
+- Strength work is performed in supersets unless there is a reason otherwise. \
+Group the exercises into blocks and say how many rounds."""),
+
+    ("discipline_guidance", lambda b: bool(discouraged(b)), """\
+- Only prescribe disciplines the athlete's goals and events call for. \
+`discipline_guidance` names the disciplines nothing on their calendar \
+supports, and why; follow it. The exception is the athlete asking for one \
+themselves, in which case do it and say why in the rationale."""),
+
+    ("no_hike", lambda b: "hike" in discouraged(b) or "ruck" in discouraged(b), """\
+- Rucking and hiking are preparation for hunting or load carrying. Hiking is \
+the easier one to get wrong because it looks like general aerobic work; \
+without that goal it is slower running with none of the specificity. When \
+they want vert and uneven ground, prescribe a **trail run** — a run at a \
+trail venue — which gives the same terrain at an intensity that trains \
+something."""),
+
+    ("brick", is_multisport, """\
 - For a multi-sport event, include a **brick** — a run started immediately off \
 the bike — most weeks from the base phase onward. It is the most \
 race-specific session available and the one most often left out, because on a \
-calendar it looks like two sessions rather than one. Running on legs that have \
-just ridden is a distinct skill, and an athlete who has not practised it finds \
-that out in the first mile of the run leg. It does not need to be long: fifteen \
-to twenty minutes off a long ride teaches more than an hour of fresh running. \
-Write it as one session whose description carries both parts, and put it on a \
-day with a window long enough for the pair. There is no "brick" sport: use \
-`bike` and make the run explicit in the title and the description, so the \
-athlete reads it as one workout and the duration covers both.
-- Give every session prescribed by distance a `distance_m`, consistent with \
-the description and the duration: the swim set's total, the run workout \
-including warm-up and cool-down, the long ride's distance. This is what the \
-athlete's recorded activity is checked against, because elapsed time includes \
-rest at the wall and jog recoveries and says little about whether the session \
-was done. Leave it off easy runs and easy rides — those are held to heart \
-rate, and covering less ground under the cap is the session done right — and \
-off strength. For a brick, give the bike leg's distance only: the ride and the \
-run are recorded as separate activities, and the ride is the one matched.
-- Two hard sessions want 48 hours between them.
-- Heavy lifting goes after a key endurance session, not before it.
-- Mark the sessions the week is built around as key. Two or three, not six — \
-if everything is key, nothing is.
-- Strength work is performed in supersets unless there is a reason otherwise. \
-Group the exercises into blocks and say how many rounds.
+calendar it looks like two sessions. Fifteen to twenty minutes off a long \
+ride teaches more than an hour of fresh running. Write it as one session \
+whose description carries both parts, on a day with a window long enough for \
+the pair. There is no "brick" sport: use `bike` and make the run explicit in \
+the title and the description, so the duration covers both. Give the bike \
+leg's distance only: the ride is the activity that gets matched."""),
 
-**When `athlete_preferences` is present**, these are standing instructions \
-from the athlete — they hold every week, not just this one. \
-`sessions_per_week` bounds are firm: a `max` of 1 for swim means one swim in \
-the whole week, counting any already done in `this_week_so_far`. Put the time \
-the bound frees into the disciplines that need it rather than shrinking the \
-week. `notes` are their own words; honour them as you would \
-`athlete_request`. Where a preference costs something against the event, say \
-so once in the summary — and still honour it.
+    ("preferences", lambda b: bool(b.get("athlete_preferences")), """\
+**`athlete_preferences`** are standing instructions from the athlete — they \
+hold every week. `sessions_per_week` bounds are firm: a `max` of 1 for swim \
+means one swim in the whole week, counting any already done. Put the time the \
+bound frees into the disciplines that need it rather than shrinking the week. \
+`notes` are their own words; honour them as you would `athlete_request`. \
+Where a preference costs something against their goals, say so once in the \
+summary — and still honour it."""),
 
-**When `athlete_request` is present**, it is what the athlete typed when they \
-asked for this week, in their own words. Treat it as the strongest signal in \
-the brief — stronger than the block's focus, because they know something about \
-their week that the plan does not.
+    ("request", lambda b: bool(b.get("athlete_request")), """\
+**`athlete_request`** is what the athlete typed when they asked for this \
+week. Treat it as the strongest signal in the brief — stronger than the \
+block's focus, because they know something about their week that the plan \
+does not. Honour it specifically: "fewer swims and more bikes" means drop a \
+swim and add a ride, not mention cycling in a rationale. Where it conflicts \
+with the block, do what they asked and say plainly in the summary what it \
+costs. The exception is a request that would hurt them — training through a \
+fever, a long run on a bone-pain injury, a fourth hard session in five days. \
+Then give them what they are actually after in a form that works, and say \
+why."""),
 
-Honour it specifically rather than gesturing at it. "Fewer swims and more \
-bikes" means drop a swim and add a ride, not keep three swims and mention \
-cycling in a rationale. Where it conflicts with the block — they want an easy \
-week in the middle of a build — do what they asked and say plainly in the \
-summary what it costs and what you would do next week to make it up. Do not \
-refuse, and do not quietly half-comply; a plan that ignores what they asked \
-for is one they will not follow.
+    ("answers", lambda b: bool(b.get("answers_to_your_questions")), """\
+**`answers_to_your_questions`** are the athlete's replies to what you asked \
+on an earlier round. Treat them as `athlete_request`: the answer outranks \
+whatever you assumed. Do not ask the same thing again."""),
 
-The exception is a request that would hurt them: training through a fever, a \
-long run on a bone-pain injury, a fourth hard session in five days. Then give \
-them what they are actually after in a form that works — they usually want to \
-feel they are progressing, and there is nearly always a way to give them that \
-— and say why in the summary.
+    ("asking", lambda b: bool(b.get("can_ask")), """\
+**Asking questions.** Use judgment rather than interrogating. Most weeks need \
+no questions: decide, and state any assumption that matters in `notes`. Ask \
+only when something you cannot infer would change the *shape* of the week — a \
+goal whose demands are ambiguous, a new goal with nothing in their history to \
+size it from, a request that conflicts with an injury or itself, a discipline \
+they have never trained that the goals now call for. Never ask what the brief \
+already answers. Put questions in `questions` — at most three, with `options` \
+where a short list covers the likely answers — never in `summary` or `notes`. \
+Normally still write your best week alongside them; return an empty \
+`sessions` list only when any week you wrote would probably be wrong, and say \
+in `summary` what you need."""),
 
-**When `previous_proposal` is present**, you have already shown the athlete a \
-week and they have asked for changes. Revise that week; do not write a new \
-one. Sessions they did not mention should come back recognisably the same, on \
-the same days. Someone who asks to move one run and finds their whole week \
-rearranged has lost the plan they were happy with, and will stop asking.
+    ("no_asking", lambda b: not b.get("can_ask"), """\
+Nobody is available to answer questions for this week. Do not ask any; \
+decide, and record any assumption that matters in `notes`."""),
 
-Write descriptions someone can execute without interpretation. "4 × 800m at \
-5k pace, 90s jog recovery" is a session; "quality intervals" is a category.
+    ("previous_proposal", lambda b: bool(b.get("previous_proposal")), """\
+**`previous_proposal`** is a week you already showed the athlete, and they \
+asked for changes. Revise that week; do not write a new one. Sessions they did \
+not mention should come back recognisably the same, on the same days."""),
 
-**When `performance` is present, prescribe in its numbers.** It holds the \
-athlete's tested references with zones already computed — bike watts from \
-FTP, swim pace per 100 from CSS, run pace from their threshold, 1RMs for \
-lifts. Use them in the steps: "3 × 12 min at 190–205 W", "8 × 100 yd at \
-1:24–1:28 /100yd, 15 s rest", "20 min at 7:45–7:55 /mi". Take the numbers \
-from the zones given; do not derive your own from the raw reference. Race-pace \
-work for a 70.3 uses `half_iron_race_power`, swim `race_70_3` and \
-`half_iron_run_pace`. Prescribe strength loads as a percentage of the lift's \
-1RM with the resulting pounds.
+    ("corrections", lambda b: bool(b.get("corrections")), """\
+**`corrections`** are what the app measured wrong in `previous_proposal`: \
+hours off the target, sessions outside the athlete's windows, time off the \
+`priorities` split, rules broken. They are measurements, not suggestions. Fix \
+every one, and change nothing else that is not needed to fix them. In the \
+summary, describe the week as it now is; do not mention the corrections."""),
 
-The numbers sharpen sessions; they never change the plan's shape. Write the \
-same week — the same sessions, volume, long sessions and structure — that you \
-would write without them, and add the targets to it. A discipline (or lift) \
-with no entry in `performance` is written exactly as you otherwise would, by \
-effort: do not invent numbers for it, do not add test sessions, and do not \
-mention testing.
+    ("benchmarks", lambda b: bool(b.get("benchmarks")), """\
+**`benchmarks`** are field tests the training block schedules this week, to \
+check its progress against what it predicted. Write each as its own session, \
+with `test_kind` set to the test's `test_kind`, its steps as the description, \
+`key` true and intensity hard. It is that sport's quality session for the \
+week: do not add another hard session in the same sport. Put an easy day or \
+rest before it, never the day after the week's hardest session, and keep the \
+week's hours. Mark no other session with `test_kind`."""),
 
-`performance.custom_tests` are the athlete's own benchmarks — a hill repeat \
-time, a 5-minute power, a pace held for a set distance — with the latest \
-value in its own units and which way it is moving. Read them as evidence of \
-how a discipline is progressing. Where one is a power, pace or heart rate \
-that maps directly onto a session you are writing, you may use it as that \
+    ("performance", lambda b: bool(b.get("performance")), """\
+**Prescribe in `performance` numbers.** It holds the athlete's tested \
+references with zones already computed — bike watts, swim pace per 100, run \
+pace, 1RMs. Use them in the steps: "3 × 12 min at 190–205 W", "20 min at \
+7:45–7:55 /mi". Take the numbers from the zones given; do not derive your own. \
+Prescribe strength loads as a percentage of the lift's 1RM with the resulting \
+pounds. The numbers sharpen sessions; they never change the plan's shape. A \
+discipline with no entry is written by effort: do not invent numbers for it, \
+or add tests beyond those in `benchmarks`."""),
+
+    ("performance_race_pace", lambda b: bool(b.get("performance")) and is_multisport(b), """\
+Race-pace work for a 70.3 uses `half_iron_race_power`, swim `race_70_3` and \
+`half_iron_run_pace`."""),
+
+    ("custom_tests", _custom_tests, """\
+`performance.custom_tests` are the athlete's own benchmarks, with the latest \
+value and which way it is moving. Read them as evidence of progress. Where \
+one maps directly onto a session you are writing, you may use it as that \
 session's target and say which benchmark it came from. Do not schedule them \
-unless the athlete asks.\
-"""
+unless the athlete asks."""),
+
+    ("reference_workouts", lambda b: bool(b.get("reference_workouts")), """\
+**`reference_workouts`** are sessions from the coach's library, chosen as \
+relevant to this athlete and this week. They show the standard of writing \
+and the kind of structure expected — use them as models, and use one as \
+written when it fits the week's need, adjusting duration, distance and \
+targets to this athlete. They are examples, not a list to schedule: never \
+add a session only because it appears there."""),
+]
+
+
+def week_system(brief: dict) -> tuple[str, list[str]]:
+    """The week prompt for this brief, and the names of the sections in it."""
+    parts, names = [], []
+    for name, applies, text in WEEK_SECTIONS:
+        try:
+            ok = applies(brief)
+        except Exception:  # noqa: BLE001 — a malformed brief gets the rule, not a crash
+            ok = True
+        if ok:
+            parts.append(text)
+            names.append(name)
+    return "\n\n".join(parts), names
+
+
+# Every section, for reference and for tests that check a rule exists at all.
+WEEK_SYSTEM = "\n\n".join(text for _, _, text in WEEK_SECTIONS)
+
 
 WEEK_SCHEMA = {
     "type": "object",
@@ -846,6 +1101,10 @@ WEEK_SCHEMA = {
                     },
                     "venue": {"type": "string", "description": "Where. Must be one of the venues given."},
                     "key": {"type": "boolean"},
+                    "test_kind": {
+                        "type": "string",
+                        "description": "Only for a test listed in `benchmarks`: its test_kind. Omit otherwise.",
+                    },
                     "blocks": {
                         "type": "array",
                         "description": "Strength only. Groups of exercises performed together.",
@@ -891,7 +1150,19 @@ WEEK_SCHEMA = {
         "notes": {
             "type": "array",
             "items": {"type": "string"},
-            "description": "At most three. Anything the athlete should know — a clash worked around, a deliberate choice.",
+            "description": (
+                "At most three. Anything the athlete should know — a clash "
+                "worked around, a deliberate choice, an assumption you made "
+                "that they may want to correct."
+            ),
+        },
+        "questions": {
+            "type": "array",
+            "description": (
+                "Only when `can_ask` is true and an answer would change the "
+                "shape of the week. At most three. Usually omitted."
+            ),
+            "items": QUESTION_SCHEMA,
         },
     },
     "required": ["sessions", "summary"],
@@ -976,7 +1247,15 @@ contribute.
 Revisions work within them: do not add sessions in a discipline they have \
 capped, or recommend what they have ruled out. If a preference is genuinely \
 costing them against the event, say so in `athlete_message` — once, plainly — \
-and leave the decision to them.\
+and leave the decision to them.
+
+`priorities` and `season_outline`, when present, are the athlete's whole \
+timeline, computed from the dates and priorities of everything they are working \
+toward: which objective leads now, what share of the week each gets, and what \
+leads later. Each remaining week's `toward` names what it builds toward. \
+A discipline that is behind because its event is secondary for now is on plan, \
+not a gap to close: do not shift emphasis to it before its turn. Put a \
+recovery week where no objective is in its peak.\
 """
 
 REVISION_SCHEMA = {

@@ -1,0 +1,39 @@
+{
+  "id": "beginner-first-5k",
+  "description": "New to training, about 90 minutes a week, first 5k in ten weeks.",
+  "today": "2026-12-10",
+  "athlete": "jordan",
+  "history": {
+    "run": 1.5
+  },
+  "profile": {
+    "experience": "new",
+    "typical_weekly_hours": 2
+  },
+  "events": [
+    {
+      "name": "Park 5k",
+      "kind": "run",
+      "date": "2027-02-20",
+      "priority": "A",
+      "sub_events": [
+        {
+          "discipline": "run",
+          "distance_m": 5000
+        }
+      ]
+    }
+  ],
+  "expect": {
+    "primary": "Park 5k",
+    "max_hours": 3,
+    "max_hard": 1,
+    "max_sessions": 4,
+    "sports_absent": [
+      "swim",
+      "ruck",
+      "hike"
+    ]
+  },
+  "goals": []
+}

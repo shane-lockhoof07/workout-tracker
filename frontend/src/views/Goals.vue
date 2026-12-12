@@ -7,6 +7,8 @@ import GoalEditor from '../components/GoalEditor.vue'
 import EventEditor from '../components/EventEditor.vue'
 import BlockBuilder from '../components/BlockBuilder.vue'
 import PlanPreferences from '../components/PlanPreferences.vue'
+import SeasonOutline from '../components/SeasonOutline.vue'
+import BlockBenchmarks from '../components/BlockBenchmarks.vue'
 
 const { mobile } = useDisplay()
 const goals = ref([])
@@ -25,12 +27,29 @@ const snack = ref({ show: false, text: '', color: 'success' })
 // surfacing: with no block every generated week is a maintenance week, however
 // many races are on the calendar.
 const activeBlock = computed(() => blocks.value.find(b => b.status === 'active') || null)
-const hasFutureEvent = computed(() => events.value.some(e => e.date >= today))
+// Something with a date to build a plan toward: an event, or a goal with a
+// sport and a target date.
+const hasFutureEvent = computed(() => events.value.some(e => !eventPast(e)) ||
+  goals.value.some(g => g.active !== false && g.discipline && g.target_date >= isoDate(new Date())))
+
+// Events and goals that have already happened are kept — their targets and
+// assessments are history — but hidden by default, and the planner no longer
+// sees them. A multi-day event (a week-long hunt) is current until it ends.
+const showPast = ref(false)
+// Bumped whenever goals, events or preferences change, so the season
+// outline is recomputed from them.
+const seasonKey = ref(0)
+function eventPast(e) { return (e.end_date || e.date) < today }
+function goalPast(g) {
+  if (g.target_date && g.target_date < today) return true
+  const ev = g.event_id && eventById.value[g.event_id]
+  return !!ev && eventPast(ev)
+}
 
 function onBlockBuilt(res) {
   snack.value = {
     show: true,
-    text: `Plan saved — ${res.block?.weeks?.length || 0} weeks to ${res.block?.name || 'your event'}.`,
+    text: `Plan saved: ${res.block?.name || 'your new plan'}.`,
     color: 'success',
   }
   load()
@@ -43,6 +62,7 @@ async function load() {
     goals.value = g
     events.value = e
     blocks.value = b || []
+    seasonKey.value++
   } finally { loading.value = false }
 }
 watch(currentUser, load, { immediate: true })
@@ -57,16 +77,31 @@ const eventById = computed(() =>
 )
 
 // Priority first, then nearest deadline — the order you'd actually work through.
-const sorted = computed(() =>
-  [...goals.value].sort((a, b) => {
+// Past goals follow, most recent first, when they are shown at all.
+const currentGoals = computed(() =>
+  goals.value.filter(g => !goalPast(g)).sort((a, b) => {
     if (a.priority !== b.priority) return a.priority.localeCompare(b.priority)
     return (a.target_date || '9999').localeCompare(b.target_date || '9999')
   })
 )
+const pastGoals = computed(() =>
+  goals.value.filter(goalPast)
+    .sort((a, b) => (b.target_date || '').localeCompare(a.target_date || ''))
+)
+const sorted = computed(() =>
+  showPast.value ? [...currentGoals.value, ...pastGoals.value] : currentGoals.value
+)
 
 const upcomingEvents = computed(() =>
-  [...events.value].sort((a, b) => a.date.localeCompare(b.date))
+  events.value.filter(e => !eventPast(e)).sort((a, b) => a.date.localeCompare(b.date))
 )
+const pastEvents = computed(() =>
+  events.value.filter(eventPast).sort((a, b) => b.date.localeCompare(a.date))
+)
+const visibleEvents = computed(() =>
+  showPast.value ? [...upcomingEvents.value, ...pastEvents.value] : upcomingEvents.value
+)
+const pastCount = computed(() => pastEvents.value.length + pastGoals.value.length)
 
 function progress(g) {
   if (!g.target_value) return null
@@ -92,6 +127,11 @@ function daysOut(date) {
       <v-icon icon="mdi-flag-checkered" size="18" color="primary" />
       <span class="text-body-1 font-weight-medium">Events</span>
       <v-spacer />
+      <v-btn
+        v-if="pastCount" size="small" variant="text"
+        :prepend-icon="showPast ? 'mdi-eye-off-outline' : 'mdi-history'"
+        @click="showPast = !showPast"
+      >{{ showPast ? 'Hide past' : `Show past (${pastCount})` }}</v-btn>
       <v-btn
         size="small" variant="flat" color="primary" prepend-icon="mdi-plus"
         @click="newEvent"
@@ -126,14 +166,14 @@ function daysOut(date) {
             <template v-else-if="hasFutureEvent">
               <div class="text-body-2">No training plan</div>
               <div class="text-caption text-warning">
-                You have an event coming up but nothing planned toward it —
+                You have something coming up but nothing planned toward it —
                 every week you generate will be a maintenance week.
               </div>
             </template>
             <template v-else>
               <div class="text-body-2">No training plan</div>
               <div class="text-caption text-medium-emphasis">
-                Add an event first; a plan is the arc between today and a race.
+                Add an event, or a goal with a sport and a date, to plan toward.
               </div>
             </template>
           </div>
@@ -146,15 +186,22 @@ function daysOut(date) {
             @click="showBlock = true"
           >{{ activeBlock ? 'Replace plan' : 'Build plan' }}</v-btn>
         </div>
+        <BlockBenchmarks v-if="activeBlock" :block="activeBlock" />
       </v-card-text>
     </v-card>
 
+    <!-- How the weeks divide between everything above, from their dates. -->
+    <SeasonOutline :refresh-key="seasonKey" />
+
     <!-- Standing instructions to the planner: said once, honoured every week. -->
-    <PlanPreferences />
+    <PlanPreferences @saved="seasonKey++" />
 
     <v-row dense class="mb-6">
-      <v-col v-for="e in upcomingEvents" :key="e.id" cols="12" md="6" lg="4">
-        <v-card flat color="surface" border class="h-100 clickable" @click="editEvent(e)">
+      <v-col v-for="e in visibleEvents" :key="e.id" cols="12" md="6" lg="4">
+        <v-card
+          flat color="surface" border class="h-100 clickable"
+          :class="{ past: eventPast(e) }" @click="editEvent(e)"
+        >
           <v-card-text class="py-3">
             <div class="d-flex align-center ga-2 mb-1">
               <v-chip size="x-small" variant="tonal"
@@ -167,6 +214,7 @@ function daysOut(date) {
             <div class="text-caption text-medium-emphasis">
               {{ dateLabel(e.date) }}
               <span v-if="daysOut(e.date) >= 0"> · {{ daysOut(e.date) }} days</span>
+              <span v-else-if="!eventPast(e)"> · under way</span>
               <span v-else class="text-disabled"> · past</span>
             </div>
             <div class="text-caption text-medium-emphasis">
@@ -194,7 +242,9 @@ function daysOut(date) {
       <v-col v-if="!upcomingEvents.length" cols="12">
         <div class="empty text-center py-8">
           <v-icon icon="mdi-flag-outline" size="36" class="mb-2 d-block mx-auto text-disabled" />
-          <div class="text-body-2 text-medium-emphasis">No events yet</div>
+          <div class="text-body-2 text-medium-emphasis">
+            {{ pastEvents.length ? 'No upcoming events' : 'No events yet' }}
+          </div>
           <div class="text-caption text-disabled mb-3">
             Readiness scoring and race predictions need an event to aim at.
           </div>
@@ -222,7 +272,7 @@ function daysOut(date) {
       <v-list density="compact" bg-color="transparent">
         <v-list-item
           v-for="g in sorted" :key="g.id"
-          class="border-b py-3" @click="editGoal(g)"
+          class="border-b py-3" :class="{ past: goalPast(g) }" @click="editGoal(g)"
         >
           <template #prepend>
             <v-icon
@@ -237,6 +287,7 @@ function daysOut(date) {
             <v-chip size="x-small" variant="tonal"
               :color="g.priority === 'A' ? 'error' : g.priority === 'B' ? 'warning' : 'secondary'"
             >{{ g.priority }}</v-chip>
+            <v-chip v-if="goalPast(g)" size="x-small" variant="text" class="text-disabled">past</v-chip>
             <v-chip v-if="g.event_id && eventById[g.event_id]" size="x-small" variant="outlined">
               <v-icon icon="mdi-flag-checkered" size="10" start />
               {{ eventById[g.event_id].name }}
@@ -287,7 +338,9 @@ function daysOut(date) {
 
     <div v-else-if="!loading" class="empty text-center py-8">
       <v-icon icon="mdi-target" size="36" class="mb-2 d-block mx-auto text-disabled" />
-      <div class="text-body-2 text-medium-emphasis">No goals yet</div>
+      <div class="text-body-2 text-medium-emphasis">
+        {{ pastGoals.length ? 'No current goals' : 'No goals yet' }}
+      </div>
       <div class="text-caption text-disabled mb-3">
         Goals give the planner intent — what you're training toward, not just what you did.
       </div>
@@ -299,6 +352,7 @@ function daysOut(date) {
     <BlockBuilder
       v-model="showBlock"
       :events="events"
+      :goals="goals"
       :active-block="activeBlock"
       @built="onBlockBuilt"
     />
@@ -324,6 +378,7 @@ function daysOut(date) {
 .clickable:hover { border-color: rgba(255, 255, 255, 0.2); }
 .edit-hint { opacity: 0; transition: opacity .15s; }
 .clickable:hover .edit-hint, .v-list-item:hover .edit-hint { opacity: .5; }
+.past { opacity: .55; }
 .empty {
   background: rgba(255, 255, 255, 0.02);
   border: 1px dashed rgba(255, 255, 255, 0.1);

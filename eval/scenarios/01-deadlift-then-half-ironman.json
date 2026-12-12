@@ -1,0 +1,58 @@
+{
+  "id": "deadlift-then-half-ironman",
+  "description": "A deadlift target in March leads; a half Ironman in August is started underneath it.",
+  "today": "2026-12-10",
+  "athlete": "jordan",
+  "history": {
+    "strength": 3,
+    "bike": 2,
+    "swim": 1,
+    "run": 1
+  },
+  "events": [
+    {
+      "name": "Half Ironman",
+      "kind": "triathlon_70.3",
+      "date": "2027-08-31",
+      "priority": "A",
+      "sub_events": [
+        {
+          "discipline": "swim",
+          "distance_m": 1900
+        },
+        {
+          "discipline": "bike",
+          "distance_m": 90000
+        },
+        {
+          "discipline": "run",
+          "distance_m": 21100
+        }
+      ]
+    }
+  ],
+  "goals": [
+    {
+      "name": "Deadlift 500 lb",
+      "kind": "performance",
+      "discipline": "strength",
+      "target_date": "2027-03-31",
+      "priority": "A",
+      "current_value": 455,
+      "target_value": 500,
+      "unit": "lb"
+    }
+  ],
+  "expect": {
+    "primary": "Deadlift 500 lb",
+    "sports_present": [
+      "strength",
+      "bike"
+    ],
+    "sports_absent": [
+      "ruck",
+      "hike"
+    ],
+    "max_hard": 3
+  }
+}

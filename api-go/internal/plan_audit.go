@@ -96,6 +96,12 @@ func recommendedPeak(in AuditInput, prof raceProfile) (float64, string) {
 	ws := mustWeekStart(in.Now)
 	baseline := TrainingBaselineHours(in.Activities, planDisciplines(in.Event), ws, 4)
 	steps := 0
+	if in.Block == nil && in.Event != nil {
+		// Nothing planned yet: the steps a block from today would have.
+		if b, err := BuildBlock(User{}, in.Event, 1, 1, in.Now); err == nil {
+			steps = buildWeeksAfterFirst(b)
+		}
+	}
 	if in.Block != nil {
 		cur := ws.Format("2006-01-02")
 		for _, w := range in.Block.Weeks {
@@ -124,7 +130,10 @@ type AuditInput struct {
 	Availability      []WeekAvailability
 	Compliance        []Compliance
 	PlannerConfigured bool
-	Now               time.Time
+	// SplitWeeks says Go plans the weeks and a model only words them, so a
+	// missing one costs text, not training.
+	SplitWeeks bool
+	Now        time.Time
 	// Preferences are the athlete's standing instructions. A frequency they
 	// have capped is their decision, not a gap in the plan.
 	Preferences *PlanPreferences
@@ -164,7 +173,12 @@ func AuditPlan(in AuditInput) PlanAudit {
 
 func auditInputs(in AuditInput, prof raceProfile, weeksOut int, add func(AuditCheck)) {
 	// The planner itself.
-	if !in.PlannerConfigured {
+	if !in.PlannerConfigured && in.SplitWeeks {
+		add(AuditCheck{Area: "inputs", ID: "planner", Status: AuditWarn,
+			Title:  "No AI connected",
+			Detail: "The plan and its workouts are complete, but their text is the built-in kind and typed requests cannot be read.",
+			Fix:    "An admin adds a model provider under Admin > AI."})
+	} else if !in.PlannerConfigured {
 		add(AuditCheck{Area: "inputs", ID: "planner", Status: AuditFail,
 			Title:  "No model configured",
 			Detail: "Weeks are written by the built-in generator, which cannot tailor a triathlon build.",
@@ -769,6 +783,7 @@ func (a *API) planAudit(w http.ResponseWriter, r *http.Request) {
 		Tests:             a.testsLive(uid),
 		Compliance:        a.complianceFor(uid, 4),
 		PlannerConfigured: a.Planner != nil,
+		SplitWeeks:        a.SplitWeeks,
 		Now:               now,
 		Preferences:       a.preferencesFor(uid),
 	}

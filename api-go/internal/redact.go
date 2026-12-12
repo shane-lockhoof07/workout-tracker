@@ -179,7 +179,28 @@ func (r *Redactor) RedactReadinessBrief(b ReadinessBrief) ReadinessBrief {
 	}
 
 	out.AltitudeNote = r.Text(b.AltitudeNote)
+	out.Preferences = r.Preferences(b.Preferences)
+	out.Priorities, out.SeasonOutline = r.Timeline(b.Priorities, b.SeasonOutline)
 	return out
+}
+
+// RedactRevisionBrief strips identity from a revision brief: the event, the
+// assessment (written with real names restored), the weeks' focus lines and
+// what they build toward, and the athlete's own notes.
+func (r *Redactor) RedactRevisionBrief(b RevisionBrief) RevisionBrief {
+	if !r.enabled {
+		return b
+	}
+	b.Event = r.RedactMap(b.Event)
+	b.Assessment = r.RedactMap(b.Assessment)
+	weeks := make([]map[string]any, len(b.RemainingWeeks))
+	for i, w := range b.RemainingWeeks {
+		weeks[i] = r.RedactMap(w)
+	}
+	b.RemainingWeeks = weeks
+	b.Preferences = r.Preferences(b.Preferences)
+	b.Priorities, b.SeasonOutline = r.Timeline(b.Priorities, b.SeasonOutline)
+	return b
 }
 
 // RedactSessions strips identity from the free-text fields of planned sessions,

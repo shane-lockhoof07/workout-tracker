@@ -36,3 +36,9 @@ htmlcov/
 .DS_Store
 *.local
 *.swp
+
+# --- planner evaluation ---
+# Ad-hoc runs and model settings (which may hold an API key). The built-in
+# baseline, eval/baseline-built-in.json, is kept.
+eval/results/
+eval/*.local.json

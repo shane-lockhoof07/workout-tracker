@@ -2,7 +2,6 @@ package internal
 
 import (
 	"fmt"
-	"log"
 	"sort"
 	"time"
 )
@@ -87,6 +86,40 @@ type WeekBrief struct {
 	// know the difference between "nothing to train for" and "something to
 	// train for that nobody has planned yet".
 	UpcomingEvents []map[string]any `json:"upcoming_events,omitempty"`
+	// Goals are the athlete's current goals — what they are training toward
+	// beyond any one event: a strength number, a body-composition change, a
+	// skill, a habit. Past and inactive goals are left out.
+	//
+	// They are what lets the planner decide the week's shape itself rather
+	// than following a fixed template: someone whose only goal is a first
+	// pull-up and someone with a 70.3 in twelve weeks need different weeks
+	// even at the same hours, and nothing else in the brief says which this
+	// is.
+	Goals []map[string]any `json:"goals,omitempty"`
+	// CanAsk says the athlete is at the screen and can answer questions
+	// before the week is saved. False when weeks are written unattended
+	// (filling a block, the weekly revision), where a question would have
+	// nobody to answer it and the model must decide on its own.
+	CanAsk bool `json:"can_ask,omitempty"`
+	// Background marks a week written with nobody waiting for it, so its
+	// model calls queue behind the ones somebody is.
+	Background bool `json:"-"`
+	// Answers are the athlete's replies to questions the planner asked on
+	// an earlier round, paired with the questions. They are as strong as
+	// AthleteRequest: the planner asked because it could not tell.
+	Answers []WeekAnswer `json:"answers_to_your_questions,omitempty"`
+	// ReferenceWorkouts are sessions from the coach's library chosen for
+	// this athlete and this week, as models of how a session should be
+	// written. See library.go.
+	ReferenceWorkouts []map[string]any `json:"reference_workouts,omitempty"`
+	// Priorities is how this week divides between the athlete's objectives —
+	// which leads, each one's phase and share of the hours, the hours by
+	// sport, and the rules for how they coexist. Computed in Go from dates
+	// and priorities (timeline.go); the model writes sessions to it.
+	Priorities *WeekFocus `json:"priorities,omitempty"`
+	// SeasonOutline is the timeline from this week on, as windows, so the
+	// model can see where the week sits in the season.
+	SeasonOutline []OutlineWindow `json:"season_outline,omitempty"`
 	// AthleteRequest is what the athlete typed into the generate dialog —
 	// "fewer swims, more bikes", "keep Saturday free", "my knee is sore".
 	// Their own words rather than a parsed intent: the model reads nuance
@@ -97,6 +130,14 @@ type WeekBrief struct {
 	// asked to change. Present only when iterating; without it the model
 	// rewrites from scratch and discards everything they did not object to.
 	PreviousProposal []PlannedSession `json:"previous_proposal,omitempty"`
+	// Corrections are what Go's checks found wrong with PreviousProposal,
+	// in numbers: hours off the target, sessions outside the windows, time
+	// off the priorities split. Set only on the one revision pass
+	// (corrections.go).
+	Corrections []string `json:"corrections,omitempty"`
+	// Benchmarks are field tests the block schedules this week, each to be
+	// written as its own session with test_kind set (benchmarks.go).
+	Benchmarks []map[string]any `json:"benchmarks,omitempty"`
 	// Performance is what the athlete's tests say about intensity — power,
 	// pace and load zones — so sessions can be prescribed in numbers. Only
 	// what has been measured is present; `missing` lists the rest.
@@ -109,6 +150,22 @@ type WeekBrief struct {
 	Venues       []map[string]any  `json:"venues"`
 	Units        string            `json:"units"`
 	Note         string            `json:"note,omitempty"`
+}
+
+// WeekQuestion is something the planner needs the athlete to answer before
+// it can write a week it is confident in. Same shape as onboarding's, so the
+// interface renders both the same way.
+type WeekQuestion struct {
+	ID       string   `json:"id"`
+	Question string   `json:"question"`
+	Why      string   `json:"why,omitempty"`
+	Options  []string `json:"options,omitempty"`
+}
+
+// WeekAnswer is one answered question, sent back with the next round.
+type WeekAnswer struct {
+	Question string `json:"question"`
+	Answer   string `json:"answer"`
 }
 
 // DayAvailability is one day's windows, as the model sees them.
@@ -364,10 +421,14 @@ type WeekResult struct {
 	Sessions []PlannedSession `json:"sessions"`
 	Summary  string           `json:"summary"`
 	Notes    []string         `json:"notes,omitempty"`
-	Provider string           `json:"provider,omitempty"`
-	Model    string           `json:"model,omitempty"`
-	CostUSD  float64          `json:"cost_usd,omitempty"`
-	Stubbed  bool             `json:"stubbed"`
+	// Questions the planner wants answered. With sessions, the week is its
+	// best guess and the answers refine it; without, it could not write a
+	// sensible week until it knows.
+	Questions []WeekQuestion `json:"questions,omitempty"`
+	Provider  string         `json:"provider,omitempty"`
+	Model     string         `json:"model,omitempty"`
+	CostUSD   float64        `json:"cost_usd,omitempty"`
+	Stubbed   bool           `json:"stubbed"`
 	// StubReason says why the built-in generator was used instead of a model.
 	//
 	// The fallback exists so a planner outage still produces a usable week,
@@ -376,6 +437,13 @@ type WeekResult struct {
 	// session, with nothing to explain it. Earlier in this project the same
 	// silence hid a schema bug for hours behind plausible-looking output.
 	StubReason string `json:"stub_reason,omitempty"`
+	// Corrections are what Go's checks found wrong with the model's first
+	// week; Revised says the model's revision was better and is this week.
+	Corrections []string `json:"corrections,omitempty"`
+	Revised     bool     `json:"revised,omitempty"`
+	// Templated counts sessions the split planner's writer left on their
+	// built-in text (write.go).
+	Templated int `json:"templated,omitempty"`
 }
 
 // ValidateWeekSessions checks and repairs a model-written week.
@@ -465,6 +533,12 @@ func StubWeek(b WeekBrief) *WeekResult {
 	if b.Recovery {
 		hours *= 0.7
 	}
+	// A week already underway gets what is left of it, not a whole week
+	// packed into the remaining days — the planner evaluation caught this
+	// fallback putting 6.5 hours into three days.
+	if b.PlanFrom != "" && b.DaysRemaining > 0 && b.DaysRemaining < 7 {
+		hours = hours * float64(b.DaysRemaining) / 7
+	}
 
 	// Share out by what they actually do, so a swimmer does not get handed a
 	// running week.
@@ -478,6 +552,16 @@ func StubWeek(b WeekBrief) *WeekResult {
 		}
 		share[disc] = float64(mins)
 		total += float64(mins)
+	}
+	// When the goal timeline has split the week, follow its split: it is
+	// what the athlete is training for, where recent training is only what
+	// they happened to do.
+	if b.Priorities != nil && len(b.Priorities.SportShares) > 0 {
+		share, total = map[string]float64{}, 0
+		for d, v := range b.Priorities.SportShares {
+			share[d] = v
+			total += v
+		}
 	}
 	// Drop disciplines the athlete's calendar does not justify.
 	//
@@ -544,7 +628,15 @@ func StubWeek(b WeekBrief) *WeekResult {
 	var sessions []PlannedSession
 	budget := int(hours * 60)
 	i := 0
-	for disc, weight := range share {
+	// Disciplines in a fixed order, so the same brief always gives the same
+	// week: map order would deal out the days differently on every call.
+	discs := make([]string, 0, len(share))
+	for d := range share {
+		discs = append(discs, d)
+	}
+	sort.Strings(discs)
+	for _, disc := range discs {
+		weight := share[disc]
 		discMin := int(float64(budget) * weight / total)
 		if discMin < 20 {
 			continue
@@ -554,6 +646,11 @@ func StubWeek(b WeekBrief) *WeekResult {
 		n := 2
 		if discMin > 180 {
 			n = 3
+		}
+		// Too little for two sessions is still one: a small share is a
+		// discipline being kept alive, not one to drop.
+		if discMin/n < 20 {
+			n = 1
 		}
 		per := discMin / n
 		for k := 0; k < n && i < len(slots); k++ {
@@ -605,9 +702,12 @@ type GenerateWeekInput struct {
 	Event      *Event
 	Activities []Activity
 	LastWeek   []PlannedSession
-	Shifts     map[string]Shift
-	Blocks     []CalendarBlock
-	Now        time.Time
+	// Existing is what the week already holds. Work that is done, or on a
+	// day gone by, is planned around.
+	Existing []PlannedSession
+	Shifts   map[string]Shift
+	Blocks   []CalendarBlock
+	Now      time.Time
 }
 
 // GenerateOneWeek writes a single week, falling back to the built-in generator
@@ -617,48 +717,57 @@ type GenerateWeekInput struct {
 // vectors is the caller's job, because a caller filling twenty weeks needs to
 // do it once at the end rather than per week.
 func (a *API) GenerateOneWeek(in GenerateWeekInput) (*WeekResult, []string) {
+	in.Event = a.weekEvent(in.User.ID, in.BlockWeek, in.Event)
 	brief := BuildWeekBrief(in.WeekStart, in.User, in.Block, in.BlockWeek,
 		in.Event, in.Activities, in.LastWeek, in.Shifts, in.Blocks, in.Now)
 	brief.Compliance = complianceSummary(a.complianceFor(in.User.ID, PlanningLookbackWeeks))
 	brief.VolumeTrend = summariseVolumeTrend(in.Activities, in.WeekStart, PlanningLookbackWeeks)
-	brief.Disciplines = disciplineGuidanceOrNil(a.S.Events(in.User.ID))
+	events, goals := a.liveEvents(in.User.ID), a.liveGoals(in.User.ID)
+	brief.Disciplines = disciplineGuidanceOrNil(events, goals...)
 	brief.Performance = a.performanceFor(in.User.ID, in.User)
 	brief.Preferences = a.preferencesFor(in.User.ID)
 	pruneVenues(&brief)
-	brief.UpcomingEvents = upcomingEventsFor(a.S.Events(in.User.ID), in.WeekStart)
+	brief.UpcomingEvents = upcomingEventsFor(events, in.WeekStart)
+	brief.Goals = goalsForBrief(goals, events)
+	a.attachFocus(in.User.ID, &brief)
+	a.attachBenchmarks(in.User.ID, &brief, in.BlockWeek)
+	brief.ReferenceWorkouts = a.referenceWorkouts(&brief, in.Event)
 
-	var result *WeekResult
-	if a.Planner != nil {
-		red := NewRedactor(a.S.Users(), in.User.ID, a.RedactPII)
-		if in.Event != nil && brief.Event != nil {
-			brief.Event["name"] = red.Text(in.Event.Name)
-		}
-		res, err := a.Planner.GenerateWeek(brief)
-		if err != nil {
-			log.Printf("week %s: generation failed, using the built-in generator: %v",
-				in.WeekStart, err)
-		} else {
-			for i := range res.Sessions {
-				res.Sessions[i].Title = red.Restore(res.Sessions[i].Title)
-				res.Sessions[i].Description = red.Restore(res.Sessions[i].Description)
-				res.Sessions[i].Rationale = red.Restore(res.Sessions[i].Rationale)
-			}
-			res.Summary = red.Restore(res.Summary)
-			result = res
+	// A week already under way is planned from today, around what is done.
+	today, weekEnd := in.Now.Format("2006-01-02"), addDays(in.WeekStart, 6)
+	var kept []PlannedSession
+	for _, s := range in.Existing {
+		if isDoneStatus(s.Status) || s.Date < today {
+			kept = append(kept, s)
 		}
 	}
-	if result == nil {
-		result = StubWeek(brief)
+	brief.Benchmarks = withoutKeptTests(brief.Benchmarks, kept)
+	if today > in.WeekStart && today <= weekEnd {
+		brief.PlanFrom = today
+		brief.DaysRemaining = daysBetweenDates(today, weekEnd) + 1
+		brief.ThisWeekSoFar = summariseWeekSoFar(in.Existing, in.Activities, in.WeekStart, today)
+		brief.Availability = markPastDaysUnavailable(brief.Availability, today)
 	}
 
-	sessions, problems := ValidateWeekSessions(result.Sessions, in.WeekStart)
+	brief.Background = true
+	// The same path as the week dialog: the same planner, and the same
+	// correction pass.
+	setup := &weekPlanSetup{user: in.User, weekStart: in.WeekStart, weekEnd: weekEnd, block: in.Block,
+		bw: in.BlockWeek, ev: in.Event, kept: kept, inWeek: in.Existing, brief: brief, shifts: in.Shifts,
+		now: in.Now, events: events, goals: goals}
+	result := a.runWeekGeneration(in.User.ID, setup, brief)
+	// Nobody is at the screen to answer: a week written unattended decides
+	// for itself, so any questions are dropped.
+	result.Questions = nil
+
+	sessions, problems := validateWeekSessionsFrom(result.Sessions, in.WeekStart, brief.PlanFrom)
 	result.Sessions = sessions
 
 	// Advisory, like every other planning rule: the athlete may have asked for
 	// the session, and one inappropriate discipline is not a reason to discard
 	// an otherwise good week. Surfacing it is enough.
 	problems = append(problems,
-		UnjustifiedSessions(sessions, a.S.Events(in.User.ID))...)
+		UnjustifiedSessions(sessions, events, goals...)...)
 
 	return result, problems
 }
@@ -766,7 +875,7 @@ func upcomingEventsFor(events []Event, weekStart string) []map[string]any {
 	var future []dated
 	for _, e := range events {
 		d, err := time.Parse("2006-01-02", e.Date)
-		if err != nil || d.Before(start) {
+		if err != nil || eventIsPast(e, weekStart) {
 			continue
 		}
 		future = append(future, dated{e, d})
@@ -786,6 +895,17 @@ func upcomingEventsFor(events []Event, weekStart string) []map[string]any {
 			"days_away":  days,
 			"weeks_away": days / 7,
 		})
+		// What the athlete wrote about it — "drawing a late-season elk tag",
+		// "hilly, usually hot" — which is often what decides how to train.
+		if f.ev.Notes != "" {
+			out[len(out)-1]["notes"] = f.ev.Notes
+		}
+		if f.ev.EndDate != "" && f.ev.EndDate != f.ev.Date {
+			out[len(out)-1]["end_date"] = f.ev.EndDate
+		}
+		if days < 0 {
+			out[len(out)-1]["in_progress"] = true
+		}
 	}
 	if len(out) == 0 {
 		return nil
@@ -1007,4 +1127,42 @@ func pruneVenues(b *WeekBrief) {
 		kept = append(kept, v)
 	}
 	b.Venues = kept
+}
+
+// redactWeekFreeText strips identity from the parts of a week brief the
+// athlete wrote: event names and notes, goals, their request, and their
+// answers. Everything else in the brief is numbers and dates.
+func redactWeekFreeText(red *Redactor, b *WeekBrief) {
+	for i := range b.UpcomingEvents {
+		b.UpcomingEvents[i] = red.RedactMap(b.UpcomingEvents[i])
+	}
+	for i := range b.Goals {
+		b.Goals[i] = red.RedactMap(b.Goals[i])
+	}
+	for i := range b.ReferenceWorkouts {
+		b.ReferenceWorkouts[i] = red.RedactMap(b.ReferenceWorkouts[i])
+	}
+	redactFocus(red, b)
+	b.Preferences = red.Preferences(b.Preferences)
+	b.AthleteRequest = red.Text(b.AthleteRequest)
+	for i := range b.Answers {
+		b.Answers[i].Question = red.Text(b.Answers[i].Question)
+		b.Answers[i].Answer = red.Text(b.Answers[i].Answer)
+	}
+}
+
+// restoreWeekQuestions puts real names back into the planner's questions,
+// which are shown to the athlete as written.
+func restoreWeekQuestions(red *Redactor, res *WeekResult) {
+	for i := range res.Questions {
+		q := &res.Questions[i]
+		q.Question = red.Restore(q.Question)
+		q.Why = red.Restore(q.Why)
+		for j := range q.Options {
+			q.Options[j] = red.Restore(q.Options[j])
+		}
+	}
+	for i := range res.Notes {
+		res.Notes[i] = red.Restore(res.Notes[i])
+	}
 }

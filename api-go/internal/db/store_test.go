@@ -259,7 +259,7 @@ func TestSessionsAndSupersets(t *testing.T) {
 	s.SetSessions(1, []internal.PlannedSession{{
 		ID: 10, UserID: 1, PlanID: 3, Date: "2026-09-07", StartTime: "06:00",
 		Sport: "strength", DurationMin: 60, Intensity: "hard",
-		Title: "Lower A", Key: true, Status: "planned", Venue: "gym",
+		Title: "Lower A", Key: true, Status: "planned", Venue: "gym", TestKind: "one_rm",
 		Vectors: internal.Vectors{StructuralLower: 40},
 		Blocks: []internal.StrengthBlock{{
 			ID: 1, Label: "B1/B2", Kind: "superset", Rounds: 3, RestS: 120,
@@ -275,8 +275,8 @@ func TestSessionsAndSupersets(t *testing.T) {
 		t.Fatalf("got %d sessions", len(got))
 	}
 	p := got[0]
-	if !p.Key || p.Venue != "gym" {
-		t.Errorf("session flags lost: key=%v venue=%q", p.Key, p.Venue)
+	if !p.Key || p.Venue != "gym" || p.TestKind != "one_rm" {
+		t.Errorf("session flags lost: key=%v venue=%q test=%q", p.Key, p.Venue, p.TestKind)
 	}
 	if len(p.Blocks) != 1 {
 		t.Fatalf("blocks lost")

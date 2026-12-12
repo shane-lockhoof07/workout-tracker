@@ -138,6 +138,11 @@ func (a *API) routeTable() []Route {
 		{"PUT", "/api/admin/ai/routes/{route}", Admin, a.aiSaveRoute},
 		{"PUT", "/api/admin/ai/limits/default", Admin, a.aiSetDefaultLimit},
 		{"PUT", "/api/admin/ai/limits/users/{id}", Admin, a.aiSetUserLimit},
+
+		{"GET", "/api/admin/library", Admin, a.libraryList},
+		{"POST", "/api/admin/library", Admin, a.libraryCreate},
+		{"PATCH", "/api/admin/library/{id}", Admin, a.libraryUpdate},
+		{"DELETE", "/api/admin/library/{id}", Admin, a.libraryDelete},
 		{"GET", "/api/ai/usage", Data, a.aiUsage},
 
 		{"GET", "/api/devices", Data, a.listDevices},
@@ -203,6 +208,7 @@ func (a *API) routeTable() []Route {
 		{"", "/api/plan/audit", Data, a.planAudit},
 		{"", "/api/archive", Data, a.archive},
 		{"", "/api/preferences", Data, a.preferences},
+		{"GET", "/api/plan/season", Data, a.season},
 		{"", "/api/sessions/edit", Data, a.editSession},
 		{"", "/api/availability", Data, a.availability},
 		{"", "/api/events", Data, a.events},

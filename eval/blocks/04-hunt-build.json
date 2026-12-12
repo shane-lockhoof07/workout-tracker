@@ -1,0 +1,30 @@
+{
+  "id": "hunt-build",
+  "description": "Four weeks of a build toward a February elk hunt: rucking that grows, strength kept.",
+  "today": "2026-12-10",
+  "athlete": "jordan",
+  "history": {
+    "ruck": 2,
+    "run": 2,
+    "strength": 2
+  },
+  "events": [
+    {
+      "name": "February elk",
+      "kind": "hunt",
+      "date": "2027-02-20",
+      "end_date": "2027-02-27",
+      "priority": "A"
+    }
+  ],
+  "goals": [],
+  "block": "February elk",
+  "weeks": 4,
+  "expect": {
+    "primary": "February elk",
+    "sports_present": [
+      "ruck",
+      "strength"
+    ]
+  }
+}

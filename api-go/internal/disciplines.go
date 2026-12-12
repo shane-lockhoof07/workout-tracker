@@ -45,12 +45,22 @@ var specificDisciplines = map[string][]string{
 }
 
 // justifiedDisciplines reports, for each specific discipline, whether the
-// athlete has an event that calls for it. A sub-event naming the discipline
-// counts too, so a multi-sport event with a ruck leg justifies rucking
-// without the event kind having to say so.
-func justifiedDisciplines(events []Event) map[string]bool {
+// athlete has an event or goal that calls for it. A sub-event naming the
+// discipline counts too, so a multi-sport event with a ruck leg justifies
+// rucking without the event kind having to say so; and so does a goal in
+// that discipline — "carry 50 lb for 10 miles" is a reason to ruck whether
+// or not a hunt is on the calendar.
+//
+// Callers pass current events and goals only. A hunt that is over no longer
+// justifies anything.
+func justifiedDisciplines(events []Event, goals ...Goal) map[string]bool {
 	out := map[string]bool{}
 	for disc, kinds := range specificDisciplines {
+		for _, g := range goals {
+			if g.Discipline == disc {
+				out[disc] = true
+			}
+		}
 		for _, ev := range events {
 			for _, k := range kinds {
 				if ev.Kind == k {
@@ -82,8 +92,8 @@ type DisciplineGuidance struct {
 // disciplineGuidance builds the guidance for an athlete's events. Returns the
 // zero value when every discipline is justified, so the brief carries nothing
 // when there is nothing to say.
-func disciplineGuidance(events []Event) DisciplineGuidance {
-	ok := justifiedDisciplines(events)
+func disciplineGuidance(events []Event, goals ...Goal) DisciplineGuidance {
+	ok := justifiedDisciplines(events, goals...)
 
 	var g DisciplineGuidance
 	for disc := range specificDisciplines {
@@ -101,18 +111,18 @@ func disciplineGuidance(events []Event) DisciplineGuidance {
 		switch d {
 		case "ruck":
 			parts = append(parts, "Do not prescribe rucking or loaded carries. "+
-				"They are specific preparation for hunting and this athlete has "+
-				"no hunt scheduled; the same aerobic and structural stimulus is "+
+				"They are specific preparation for hunting or load carrying, and "+
+				"no upcoming event or goal of this athlete's calls for them; the same aerobic and structural stimulus is "+
 				"better had from running or strength work.")
 		case "hike":
 			parts = append(parts, "Do not prescribe hiking. Like rucking it is "+
-				"hunt preparation, and for an athlete with no hunt it is slower "+
+				"hunt preparation, and for an athlete with no hunt or hiking goal it is slower "+
 				"running with none of the specificity. A trail run gives the "+
 				"same vert and uneven ground at a useful intensity — prescribe "+
 				"that instead, as a run at a trail venue.")
 		default:
 			parts = append(parts, fmt.Sprintf(
-				"Avoid %s; no event on the calendar calls for it.", d))
+				"Avoid %s; no upcoming event or goal calls for it.", d))
 		}
 	}
 	g.Note = strings.Join(parts, " ")
@@ -125,8 +135,8 @@ func disciplineGuidance(events []Event) DisciplineGuidance {
 // Advisory, like every other rule in the planner: the athlete may simply want
 // to ruck, and a plan that is 90% right should not be thrown away over one
 // session. The caller surfaces these as warnings.
-func UnjustifiedSessions(sessions []PlannedSession, events []Event) []string {
-	g := disciplineGuidance(events)
+func UnjustifiedSessions(sessions []PlannedSession, events []Event, goals ...Goal) []string {
+	g := disciplineGuidance(events, goals...)
 	if len(g.Discouraged) == 0 {
 		return nil
 	}
@@ -144,7 +154,7 @@ func UnjustifiedSessions(sessions []PlannedSession, events []Event) []string {
 		}
 		seen[d] = true
 		warnings = append(warnings, fmt.Sprintf(
-			"plan includes %s, which no scheduled event calls for", d))
+			"plan includes %s, which no upcoming event or goal calls for", d))
 	}
 	sort.Strings(warnings)
 	return warnings
@@ -152,8 +162,8 @@ func UnjustifiedSessions(sessions []PlannedSession, events []Event) []string {
 
 // disciplineGuidanceOrNil is disciplineGuidance for the brief structs, where
 // an empty object in the JSON is noise the model has to read past.
-func disciplineGuidanceOrNil(events []Event) *DisciplineGuidance {
-	g := disciplineGuidance(events)
+func disciplineGuidanceOrNil(events []Event, goals ...Goal) *DisciplineGuidance {
+	g := disciplineGuidance(events, goals...)
 	if len(g.Discouraged) == 0 {
 		return nil
 	}

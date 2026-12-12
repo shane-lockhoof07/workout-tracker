@@ -1,0 +1,47 @@
+{
+  "id": "three-objectives",
+  "description": "A September hunt (A), an April marathon (B) and an ongoing squat goal (C).",
+  "today": "2026-12-10",
+  "athlete": "jordan",
+  "history": {
+    "run": 3,
+    "strength": 2,
+    "ruck": 1
+  },
+  "events": [
+    {
+      "name": "Elk opener",
+      "kind": "hunt",
+      "date": "2027-09-12",
+      "end_date": "2027-09-19",
+      "priority": "A"
+    },
+    {
+      "name": "April marathon",
+      "kind": "run",
+      "date": "2027-04-18",
+      "priority": "B",
+      "sub_events": [
+        {
+          "discipline": "run",
+          "distance_m": 42195
+        }
+      ]
+    }
+  ],
+  "goals": [
+    {
+      "name": "Squat bodyweight x5",
+      "kind": "performance",
+      "discipline": "strength",
+      "priority": "C"
+    }
+  ],
+  "expect": {
+    "primary": "April marathon",
+    "sports_present": [
+      "run",
+      "strength"
+    ]
+  }
+}

@@ -88,6 +88,12 @@ type ReadinessBrief struct {
 	// recommendations work within them — not "two swims a week" to someone
 	// who has said one.
 	Preferences *PlanPreferences `json:"athlete_preferences,omitempty"`
+	// Priorities is how the coming week divides between everything the
+	// athlete is working toward, and SeasonOutline which of them leads when
+	// (timeline.go). Without them, hours that went to a deadlift goal that
+	// leads until March read as a half Ironman being neglected.
+	Priorities    *WeekFocus      `json:"priorities,omitempty"`
+	SeasonOutline []OutlineWindow `json:"season_outline,omitempty"`
 }
 
 // ReadinessAssessment is the model's judgment. Numbers here are opinions about
@@ -222,26 +228,9 @@ func BuildReadinessBrief(
 	}
 
 	// Recovery over the trailing week, against a 60-day baseline.
-	if n := len(metrics); n > 0 {
-		var hrv, sleep, count float64
-		for i := n - 1; i >= 0 && i > n-8; i-- {
-			hrv += float64(metrics[i].HRVMs)
-			sleep += metrics[i].SleepH
-			count++
-		}
-		if count > 0 {
-			b.Recovery.HRV7d = int(hrv / count)
-			b.Recovery.Sleep7d = round1(sleep / count)
-		}
-		var base, bn float64
-		for i := n - 1; i >= 0 && i > n-60; i-- {
-			base += float64(metrics[i].HRVMs)
-			bn++
-		}
-		if bn > 0 {
-			b.Recovery.HRVBaseline = int(base / bn)
-		}
-	}
+	rec := recoveryFrom(metrics)
+	b.Recovery.HRV7d, b.Recovery.HRVBaseline = int(rec.HRV7d), int(rec.HRVBaseline)
+	b.Recovery.Sleep7d = rec.Sleep7d
 	if len(ev.Overall.Components) > 0 {
 		b.Recovery.ProjectedTSB = ev.Overall.Components["freshness"]
 	}

@@ -9,10 +9,12 @@ import (
 
 // Scheduled work.
 //
-// Two jobs, and the ordering between them matters: the weekly assessment reads
-// compliance and fitness, both of which come from synced activities. Running it
-// before the day's sync would assess yesterday's data and quietly report a
-// missed session that had in fact been completed.
+// Three jobs, and the ordering between them matters. The sync comes first.
+// Then, on Friday and Saturday, next week is written and checked (upkeep.go),
+// and on Sunday the week that closed is assessed. Both read compliance and
+// fitness, which come from synced activities: run before the day's sync, the
+// assessment would quietly report a missed session that had in fact been
+// completed.
 //
 // So the assessment does not run on its own timer. It runs immediately after
 // the sync that precedes it, on the day it is due — which also means a failed
@@ -197,8 +199,10 @@ func (s *Scheduler) RunDaily(uid int, now time.Time) {
 		// A failed sync means the assessment would read stale data. Better to
 		// skip it and try tomorrow than to report confidently on yesterday.
 		log.Printf("scheduler: sync failed for user %d, postponing assessment", uid)
+		s.runUpkeep(uid, false)
 		return
 	}
+	s.runUpkeep(uid, true)
 
 	if !s.assessmentDue(uid, now) {
 		return
@@ -264,6 +268,23 @@ func (s *Scheduler) runAssessment(uid int) JobRun {
 	return run
 }
 
+// runUpkeep keeps next week written (upkeep.go). After the sync, because what
+// the week should hold depends on what was done; recorded only when there was
+// something to look at.
+func (s *Scheduler) runUpkeep(uid int, synced bool) {
+	run := JobRun{Job: "plan_upkeep", UserID: uid, StartedAt: time.Now()}
+	detail, err := s.api.KeepPlan(uid, synced)
+	if err == nil && detail == "" {
+		return
+	}
+	run.FinishedAt = time.Now()
+	run.OK, run.Detail = err == nil, detail
+	if err != nil {
+		run.Err = err.Error()
+	}
+	s.record(run)
+}
+
 func (s *Scheduler) record(r JobRun) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -310,7 +331,9 @@ func (s *Scheduler) Status() map[string]any {
 		"assessment_weekday": s.AssessmentWeekday.String(),
 		"next_sync":          next,
 		"next_assessment":    nextAssessment,
-		"recent_runs":        hist,
+		"plan_upkeep": "next week is written on " + upkeepDraftDay.String() +
+			" and checked again on " + upkeepFinalDay.String(),
+		"recent_runs": hist,
 		"note": "The assessment runs immediately after that day's sync, " +
 			"so it never reads yesterday's data.",
 	}

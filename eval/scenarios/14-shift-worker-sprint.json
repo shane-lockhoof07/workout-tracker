@@ -1,0 +1,44 @@
+{
+  "id": "shift-worker-sprint",
+  "description": "Alex: rotating shifts and a first sprint triathlon in May.",
+  "today": "2026-12-10",
+  "athlete": "alex",
+  "events": [
+    {
+      "name": "Boulder Sprint Tri",
+      "kind": "triathlon_sprint",
+      "date": "2027-05-30",
+      "priority": "A",
+      "sub_events": [
+        {
+          "discipline": "swim",
+          "distance_m": 750
+        },
+        {
+          "discipline": "bike",
+          "distance_m": 20000
+        },
+        {
+          "discipline": "run",
+          "distance_m": 5000
+        }
+      ]
+    }
+  ],
+  "goals": [
+    {
+      "name": "Finish first triathlon",
+      "kind": "performance",
+      "priority": "A",
+      "event": "Boulder Sprint Tri"
+    }
+  ],
+  "expect": {
+    "primary": "Boulder Sprint Tri",
+    "sports_present": [
+      "swim",
+      "bike",
+      "run"
+    ]
+  }
+}

@@ -171,6 +171,11 @@ export const api = {
     http.post(`/admin/users/${id}/password`, { password }).then(r => r.data),
   adminAudit: (limit = 200) => http.get('/admin/audit', { params: { limit } }).then(r => r.data),
   aiSettings: () => http.get('/admin/ai').then(r => r.data),
+  // The coach's workout library, offered to the week planner as examples.
+  libraryList: () => http.get('/admin/library').then(r => r.data),
+  libraryCreate: (w) => http.post('/admin/library', w).then(r => r.data),
+  libraryUpdate: (id, w) => http.patch(`/admin/library/${id}`, w).then(r => r.data),
+  libraryDelete: (id) => http.delete(`/admin/library/${id}`).then(r => r.data),
   aiCreateProvider: (p) => http.post('/admin/ai/providers', p).then(r => r.data),
   aiUpdateProvider: (id, p) => http.patch(`/admin/ai/providers/${id}`, p).then(r => r.data),
   aiDeleteProvider: (id) => http.delete(`/admin/ai/providers/${id}`).then(r => r.data),
@@ -185,9 +190,15 @@ export const api = {
     http.get('/jobs', { params: withUser({ kind, key }) }).then(r => r.data.job),
   ackJob: (id, user = currentUser.value) =>
     http.post(`/jobs/${id}/ack`, {}, { params: { user } }).then(r => r.data),
-  startProposeWeek: (weekStart, context, proposal) =>
+  // answers: [{ question, answer }] replying to the planner's last questions.
+  startProposeWeek: (weekStart, context, proposal, answers = [], adjust = null) =>
     startJob('post', '/plan/week',
-      { week_start: weekStart, mode: 'propose', context, proposal }),
+      { week_start: weekStart, mode: 'propose', context, proposal, answers, adjust }),
+  // What the planner understands from a request, before any week is written.
+  readWeekRequest: (weekStart, context, proposal, answers = []) =>
+    http.post('/plan/week',
+      { week_start: weekStart, mode: 'read', context, proposal, answers },
+      { params: withUser() }).then(r => r.data),
   startPreviewBlock: (eventId, peakHours) =>
     startJob('get', '/blocks/preview', null,
       { event_id: eventId, peak_hours: peakHours }),
@@ -201,9 +212,12 @@ export const api = {
   // or { type: 'test', kind, archived }. Archived items stay on record but
   // leave planning, compliance, trends and load.
   archive: (body) => http.post('/archive', body, { params: withUser() }).then(r => r.data),
-  // Standing planning preferences: { sessions_per_week: {swim: {min, max}}, notes }.
+  // Standing planning preferences: { sessions_per_week: {swim: {min, max}}, notes,
+  // sport_weights: {run: 0-3}, focus_choices: [{between, choice, names}] }.
   preferences: () => http.get('/preferences', { params: withUser() }).then(r => r.data),
   savePreferences: (p) => http.put('/preferences', p, { params: withUser() }).then(r => r.data),
+  // The goal timeline: { week: this week's split, outline: [windows] }.
+  season: () => http.get('/plan/season', { params: withUser() }).then(r => r.data),
   planAudit: (eventId) =>
     http.get('/plan/audit', { params: withUser({ event_id: eventId }) }).then(r => r.data),
   // Grade an unsaved block ({ block }) or week ({ week_start, sessions })

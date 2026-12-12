@@ -1,0 +1,42 @@
+{
+  "id": "half-ironman-block",
+  "description": "Jordan's own history, a half Ironman in May and a block toward it.",
+  "today": "2026-12-10",
+  "athlete": "jordan",
+  "events": [
+    {
+      "name": "Lakeside 70.3",
+      "kind": "triathlon_70.3",
+      "date": "2027-05-16",
+      "priority": "A",
+      "sub_events": [
+        {
+          "discipline": "swim",
+          "distance_m": 1900
+        },
+        {
+          "discipline": "bike",
+          "distance_m": 90000
+        },
+        {
+          "discipline": "run",
+          "distance_m": 21100
+        }
+      ]
+    }
+  ],
+  "block": "Lakeside 70.3",
+  "expect": {
+    "primary": "Lakeside 70.3",
+    "sports_present": [
+      "swim",
+      "bike",
+      "run"
+    ],
+    "sports_absent": [
+      "ruck",
+      "hike"
+    ]
+  },
+  "goals": []
+}

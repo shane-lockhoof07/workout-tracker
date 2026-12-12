@@ -1,0 +1,191 @@
+package internal_test
+
+import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"workout-tracker/demo"
+	"workout-tracker/internal"
+)
+
+// splitApp is the app on demo data, on a Saturday, with the new planner on
+// and a model stand-in that reads every message as adj and writes a cue for
+// every part.
+func splitApp(t *testing.T, adj internal.WeekAdjust) (*internal.API, *demo.MemStore, *[]string) {
+	t.Helper()
+	var calls []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls = append(calls, r.URL.Path)
+		switch r.URL.Path {
+		case "/adjust":
+			json.NewEncoder(w).Encode(adj)
+		case "/write":
+			var body struct {
+				Brief internal.WriteRequest `json:"brief"`
+			}
+			json.NewDecoder(r.Body).Decode(&body)
+			var res internal.WriteResult
+			for _, s := range body.Brief.Sessions {
+				out := internal.WrittenSession{N: s.N, Title: "Written " + s.Sport, Why: "Because."}
+				for range s.Parts {
+					out.Parts = append(out.Parts, "Stay relaxed")
+				}
+				res.Sessions = append(res.Sessions, out)
+			}
+			json.NewEncoder(w).Encode(res)
+		default:
+			http.Error(w, "unexpected call", 500)
+		}
+	}))
+	t.Cleanup(srv.Close)
+	now := time.Date(2026, 12, 12, 9, 0, 0, 0, time.FixedZone("MST", -7*3600))
+	store := demo.NewStore(now, nil)
+	return &internal.API{S: store, Planner: internal.NewPlannerClient(srv.URL), SplitWeeks: true}, store, &calls
+}
+
+func post(t *testing.T, h http.HandlerFunc, body any, out any) {
+	t.Helper()
+	b, _ := json.Marshal(body)
+	w := httptest.NewRecorder()
+	h(w, internal.WithUser(httptest.NewRequest("POST", "/", bytes.NewReader(b)), 1))
+	if w.Code != 200 {
+		t.Fatalf("%d: %s", w.Code, w.Body)
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), out); err != nil {
+		t.Fatal(err)
+	}
+}
+
+const week = "2026-12-13"
+
+func savedWeek(t *testing.T, a *internal.API) {
+	var res struct{ Saved bool }
+	post(t, a.WeekForTest, map[string]any{"week_start": week, "mode": "commit", "replace": true}, &res)
+	if !res.Saved {
+		t.Fatal("week not saved")
+	}
+}
+
+func minutes(ss []internal.PlannedSession) (n int) {
+	for _, s := range ss {
+		n += s.DurationMin
+	}
+	return
+}
+
+// Nothing moves until the athlete has seen what was understood.
+func TestChatReadsBackThenChangesThenWrites(t *testing.T) {
+	a, _, calls := splitApp(t, internal.WeekAdjust{Volume: "more"})
+	savedWeek(t, a)
+
+	var read internal.ChatResponse
+	post(t, a.ChatForTest, internal.ChatRequest{WeekStart: week, Message: "I have extra time off"}, &read)
+	if len(read.Understood) != 1 || !strings.Contains(read.Understood[0], "bigger") || read.Adjust == nil {
+		t.Fatalf("understood %v", read.Understood)
+	}
+	if read.Reply.Proposal != nil {
+		t.Error("the week changed before it was confirmed")
+	}
+
+	*calls = nil
+	var done internal.ChatResponse
+	post(t, a.ChatForTest, internal.ChatRequest{WeekStart: week, Message: "I have extra time off",
+		Sessions: read.Sessions, Adjust: read.Adjust}, &done)
+	if len(*calls) != 0 {
+		t.Errorf("making an agreed change called the model: %v", *calls)
+	}
+	if done.Reply.Proposal == nil || len(done.Reply.Proposal.Changes) == 0 || len(done.Write) == 0 {
+		t.Fatalf("no change proposed: %+v", done.Reply)
+	}
+	if minutes(done.Sessions) <= minutes(read.Sessions) {
+		t.Error("the week did not grow")
+	}
+
+	var written internal.ChatResponse
+	post(t, a.ChatForTest, internal.ChatRequest{WeekStart: week, Sessions: done.Sessions, Write: done.Write}, &written)
+	if len(written.Sessions) != len(done.Sessions) || minutes(written.Sessions) != minutes(done.Sessions) {
+		t.Error("writing changed the plan")
+	}
+	for _, s := range written.Sessions {
+		for _, id := range done.Write {
+			if s.ID == id && !strings.Contains(s.Description, "Stay relaxed") {
+				t.Errorf("%s was not written", s.Title)
+			}
+		}
+	}
+}
+
+func TestChatAnswersAQuestionWithoutTouchingTheWeek(t *testing.T) {
+	a, _, _ := splitApp(t, internal.WeekAdjust{Volume: "same", Reply: "It sets your zones."})
+	savedWeek(t, a)
+	var res internal.ChatResponse
+	post(t, a.ChatForTest, internal.ChatRequest{WeekStart: week, Message: "Why the FTP test?"}, &res)
+	if res.Reply.Text != "It sets your zones." || res.Adjust != nil || res.Reply.Proposal != nil {
+		t.Errorf("%+v", res)
+	}
+}
+
+// The week dialog: read, then write with what was agreed.
+func TestWeekDialogConfirmsTheRequest(t *testing.T) {
+	a, _, calls := splitApp(t, internal.WeekAdjust{FreeDays: []string{"2026-12-16"}})
+	var read struct {
+		Confirm    bool
+		Understood []string
+		Adjust     internal.WeekAdjust
+	}
+	post(t, a.WeekForTest, map[string]any{"week_start": week, "mode": "read", "context": "nothing Wednesday"}, &read)
+	if !read.Confirm || len(read.Understood) != 1 || !strings.Contains(read.Understood[0], "Wednesday") {
+		t.Fatalf("%+v", read)
+	}
+	*calls = nil
+	var res struct{ Sessions []internal.PlannedSession }
+	post(t, a.WeekForTest, map[string]any{"week_start": week, "mode": "propose", "context": "nothing Wednesday",
+		"adjust": read.Adjust}, &res)
+	for _, c := range *calls {
+		if c == "/adjust" {
+			t.Error("read the request again after it was agreed")
+		}
+	}
+	if len(res.Sessions) == 0 {
+		t.Fatal("no week")
+	}
+	for _, s := range res.Sessions {
+		if s.Date == "2026-12-16" {
+			t.Errorf("%s on the free day", s.Title)
+		}
+	}
+}
+
+// Filling a block uses the same planner as writing one week.
+func TestFillingABlockUsesTheNewPlanner(t *testing.T) {
+	a, _, calls := splitApp(t, internal.WeekAdjust{})
+	block := &internal.TrainingBlock{UserID: 1, Status: "active", StartDate: "2026-12-20", EndDate: "2027-01-02",
+		Weeks: []internal.BlockWeek{
+			{Index: 1, WeekStart: "2027-03-07", Phase: "build", Hours: 7},
+			{Index: 2, WeekStart: "2027-03-14", Phase: "build", Hours: 7.5},
+		}}
+	res := a.FillForTest(1, block, 0)
+	if res.WeeksFilled != 2 || res.Stubbed {
+		t.Fatalf("%+v", res)
+	}
+	for _, c := range *calls {
+		if c != "/write" {
+			t.Errorf("filling called %s", c)
+		}
+	}
+	for i, w := range res.PerWeek {
+		if want := block.Weeks[i].Hours; w.Hours < want-0.6 || w.Hours > want+0.6 {
+			t.Errorf("week %d: %.1f h, the block says %.1f", i+1, w.Hours, want)
+		}
+	}
+	for _, s := range res.Sessions {
+		if s.TestKind == "" && !strings.Contains(s.Description, "Stay relaxed") {
+			t.Errorf("%s was not written up", s.Title)
+		}
+	}
+}

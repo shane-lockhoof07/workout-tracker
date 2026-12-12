@@ -15,7 +15,7 @@ from typing import Any
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
-from . import prompts, providers
+from . import prompts, providers, split
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger(__name__)
@@ -307,10 +307,13 @@ def week(req: WeekRequest) -> dict[str, Any]:
     which, and the system prompt treats them differently — maintenance is not
     a small build.
     """
+    # Only the rules this athlete's situation calls for; see WEEK_SECTIONS.
+    system, rules = prompts.week_system(req.brief)
+    log.info("week prompt: %d sections (%s)", len(rules), ", ".join(rules))
     try:
         result = providers.call(
             ai=req.ai, route="week",
-            system=prompts.WEEK_SYSTEM,
+            system=system,
             prompt="Write this week.\n\n" + json.dumps(req.brief, indent=2),
             schema=prompts.WEEK_SCHEMA,
             max_tokens=week_budget(req.brief),
@@ -321,7 +324,43 @@ def week(req: WeekRequest) -> dict[str, Any]:
     return {
         **result.data,
         **providers.meta(result),
+        # Which rule sections were sent, so a surprising week can be traced
+        # to a rule that was (or was not) in the prompt.
+        "prompt_rules": rules,
     }
+
+
+class BriefRequest(BaseModel):
+    ai: dict[str, Any] | None = None
+    brief: dict[str, Any]
+
+
+@app.post("/write")
+def write(req: BriefRequest) -> dict[str, Any]:
+    """Write up sessions whose day, sport, length and intensity are fixed."""
+    n = len(req.brief.get("sessions") or [])
+    return _split_call("week", split.WRITE_SYSTEM, split.WRITE_SCHEMA,
+                       "Write up these sessions.", req, 600 + 350 * n)
+
+
+@app.post("/adjust")
+def adjust(req: BriefRequest) -> dict[str, Any]:
+    """Read the athlete's message as changes to the week."""
+    return _split_call("chat", split.ADJUST_SYSTEM, split.adjust_schema(req.brief),
+                       "Turn this message into changes.", req, 600)
+
+
+def _split_call(route: str, system: str, schema: dict[str, Any], ask: str,
+                req: BriefRequest, max_tokens: int) -> dict[str, Any]:
+    try:
+        result = providers.call(
+            ai=req.ai, route=route, system=system, schema=schema,
+            prompt=ask + "\n\n" + json.dumps(req.brief, ensure_ascii=False),
+            max_tokens=max_tokens,
+        )
+    except Exception as e:  # noqa: BLE001 — Go keeps its own structure and text
+        raise HTTPException(503, f"split planner unavailable: {e}") from e
+    return {**result.data, **providers.meta(result)}
 
 
 class RevisionRequest(BaseModel):
