@@ -22,6 +22,16 @@ function storedUser() {
 
 // The signed-in account ({ id, username, name, admin }), or null.
 export const me = ref(null)
+// Who was last signed in on this device, for opening the app with no signal.
+// Only names the account: every request is still checked by the server.
+const ME_KEY = 'workout-tracker.me'
+watch(me, (v) => {
+  try {
+    if (v) localStorage.setItem(ME_KEY, JSON.stringify(v))
+    else localStorage.removeItem(ME_KEY)
+  } catch { /* not fatal */ }
+})
+
 // Set when the server answers 401: the app shows the sign-in page.
 export const signedOut = ref(false)
 
@@ -140,7 +150,16 @@ export const api = {
       if (!currentUser.value) currentUser.value = data.id
       return data
     } catch (e) {
-      if (e.response?.status === 401) return null
+      if (e.response?.status === 401) {
+        try { localStorage.removeItem(ME_KEY) } catch { /* not fatal */ }
+        return null
+      }
+      // No answer at all, or no server behind the proxy: carry on as whoever
+      // was signed in here, so a workout in progress can be reached.
+      if (!e.response || e.response.status >= 502) {
+        try { me.value = JSON.parse(localStorage.getItem(ME_KEY)) } catch { /* sign in */ }
+        if (me.value) return me.value
+      }
       throw e
     }
   },
@@ -242,6 +261,14 @@ export const api = {
     http.patch(`/activities/${id}`, body, { params: withUser() }).then(r => r.data),
   load: (days) => http.get('/load', { params: withUser({ days }) }).then(r => r.data),
   fitness: (days) => http.get('/fitness', { params: withUser({ days }) }).then(r => r.data),
+  // Logging a workout on the phone: always about `user`, the person signed in.
+  workouts: (user) => http.get('/workouts', { params: { user }, timeout: 15000 }).then(r => r.data),
+  workoutPlan: (user, sessionID) =>
+    http.get('/workouts/plan', { params: { user, session_id: sessionID || undefined }, timeout: 15000 }).then(r => r.data),
+  saveWorkout: (user, w) => http.put(`/workouts/${w.id}`, w, { params: { user }, timeout: 20000 }).then(r => r.data),
+  discardWorkout: (user, id) => http.delete(`/workouts/${id}`, { params: { user } }).then(r => r.data),
+  matchWorkout: (user, id, activityID) =>
+    http.post(`/workouts/${id}/match`, { activity_id: activityID }, { params: { user } }).then(r => r.data),
   schedule: (from, to, archived = false) =>
     http.get('/schedule', {
       params: withUser({ from, to, archived: archived ? 'include' : undefined }),
@@ -331,6 +358,13 @@ export const api = {
   onboardingComplete: (sessions, summary, block) =>
     http.post('/onboarding/complete', { sessions, summary, block },
       { params: withUser() }).then(r => r.data),
+  // Withings is always your own: the server refuses anyone else's.
+  withingsStatus: (user) => http.get('/withings/status', { params: { user } }).then(r => r.data),
+  withingsStart: (user) => http.post('/withings/start', {}, { params: { user } }).then(r => r.data),
+  withingsFinish: (user, code, state) =>
+    http.post('/withings/finish', { code, state }, { params: { user }, timeout: 60000 }).then(r => r.data),
+  withingsSync: (user) => http.post('/withings/sync', {}, { params: { user }, timeout: 60000 }).then(r => r.data),
+  withingsDisconnect: (user) => http.post('/withings/disconnect', {}, { params: { user } }).then(r => r.data),
   garminStatus: () => http.get('/garmin/status', { params: withUser() }).then(r => r.data),
   garminLogin: (email, password) =>
     http.post('/garmin/login', { email, password }, { params: withUser() }).then(r => r.data),

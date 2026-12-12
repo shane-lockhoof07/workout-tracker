@@ -1,6 +1,8 @@
 <script setup>
 import { onMounted, ref } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { api, errorText, me } from '../lib/api'
+import { dateLabel, toPounds } from '../lib/format'
 
 // Your own account: password, sessions, devices, and this month's AI spend.
 // Devices and usage here are always your own, whoever you are viewing.
@@ -61,8 +63,52 @@ async function removeDevice(d) {
   try { await api.deleteDevice(me.value.id, d.id); loadDevices() } catch (e) { devMsg.value = errorText(e) }
 }
 
+// The scale. Connecting leaves for Withings' own page and comes back here with
+// a code in the address, which works once and for seconds.
+const route = useRoute()
+const router = useRouter()
+const scale = ref(null)
+const scaleBusy = ref(false)
+const scaleMsg = ref(null)
+
+async function loadScale() {
+  try { scale.value = await api.withingsStatus(me.value.id) } catch { /* the card stays hidden */ }
+}
+async function onScale(work, done) {
+  scaleBusy.value = true
+  scaleMsg.value = null
+  try {
+    const r = await work()
+    if (done) scaleMsg.value = { type: 'success', text: done(r) }
+  } catch (e) {
+    scaleMsg.value = { type: 'error', text: errorText(e) }
+  } finally { scaleBusy.value = false }
+  loadScale()
+}
+const weighIns = (r) => r.days ? `Read ${r.days} ${r.days === 1 ? 'day' : 'days'} of weigh-ins.` : 'No weigh-ins found yet.'
+const connectScale = () => onScale(async () => {
+  window.location.assign((await api.withingsStart(me.value.id)).url)
+})
+const syncScale = () => onScale(() => api.withingsSync(me.value.id), weighIns)
+function disconnectScale() {
+  if (!confirm('Disconnect Withings? Weights already here are kept.')) return
+  onScale(() => api.withingsDisconnect(me.value.id))
+}
+async function finishScale() {
+  const { withings_code: code, withings_state: state, withings_error: refused } = route.query
+  if (!code && !refused) return loadScale()
+  router.replace({ path: '/account' })
+  if (refused) {
+    scaleMsg.value = { type: 'info', text: 'Withings was not connected.' }
+    return loadScale()
+  }
+  await onScale(() => api.withingsFinish(me.value.id, code, state), r => `Connected. ${weighIns(r)}`)
+}
+const weight = (kg) => me.value?.units === 'metric' ? `${kg.toFixed(1)} kg` : `${toPounds(kg).toFixed(1)} lb`
+
 const usage = ref(null)
 onMounted(async () => {
+  finishScale()
   loadDevices()
   try { usage.value = await api.aiUsage(me.value.id) } catch { /* optional */ }
 })
@@ -101,6 +147,25 @@ const fmt = (d) => d ? new Date(d).toLocaleString() : 'never'
       </p>
       <v-btn variant="tonal" @click="logoutEverywhere">Sign out everywhere else</v-btn>
       <span v-if="everywhereMsg" class="ml-3 text-body-2">{{ everywhereMsg }}</span>
+    </v-card>
+
+    <v-card v-if="scale?.configured || scaleMsg" class="mb-6 pa-4" color="surface" border>
+      <h2 class="text-subtitle-1 mb-2">Withings scale</h2>
+      <p class="text-body-2 text-medium-emphasis mb-3">
+        <template v-if="scale?.signed_out">Withings has signed you out, so new weigh-ins are not arriving.</template>
+        <template v-else-if="scale?.connected">
+          Connected. Your weight is read every hour during the day.
+          <template v-if="scale.last_date">Latest: {{ weight(scale.last_weight_kg) }}, {{ dateLabel(scale.last_date) }}.</template>
+        </template>
+        <template v-else>Uses your weigh-ins for ruck load and power-to-weight.</template>
+      </p>
+      <div class="d-flex ga-2 flex-wrap">
+        <v-btn v-if="!scale?.connected || scale?.signed_out" color="primary" variant="flat" :loading="scaleBusy"
+          @click="connectScale">Connect Withings</v-btn>
+        <v-btn v-else variant="tonal" :loading="scaleBusy" @click="syncScale">Sync now</v-btn>
+        <v-btn v-if="scale?.connected" variant="text" :disabled="scaleBusy" @click="disconnectScale">Disconnect</v-btn>
+      </div>
+      <v-alert v-if="scaleMsg" :type="scaleMsg.type" variant="tonal" density="compact" class="mt-3">{{ scaleMsg.text }}</v-alert>
     </v-card>
 
     <v-card class="mb-6 pa-4" color="surface" border>

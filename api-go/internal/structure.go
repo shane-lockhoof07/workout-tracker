@@ -745,6 +745,7 @@ func writeTemplate(b WeekBrief, purpose string, s *PlannedSession) {
 			brickMinutes(s.DurationMin))
 	}
 	s.Description = partsText(parts, nil)
+	s.Blocks = strengthBlocks(b, *s)
 	if s.Venue == "" || s.Sport == "run" {
 		s.Venue = sessionVenue(b, *s)
 	}

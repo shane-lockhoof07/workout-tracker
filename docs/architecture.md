@@ -209,6 +209,33 @@ polls through the day; the weekly readiness assessment runs only after that
 day's sync, so it never judges yesterday's data. A file import (`.fit`, CSV,
 or a full export `.zip`) is the fallback when Garmin's sign-in changes.
 
+**Withings.** `service-garmin` also reads body weight from Withings scales
+(`app/withings.py`), since it is the service with internet access and the token
+volume. Its client secret and tokens stay there. Weights are read after each
+Garmin sync and merged into the same daily metrics, one a day, skipping
+readings the scale could not place with one person.
+
+## Logging a workout on the phone
+
+Strength workouts are logged on the phone (`views/Workout.vue`) while the watch
+records time and heart rate. The planned sets are filled in from the session's
+blocks; where the plan has no weight, last time's is offered.
+
+- **Saving.** Every tap is kept in the browser's storage, then sent
+  (`lib/workout.js`). The phone picks the workout's id and counts its changes,
+  so a repeated or late save is harmless. `public/sw.js` keeps the page itself,
+  never API data, so the app opens without signal.
+- **One workout, two recordings.** A finished log becomes an activity. It joins
+  the watch's strength recording if the two overlap for half of the shorter or
+  start within 20 minutes, whichever arrives first (`internal/workouts.go`).
+  The phone's sets always win, over re-syncs too; time, heart rate and load are
+  the watch's. If it could be more than one, or none is close, the app asks.
+- **Against the plan.** The session is completed, or modified when too few of
+  the planned sets were done.
+
+`trainingLock` serialises whatever replaces an athlete's list of activities, so
+a workout finished during a sync is not lost.
+
 ## Devices
 
 The smart water coaster (a load-cell coaster that logs drinks) posts to a

@@ -16,13 +16,14 @@ from typing import Any
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from pydantic import BaseModel
 
-from . import importer
+from . import importer, withings
 from .client import TOKEN_ROOT, GarminClient
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger(__name__)
 
 app = FastAPI(title="service-garmin")
+app.include_router(withings.router)
 
 # One session per user, not one per service.
 #

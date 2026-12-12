@@ -194,6 +194,8 @@ func (s *Scheduler) RunDaily(uid int, now time.Time) {
 	log.Printf("scheduler: daily run starting for user %d", uid)
 	syncRun := s.runSync(uid)
 	s.record(syncRun)
+	// After Garmin, so the scale's own reading wins over a copy of it.
+	s.runWithings(uid, 30)
 
 	if !syncRun.OK {
 		// A failed sync means the assessment would read stale data. Better to
@@ -407,6 +409,7 @@ func (s *Scheduler) RunPoll(uid int, now time.Time) {
 	}
 	added, updated, metrics, linked, err := s.api.syncGarmin(uid, days)
 	run.FinishedAt = time.Now()
+	s.runWithings(uid, days)
 	if err != nil {
 		run.Err = err.Error()
 		s.record(run)

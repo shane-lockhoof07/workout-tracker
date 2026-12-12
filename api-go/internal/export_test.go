@@ -10,3 +10,15 @@ func (a *API) WeekForTest(w http.ResponseWriter, r *http.Request) { a.generateWe
 func (a *API) FillForTest(uid int, b *TrainingBlock, weeks int) FillBlockResult {
 	return a.fillBlock(uid, b, nil, weeks)
 }
+
+func (a *API) WorkoutsPage(w http.ResponseWriter, r *http.Request) { a.workouts(w, r) }
+func (a *API) WorkoutPlan(w http.ResponseWriter, r *http.Request)  { a.workoutPlan(w, r) }
+func (a *API) SaveWorkout(w http.ResponseWriter, r *http.Request)  { a.saveWorkout(w, r) }
+func (a *API) MatchWorkout(w http.ResponseWriter, r *http.Request) { a.matchWorkout(w, r) }
+func (a *API) SyncGarmin(uid, days int) (int, int, int, int, error) {
+	return a.syncGarmin(uid, days)
+}
+func (a *API) SyncWithings(uid, days int) (int, error) { return a.syncWithings(uid, days) }
+func (a *API) WithingsCallback(w http.ResponseWriter, r *http.Request) {
+	a.withingsCallback(w, r)
+}

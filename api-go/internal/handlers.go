@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"workout-tracker/internal/ai"
 )
@@ -138,6 +139,9 @@ type API struct {
 	// Library is the coach's workout library, offered to the week planner
 	// as examples. See library.go.
 	Library LibraryStore
+	// Workouts holds workouts logged on the phone. See workouts.go.
+	Workouts WorkoutStore
+	training sync.Map // user id -> *sync.Mutex; see trainingLock
 }
 
 // redactor builds a per-request redactor. Constructed per call rather than
@@ -1211,6 +1215,7 @@ type eventPayload struct {
 // Splitting the two means the nightly job and a curious user run the same code.
 func (a *API) reconcile(w http.ResponseWriter, r *http.Request) {
 	uid := userID(r)
+	defer a.trainingLock(uid)()
 	now := a.S.Now()
 
 	from := now.AddDate(0, 0, -28)
@@ -1258,6 +1263,7 @@ func (a *API) reconcile(w http.ResponseWriter, r *http.Request) {
 // authoritative and the auto-matcher never overrides it.
 func (a *API) link(w http.ResponseWriter, r *http.Request) {
 	uid := userID(r)
+	defer a.trainingLock(uid)()
 	var body struct {
 		ActivityID       int  `json:"activity_id"`
 		PlannedSessionID int  `json:"planned_session_id"`
@@ -1953,7 +1959,10 @@ func (a *API) syncGarmin(uid, days int) (added, updated, metrics, linked int, er
 	}
 
 	refs := a.S.Refs(uid)
+	unlock := a.trainingLock(uid)
+	defer unlock()
 	existing := a.S.Activities(uid)
+	phone := a.phoneActivities(uid)
 	// Built from the stored activities rather than an in-memory map, so a
 	// restart does not lose the mapping and re-add everything as new. Scoped
 	// to this user by construction.
@@ -2017,6 +2026,9 @@ func (a *API) syncGarmin(uid, days int) (added, updated, metrics, linked int, er
 				conv.LinkSource = existing[i].LinkSource
 				conv.LinkConfidence = existing[i].LinkConfidence
 				conv.Archived = existing[i].Archived
+				if phone[existing[i].ID] {
+					conv.Name = existing[i].Name
+				}
 				if hasUserEdits(existing[i].StrengthSets) {
 					conv.StrengthSets = existing[i].StrengthSets
 				}
@@ -2036,6 +2048,11 @@ func (a *API) syncGarmin(uid, days int) (added, updated, metrics, linked int, er
 			}
 			continue
 		}
+		// The watch's side of a workout logged on the phone.
+		if joinWatch(existing, conv, phone) {
+			updated++
+			continue
+		}
 		conv.ID = a.S.NextID()
 		conv.GarminActivityID = ga.GarminActivityID
 		// Index it either way, so a repeat within this same batch is caught.
@@ -2049,6 +2066,7 @@ func (a *API) syncGarmin(uid, days int) (added, updated, metrics, linked int, er
 
 	SortActivities(existing)
 	a.S.SetActivities(uid, existing)
+	unlock() // the next call waits on Garmin
 
 	if daily, derr := a.Garmin.Daily(uid, days); derr == nil {
 		metrics = a.mergeDaily(uid, daily)
@@ -2056,6 +2074,8 @@ func (a *API) syncGarmin(uid, days int) (added, updated, metrics, linked int, er
 
 	// Reconcile immediately: newly ingested activities should resolve their
 	// planned sessions without waiting for anything else.
+	defer a.trainingLock(uid)()
+	existing = a.S.Activities(uid) // a workout may have been finished meanwhile
 	now := a.S.Now()
 	sessions := a.S.Sessions(uid)
 	fromS := now.AddDate(0, 0, -days).Format("2006-01-02")
@@ -2209,7 +2229,10 @@ func (a *API) garminBackfill(w http.ResponseWriter, r *http.Request) {
 	}
 
 	refs := a.S.Refs(uid)
+	unlock := a.trainingLock(uid)
+	defer unlock()
 	existing := a.S.Activities(uid)
+	phone := a.phoneActivities(uid)
 	seen := map[int64]bool{}
 	// Sport plus start time as well as the id, for the same reason as the
 	// sync path: Garmin does not always return the same id for a session it
@@ -2235,7 +2258,7 @@ func (a *API) garminBackfill(w http.ResponseWriter, r *http.Request) {
 		// Second check, after conversion, because the key needs the parsed
 		// sport and start time.
 		key := activityKey(conv.Sport, conv.StartTime)
-		if seenKey[key] {
+		if seenKey[key] || joinWatch(existing, conv, phone) {
 			continue
 		}
 		conv.ID = a.S.NextID()
@@ -2249,6 +2272,7 @@ func (a *API) garminBackfill(w http.ResponseWriter, r *http.Request) {
 	}
 	SortActivities(existing)
 	a.S.SetActivities(uid, existing)
+	unlock()
 
 	status, _ := a.Garmin.Status(uid)
 	writeJSON(w, 200, map[string]any{
@@ -2303,8 +2327,10 @@ func (a *API) garminImport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	defer a.trainingLock(uid)()
 	refs := a.S.Refs(uid)
 	existing := a.S.Activities(uid)
+	phone := a.phoneActivities(uid)
 	byGarmin := map[int64]bool{}
 	for _, x := range existing {
 		if x.GarminActivityID != 0 {
@@ -2331,7 +2357,7 @@ func (a *API) garminImport(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		key := conv.Sport + conv.StartTime.Format(time.RFC3339)
-		if seen[key] {
+		if seen[key] || joinWatch(existing, conv, phone) {
 			dupes++
 			continue
 		}
@@ -3923,6 +3949,9 @@ func (a *API) editSession(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.Sport != nil {
 		s.Sport = *body.Sport
+		if s.Sport != "strength" {
+			s.Blocks = nil
+		}
 	}
 	if body.Intensity != nil {
 		s.Intensity = *body.Intensity

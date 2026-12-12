@@ -8,6 +8,7 @@ import './style.css'
 import App from './App.vue'
 import Dashboard from './views/Dashboard.vue'
 import Schedule from './views/Schedule.vue'
+import Workout from './views/Workout.vue'
 import Combined from './views/Combined.vue'
 import Activities from './views/Activities.vue'
 import Readiness from './views/Readiness.vue'
@@ -50,6 +51,7 @@ const router = createRouter({
     { path: '/setup', component: Onboarding, name: 'Setup' },
     { path: '/dashboard', component: Dashboard, name: 'Dashboard' },
     { path: '/schedule', component: Schedule, name: 'Schedule' },
+    { path: '/workout', component: Workout, name: 'Workout' },
     { path: '/combined', component: Combined, name: 'Combined' },
     { path: '/activities', component: Activities, name: 'Activities' },
     { path: '/readiness', component: Readiness, name: 'Readiness' },
@@ -78,5 +80,11 @@ router.beforeEach(async (to) => {
   if (!me.value) return { path: '/login', query: { next: to.fullPath } }
   return true
 })
+
+// Opens the app without signal (public/sw.js). Built pages only: in dev it
+// would hide changes.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`).catch(() => {})
+}
 
 createApp(App).use(router).use(vuetify).mount('#app')

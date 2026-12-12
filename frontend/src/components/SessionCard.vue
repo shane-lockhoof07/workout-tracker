@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { sport, mins, distance, elevation, STATUS, venue, BLOCK_KINDS, weekdayName } from '../lib/format'
+import { currentUser, me } from '../lib/api'
 import { parseSteps, proseToSteps } from '../lib/steps'
 
 const props = defineProps({
@@ -14,6 +15,10 @@ const props = defineProps({
 
 const sp = computed(() => sport(props.session.sport))
 const st = computed(() => STATUS[props.session.status] || STATUS.planned)
+// Lifting still to do, for the person signed in, opens on the workout screen.
+const canStart = computed(() => props.session.sport === 'strength' && props.session.id &&
+  ['planned', 'missed'].includes(props.session.status) && !props.session.archived &&
+  currentUser.value === me.value?.id && Math.abs(new Date(props.session.date + 'T12:00:00') - Date.now()) < 2 * 86400000)
 const dim = computed(() => ['missed', 'completed'].includes(props.session.status))
 const vn = computed(() => venue(props.session.venue))
 const blocks = computed(() => props.session.blocks || [])
@@ -115,6 +120,11 @@ const desc = computed(() => {
         <template v-if="actual.avg_hr"> · {{ actual.avg_hr }} bpm</template>
       </span>
     </div>
+
+    <v-btn
+      v-if="canStart" :to="`/workout?session=${session.id}`" block size="small" variant="tonal" color="primary"
+      prepend-icon="mdi-play" class="mt-2" @click.stop
+    >Start</v-btn>
 
     <template v-if="expanded">
       <!-- The session as steps. A description read mid-workout on a phone

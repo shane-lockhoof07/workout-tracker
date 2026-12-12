@@ -18,6 +18,7 @@ const isDemo = computed(() => health.value ? health.value.mode === 'demo' : fals
 const baseNav = [
   { to: '/dashboard', icon: 'mdi-view-dashboard-outline', label: 'Dashboard' },
   { to: '/schedule', icon: 'mdi-calendar-month-outline', label: 'Schedule' },
+  { to: '/workout', icon: 'mdi-dumbbell', label: 'Workout' },
   { to: '/combined', icon: 'mdi-account-multiple-outline', label: 'Both users' },
   { to: '/activities', icon: 'mdi-format-list-bulleted', label: 'Activities' },
   { to: '/readiness', icon: 'mdi-chart-arc', label: 'Readiness' },
@@ -134,12 +135,11 @@ watch(() => route.path, () => { mobileOpen.value = false })
     </template>
     <template v-else>
     <v-app-bar flat density="comfortable" color="surface" border>
-      <v-app-bar-nav-icon
-        :icon="mobile ? 'mdi-menu' : (rail ? 'mdi-menu' : 'mdi-menu-open')"
-        @click="toggleNav"
-      >
-        <v-tooltip activator="parent" location="bottom">
-          {{ mobile ? 'Menu' : (rail ? 'Expand sidebar' : 'Collapse sidebar') }}
+      <v-app-bar-nav-icon :aria-label="mobile ? 'Menu' : 'Sidebar'" @click="toggleNav">
+        <!-- In the slot: the tooltip beside it replaces an `icon` prop. -->
+        <v-icon :icon="mobile || rail ? 'mdi-menu' : 'mdi-menu-open'" />
+        <v-tooltip v-if="!mobile" activator="parent" location="bottom">
+          {{ rail ? 'Expand sidebar' : 'Collapse sidebar' }}
         </v-tooltip>
       </v-app-bar-nav-icon>
 
