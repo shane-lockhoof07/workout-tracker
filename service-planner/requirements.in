@@ -4,7 +4,7 @@ anthropic==1.4.0
 google-genai==2.22.0
 openai==3.8.0
 
-fastapi==0.115.5
+fastapi==0.168.0
 uvicorn[standard]==0.32.1
 # Left unpinned: the provider SDKs each carry their own pydantic floor, and
 # pinning a version here conflicted with them. FastAPI needs it either way.
