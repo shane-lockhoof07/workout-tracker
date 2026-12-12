@@ -67,7 +67,8 @@ spec:
             - { name: OUTBOUND_ALLOW_HOSTS, value: "" }
             # Optional: model-hub, the household GPU queue. With its app token
             # (model-hub client-add workout-tracker --role app) in the secret,
-            # Ollama providers' calls queue there instead of going direct.
+            # every AI route runs on the local model through its queue, unless
+            # the app's settings (Admin > AI) choose another provider.
             - { name: MODELHUB_URL, value: "http://api.model-hub.svc.cluster.local:8080" }
             - name: MODELHUB_TOKEN
               valueFrom:
@@ -77,7 +78,7 @@ spec:
             - name: WT_MASTER_KEYS
               valueFrom:
                 secretKeyRef: { name: workout-api, key: master-keys, optional: true }
-            # Optional: answers AI routes that have no provider in the app.
+            # Optional: used only by AI routes set to a Claude model in the app.
             - name: ANTHROPIC_API_KEY
               valueFrom:
                 secretKeyRef: { name: workout-api, key: anthropic-api-key, optional: true }

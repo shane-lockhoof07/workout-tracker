@@ -15,7 +15,8 @@ func TestOllamaIsAKind(t *testing.T) {
 func TestHubPriority(t *testing.T) {
 	for route, want := range map[string]string{"week": "interactive", "chat": "interactive",
 		"onboard": "interactive", "block": "interactive", "assessment": "bulk",
-		"revision": "bulk", "prediction": "bulk"} {
+		"revision": "bulk", "prediction": "bulk",
+		"week" + Background: "bulk"} {
 		if got := HubPriority(route); got != want {
 			t.Errorf("%s: got %s, want %s", route, got, want)
 		}

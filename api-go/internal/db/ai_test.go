@@ -42,8 +42,15 @@ func TestAttemptsResolve(t *testing.T) {
 		t.Fatalf("unknown route: %v", err)
 	}
 
-	// The environment key keeps a fresh deployment working.
+	// The environment key alone is not a choice to pay.
 	t.Setenv("ANTHROPIC_API_KEY", "env-key-1234567890") // gitleaks:allow (test value)
+	if specs, err := a.AI.Attempts(ctx, "assessment"); !errors.Is(err, ai.ErrNotConfigured) {
+		t.Fatalf("the key was used without being chosen: %+v %v", specs, err)
+	}
+	// Naming a Claude model is.
+	if err := a.AI.SaveRoute(ctx, ai.Route{Route: "assessment", Model: "claude-opus-5-5"}); err != nil {
+		t.Fatal(err)
+	}
 	specs, err := a.AI.Attempts(ctx, "assessment")
 	if err != nil || len(specs) != 1 || specs[0].Model != "claude-opus-5-5" || specs[0].Effort != "high" ||
 		specs[0].Source != "environment" {
@@ -109,6 +116,9 @@ func TestSpendLimitStopsCalls(t *testing.T) {
 	a.Planner.OnUsage = a.RecordPlannerUsage
 	a.Planner.Resolve = a.ResolveAI
 
+	if err := a.AI.SaveRoute(ctx, ai.Route{Route: "block", Model: "claude-opus-5-5"}); err != nil {
+		t.Fatal(err)
+	}
 	if err := a.AI.SetUserLimit(ctx, 2, 100); err != nil { // $1
 		t.Fatal(err)
 	}
@@ -125,6 +135,14 @@ func TestSpendLimitStopsCalls(t *testing.T) {
 	if _, err := a.Planner.DesignBlock(map[string]any{}); !errors.Is(err, ai.ErrOverLimit) {
 		t.Fatalf("over the limit: %v", err)
 	}
+	// A local model is free, so the limit does not stop it.
+	a.AI.Hub = &ai.Hub{URL: "http://hub:8080", Token: "mh_test"}
+	if got, err := a.ResolveAI("week"); err != nil {
+		t.Errorf("local over the limit: %v", err)
+	} else if specs := got.(map[string]any)["attempts"].([]ai.Spec); len(specs) != 1 || specs[0].Kind != ai.KindOllama {
+		t.Errorf("local over the limit: %+v", specs)
+	}
+	a.AI.Hub = nil
 	// Another user is unaffected.
 	a.Usage.Set(1)
 	if _, err := a.Planner.DesignBlock(map[string]any{}); err != nil {
@@ -229,6 +247,36 @@ func TestAdminAIAPI(t *testing.T) {
 		t.Errorf("audit log: %s", b)
 	}
 	_ = time.Now
+}
+
+// Nobody chose anything: every route runs locally, even with a paid key around.
+func TestEveryRouteDefaultsToALocalModel(t *testing.T) {
+	a, _ := aiFixture(t)
+	ctx := context.Background()
+	t.Setenv("ANTHROPIC_API_KEY", "env-key-1234567890") // gitleaks:allow (test value)
+	key := fakeKey
+	a.AI.SaveProvider(ctx, 0, ai.ProviderInput{Name: "Anthropic", Kind: ai.KindAnthropic, APIKey: &key})
+	check := func(how string, hub bool) {
+		t.Helper()
+		for _, route := range ai.RouteNames() {
+			specs, err := a.AI.Attempts(ctx, route)
+			if err != nil || len(specs) != 1 || specs[0].Kind != ai.KindOllama || specs[0].Model != ai.LocalModel ||
+				specs[0].Effort != ai.LocalEffort || specs[0].APIKey != "" || (specs[0].Hub != nil) != hub {
+				t.Errorf("%s, %s: %+v %v", how, route, specs, err)
+			}
+		}
+	}
+	a.AI.Hub = &ai.Hub{URL: "http://hub:8080", Token: "mh_test"}
+	check("model-hub", true)
+	a.AI.Hub = nil
+	pid, err := a.AI.SaveProvider(ctx, 0, ai.ProviderInput{Name: "GPU", Kind: ai.KindOllama})
+	if err != nil {
+		t.Fatal(err)
+	}
+	check("an Ollama provider", false)
+	// Chosen outright with no model named, it is still a local model's name.
+	a.AI.SaveRoute(ctx, ai.Route{Route: "week", ProviderID: &pid})
+	check("chosen", false)
 }
 
 // An Ollama provider needs no key, and with model-hub set up its calls carry

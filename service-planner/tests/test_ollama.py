@@ -121,6 +121,13 @@ def test_hub_request_withdrawn_past_the_deadline():
     assert fake.calls[-1][0] == "DELETE"
 
 
+def test_a_model_held_for_tonight_is_not_waited_for():
+    fake = FakeHub([{"id": 7, "state": "queued", "held": "big_model_window"}])
+    with pytest.raises(RuntimeError, match="big_model_window"):
+        hub_run(fake)  # the clock never moves
+    assert [c[0] for c in fake.calls] == ["POST", "GET", "DELETE"]
+
+
 def test_hub_parsed_only_when_complete():
     assert Spec.parse({"kind": "ollama", "model": "m", "hub": {"url": "http://h/"}}).hub is None
     s = Spec.parse({"kind": "ollama", "model": "m",

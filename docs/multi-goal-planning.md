@@ -10,10 +10,10 @@ the planner is going from there and records what has been built.
 
 ## 1. The problem
 
-A training block today is built around **one event**
-(`BuildBlock(user, ev, …)` in `api-go/internal/block.go`). Everything else the
-athlete wants is described to the model in prose (upcoming events, goals,
-preferences) and the model is left to weigh it. That has two failures:
+This section describes the planner as it was when this work started. A training
+block was built around **one event**. Everything else the
+athlete wanted was described to the model in prose (upcoming events, goals,
+preferences) and the model was left to weigh it. That had two failures:
 
 - **The structure is the model's guess.** With a 500 lb deadlift goal on 31 March
   and a half Ironman on 31 August, which matters this week, and by how much? The
@@ -54,7 +54,7 @@ with *n* weeks left until the objective's date:
 |---|---|
 | *n* > lead time | `prep`: general base, low cost, keeps the objective alive |
 | taper < *n* ≤ lead | `build`, then `peak` over the last third of the build |
-| *n* ≤ taper | `taper` |
+| the last *taper* weeks, race week included | `taper` |
 | Ongoing (no date) | `ongoing` |
 
 ### Who leads
@@ -228,18 +228,62 @@ person judging session quality) is not built.
 | 3 | `priorities` and `season_outline` in the week brief, a prompt section for them, focus-share warnings | Done |
 | 4 | Season outline shown on the Goals page | Done |
 | 5 | Evaluation scenarios and scorer; built-in baseline | Done |
-| 5a | Timeline in the block, assessment and revision prompts, not only the week | Planned |
+| 5a | Timeline in the block, assessment and revision prompts, not only the week | Done |
 | 5b | First model runs on the evaluation set (local GPU); results in `eval/README.md` | Done |
 | 5c | `ollama` provider kind, routed through model-hub's GPU queue when configured | Done |
 | 5d | Go measures each model-written week and sends it back once when hours, windows or split are off | Done |
-| 6 | Blocks driven by the timeline instead of one event (hours and phases from the timeline) | Planned |
-| 7 | Specialist per-sport calls plus coordinator, behind a setting, compared on the evaluation set | Planned |
-| 8 | Per-sport adapters for local models, trained on accepted weeks | Planned |
+| 5e | Benchmarks: blocks schedule field tests and record a frozen prediction; results judged against it with adherence | Done |
+| 5f | Multi-week evaluation: weeks written in a row, done as written, graded together (recovery, ramp, load, taper, race-day form) | Done |
+| 5g | Nightly upkeep: next week written on Friday, checked and if need be rewritten on Saturday, its hours eased after a bad week | Done |
+| 5i | Split planner: Go fixes the week and its sets, the model coaches it and reads changes, which the athlete confirms; on in the app and for block filling | Done |
+| 5h | Fit the benchmark rates to each athlete from their predictions and results | Done; load model left as it is (below) |
+| 6 | Blocks driven by the timeline instead of one event (hours and phases from the timeline) | Done |
+| 7 | Specialist per-sport calls plus coordinator, behind a setting, compared on the evaluation set | Dropped: replaced by 5i |
+| 8 | Per-sport adapters for local models, trained on accepted weeks | Not now: no training data yet |
 
-Until milestone 6, a block's hours and phase still come from its event. The
-timeline decides how those hours are divided between objectives and sports.
+**Blocks from the timeline (6).** A block is one or more legs
+(`season_block.go`). A leg is the build toward one dated objective that leads
+the week it falls in, with its own base, build, peak and taper. After a race the
+next leg opens with an easy week. The block ends at the last A objective, or the
+last objective if none is an A, at most 26 weeks ahead, stretched by up to
+three to finish a build. Recovery weeks land on a neighbouring week that is
+short of time or holds a small race, and no week asks for more hours than the
+calendar leaves. Inside a block the block names the phase, because it knows how
+many weeks there are; the timeline's phase comes from the distance alone.
 
-The code is in `api-go/internal/timeline.go` (tests in `timeline_test.go`), the
+**Nightly upkeep (5g).** The design had a daily measure-and-revise pass. The
+daily sync already measures; changing the plan daily would mean a plan nobody
+can rely on, and the week being lived is never changed without the athlete. So
+the work is on two days (`upkeep.go`). It calls the model only when the week
+would come out different, and never touches a week the athlete planned or
+edited. Three signs ease the coming week by rule: HRV 10% under the athlete's
+baseline, a load spike (acute:chronic over 1.5), and a week less than half done.
+
+**Fitting (5h).** One multiplier per test, learned from each block's frozen
+prediction against its results, with the typical rate counting as two results
+(`benchmark_fit.go`). Blocks less than 80% done teach nothing. The load model's
+time constants stay as they are: a few tests a year cannot tell a 42-day decay
+from a 35-day one, so a fit would only dress noise up as personalisation.
+
+**Why 7 was dropped.** It was meant to keep each model call small enough for a
+medium local model: a specialist per sport, and a coordinator to fit their
+sessions together. The split planner got there another way. Go does the
+coordinating and the structure, and the model's part is already a small call. The
+single-week set scores 97.6 and the multi-week set 96.2 with no model at all.
+Several calls would add minutes per week and bring back the conflicts between
+sports that Go now rules out.
+
+**Why 8 waits.** An adapter needs a few hundred weeks that were accepted, done
+and judged, and the app has none yet. What the model now writes is titles and
+cues, which `gemma4:26b` does well without training. Worth another look if a
+year of use shows a sport whose text is consistently poor; the data will be in
+the plans, the sessions and the benchmark results.
+
+Two limits remain. The rubric layer in section 4 (someone judging how good the
+written sessions are) is not built, so text quality is unmeasured. And the
+easing and fitting rules are reasoned, not proven; real seasons will show.
+
+The timeline is in `api-go/internal/timeline.go` (tests in `timeline_test.go`), the
 prompt sections are `priorities` and `priorities_assumption` in
 `service-planner/app/prompts.py`, and the UI is `SeasonOutline.vue` and the
 General mix in `PlanPreferences.vue`.

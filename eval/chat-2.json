@@ -1,0 +1,25 @@
+{
+  "scenario": "half-ironman-block",
+  "cases": [
+    {"message": "Got a wedding on Friday and I'll be useless Saturday, leave both empty.", "expect": {"free": ["2026-12-18", "2026-12-19"]}},
+    {"message": "Nothing on Monday please.", "expect": {"free": ["2026-12-14"]}},
+    {"message": "Shin splints are back. I need to lay off running for now.", "expect": {"absent": ["run"]}},
+    {"message": "The pool is shut for maintenance all week.", "expect": {"absent": ["swim"], "hours": [0.75, 1.1]}},
+    {"message": "Came down with the flu yesterday.", "expect": {"no_hard": true, "hours": [0.1, 0.85]}},
+    {"message": "This looks like too much for me right now, trim it back a little.", "expect": {"hours": [0.6, 0.95]}},
+    {"message": "I have extra time off, give me a bigger week.", "expect": {"hours": [1.02, 1.35]}},
+    {"message": "More running, less cycling.", "expect": {"more": ["run"], "less": ["bike"]}},
+    {"message": "Tuesday I can only squeeze in 30 minutes.", "expect": {"day_max": {"2026-12-15": 35}}},
+    {"message": "Put the long ride on Saturday instead of Sunday.", "expect": {"on": {"2026-12-19": ["bike"]}, "hours": [0.95, 1.05]}},
+    {"message": "I'd rather lift on Friday.", "expect": {"on": {"2026-12-18": ["strength"]}, "hours": [0.95, 1.05]}},
+    {"message": "Take out the strength session.", "expect": {"absent": ["strength"], "hours": [0.8, 1.0]}},
+    {"message": "I slept terribly all week and feel run down, no intensity please.", "expect": {"no_hard": true, "hours": [0.3, 1.05]}},
+    {"message": "What's the point of the FTP test?", "expect": {"unchanged": true}},
+    {"message": "Perfect, let's go with this.", "expect": {"unchanged": true}},
+    {"message": "Add a bit more swimming, it's my weak spot.", "expect": {"more": ["swim"]}},
+    {"message": "I'm on call Wednesday so keep it free, and go easier overall this week.", "expect": {"free": ["2026-12-16"], "hours": [0.4, 0.95]}},
+    {"message": "Family in town Sunday through Tuesday, can't train then.", "expect": {"free": ["2026-12-13", "2026-12-14", "2026-12-15"], "hours": [0.4, 1.05]}},
+    {"message": "Rotator cuff is acting up, swimming makes it worse.", "expect": {"absent": ["swim"]}},
+    {"message": "Can the Thursday run go to Friday?", "expect": {"on": {"2026-12-18": ["run"]}, "hours": [0.95, 1.05]}}
+  ]
+}

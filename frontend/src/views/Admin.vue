@@ -40,20 +40,29 @@ async function resetPassword(u) {
 
 // --- AI ---------------------------------------------------------------------
 const ai = ref(null)
-const providerForm = ref({ name: '', kind: 'anthropic', base_url: '', api_key: '' })
+const providerForm = ref({ name: '', kind: 'ollama', base_url: '', api_key: '' })
 const testModel = ref({})
 const testResult = ref({})
 const routeEdits = ref({})
 const limitDollars = ref('')
 
 const providerItems = computed(() => [
-  { title: 'Default (server key)', value: null },
+  { title: 'Default (local model)', value: null },
   ...(ai.value?.providers || []).map(p => ({ title: `${p.name} (${p.kind})`, value: p.id })),
 ])
 const fallbackItems = [
   { title: 'Automatic', value: '' },
   { title: 'Off', value: 'off' },
 ]
+// What an empty field means depends on where the route runs: a Claude model with
+// no provider uses the server's key, any other route without one runs locally.
+function routeDefault(r) {
+  const e = routeEdits.value[r.route]
+  const kind = ai.value.providers.find(p => p.id === e.provider_id)?.kind
+  const local = kind ? kind === 'ollama' : !e.model.startsWith('claude-')
+  return local ? ai.value.local_default : { model: r.default.Model, effort: r.default.Effort }
+}
+const testDefault = (p) => p.kind === 'ollama' ? ai.value.local_default.model : 'claude-haiku-5-5'
 // 'none' turns a local model's thinking off (Ollama); the cloud ignores it.
 const effortItems = ['', 'none', 'low', 'medium', 'high', 'xhigh', 'max']
 
@@ -78,7 +87,7 @@ async function addProvider() {
     await api.aiCreateProvider({ name: f.name.trim(), kind: f.kind, base_url: f.base_url.trim(),
       api_key: f.api_key.trim() || undefined })
     ok(`Added ${f.name}.`)
-    providerForm.value = { name: '', kind: 'anthropic', base_url: '', api_key: '' }
+    providerForm.value = { name: '', kind: 'ollama', base_url: '', api_key: '' }
     loadAI()
   } catch (e) { fail(e) }
 }
@@ -94,7 +103,7 @@ async function deleteProvider(p) {
 async function testProvider(p) {
   testResult.value = { ...testResult.value, [p.id]: 'Testing…' }
   try {
-    const r = await api.aiTestProvider(p.id, testModel.value[p.id] || 'claude-haiku-5-5')
+    const r = await api.aiTestProvider(p.id, testModel.value[p.id] || testDefault(p))
     testResult.value = { ...testResult.value, [p.id]: r.ok ? `Works (${r.model}, ${r.latency_ms} ms)` : `Failed: ${r.error}` }
   } catch (e) {
     testResult.value = { ...testResult.value, [p.id]: `Failed: ${errorText(e)}` }
@@ -198,8 +207,8 @@ const fmt = (d) => d ? new Date(d).toLocaleString() : '—'
               Keys cannot be saved here until WT_MASTER_KEYS is set on the server.
             </v-alert>
             <v-alert v-if="ai.environment_key" type="info" variant="tonal" density="compact" class="mb-4">
-              An Anthropic key from the server's environment answers any route without a provider.
-              Add a provider here to manage the key in the app instead.
+              The server has an Anthropic key. It is used only by a route with no provider whose
+              model you set to a Claude one; everything else runs locally.
             </v-alert>
 
             <v-card color="surface" border class="mb-6 pa-4">
@@ -212,7 +221,7 @@ const fmt = (d) => d ? new Date(d).toLocaleString() : '—'
                     <td>{{ p.kind }}</td>
                     <td>{{ p.has_key ? `…${p.key_last4}` : 'none' }}</td>
                     <td style="min-width: 220px">
-                      <v-text-field v-model="testModel[p.id]" placeholder="claude-haiku-5-5" density="compact"
+                      <v-text-field v-model="testModel[p.id]" :placeholder="testDefault(p)" density="compact"
                         variant="outlined" hide-details />
                       <div v-if="testResult[p.id]" class="text-caption mt-1">{{ testResult[p.id] }}</div>
                     </td>
@@ -245,7 +254,8 @@ const fmt = (d) => d ? new Date(d).toLocaleString() : '—'
             <v-card color="surface" border class="mb-6 pa-4">
               <h2 class="text-subtitle-1 mb-1">Routes</h2>
               <p class="text-body-2 text-medium-emphasis mb-3">
-                Which model answers each kind of request. Empty fields use the default shown.
+                Which model answers each kind of request. Everything runs on your local model
+                unless you choose otherwise here. Empty fields use the default shown.
               </p>
               <div v-for="r in ai.routes" :key="r.route" class="route pa-3 mb-3 rounded">
                 <div class="d-flex justify-space-between flex-wrap mb-2">
@@ -260,10 +270,10 @@ const fmt = (d) => d ? new Date(d).toLocaleString() : '—'
                 <div v-if="routeEdits[r.route]" class="d-flex flex-wrap ga-2 align-center">
                   <v-select v-model="routeEdits[r.route].provider_id" :items="providerItems" label="Provider"
                     density="compact" variant="outlined" hide-details style="max-width: 230px" />
-                  <v-text-field v-model="routeEdits[r.route].model" :label="`Model (default ${r.default.model})`"
+                  <v-text-field v-model="routeEdits[r.route].model" :label="`Model (default ${routeDefault(r).model})`"
                     density="compact" variant="outlined" hide-details style="max-width: 260px" />
                   <v-select v-model="routeEdits[r.route].effort" :items="effortItems"
-                    :label="`Effort (default ${r.default.effort})`" density="compact" variant="outlined" hide-details style="max-width: 190px" />
+                    :label="`Effort (default ${routeDefault(r).effort})`" density="compact" variant="outlined" hide-details style="max-width: 190px" />
                   <v-select v-model="routeEdits[r.route].fallback" :items="fallbackItems" label="Refusal fallback"
                     density="compact" variant="outlined" hide-details style="max-width: 160px" />
                   <v-select v-model="routeEdits[r.route].backup_provider_id" :items="providerItems.slice(1)"

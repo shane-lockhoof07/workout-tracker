@@ -70,7 +70,9 @@ func ValidateBlock(b TrainingBlock, ev *Event, user User) []BlockWarning {
 		}
 		if lastBuild > 0 && w.Hours > lastBuild {
 			rise := (w.Hours - lastBuild) / lastBuild * 100
-			if rise > MaxWeeklyRampPct {
+			// A tenth of an hour of slack: hours are kept to the tenth, and
+			// two roundings can turn an 8% step into a 9% one.
+			if rise > MaxWeeklyRampPct && w.Hours > lastBuild*(1+MaxWeeklyRampPct/100)+0.1001 {
 				sev := "moderate"
 				if rise > MaxWeeklyRampPct*2 {
 					sev = "strong"
@@ -105,11 +107,14 @@ func ValidateBlock(b TrainingBlock, ev *Event, user User) []BlockWarning {
 		}
 	}
 
-	// Taper. Present, right length, and actually reducing volume.
-	if ev != nil {
+	// Taper. Present, right length, and actually reducing volume. A block
+	// that stops on the way to a distant event has not reached its taper.
+	arcs := blockArcs(weeks)
+	final := arcs[len(arcs)-1]
+	if ev != nil && ev.Date <= addDays(weeks[len(weeks)-1].WeekStart, 7) {
 		want := taperWeeks(ev)
 		got := 0
-		for _, w := range weeks {
+		for _, w := range final {
 			if w.Phase == PhaseTaper {
 				got++
 			}
@@ -132,10 +137,10 @@ func ValidateBlock(b TrainingBlock, ev *Event, user User) []BlockWarning {
 
 		// A taper that does not reduce volume is not a taper.
 		peak := 0.0
-		for _, w := range weeks {
+		for _, w := range final {
 			peak = math.Max(peak, w.Hours)
 		}
-		for _, w := range weeks {
+		for _, w := range final {
 			if w.Phase == PhaseTaper && peak > 0 && w.Hours > peak*0.85 {
 				out = append(out, BlockWarning{
 					Week: w.Index, Rule: "taper_volume", Severity: "moderate",
@@ -172,10 +177,34 @@ func ValidateBlock(b TrainingBlock, ev *Event, user User) []BlockWarning {
 		}
 	}
 
-	out = append(out, validateVolumeShape(weeks)...)
+	for _, arc := range arcs {
+		out = append(out, validateVolumeShape(arc)...)
+		out = append(out, validatePhaseOrder(arc)...)
+	}
+	return out
+}
 
-	// Phase ordering. Base before build before peak before taper; going
-	// backwards is almost always a mistake rather than a choice.
+// blockArcs splits a block into its builds: a new one starts after a taper,
+// or where the weeks begin building toward something else. A block with a 10k
+// in the middle of a marathon build is two arcs, and "returns to base after a
+// later phase" is exactly right in the second.
+func blockArcs(weeks []BlockWeek) [][]BlockWeek {
+	var out [][]BlockWeek
+	from := 0
+	for i := 1; i < len(weeks); i++ {
+		if (weeks[i-1].Phase == PhaseTaper && weeks[i].Phase != PhaseTaper) ||
+			weeks[i-1].TowardKey != weeks[i].TowardKey {
+			out = append(out, weeks[from:i])
+			from = i
+		}
+	}
+	return append(out, weeks[from:])
+}
+
+// validatePhaseOrder checks one build's phases: base before build before peak
+// before taper. Going backwards is almost always a mistake.
+func validatePhaseOrder(weeks []BlockWeek) []BlockWarning {
+	var out []BlockWarning
 	order := map[BlockPhase]int{
 		PhaseBase: 0, PhaseBuild: 1, PhasePeak: 2, PhaseTaper: 3,
 	}

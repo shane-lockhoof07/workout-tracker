@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"workout-tracker/internal/ai"
 )
 
 // Client for service-planner.
@@ -54,10 +56,16 @@ func NewPlannerClient(baseURL string) *PlannerClient {
 type UsageRecorder func(route string, raw map[string]any)
 
 func (p *PlannerClient) post(path string, body, out any) error {
+	return p.postAs(path, strings.TrimPrefix(path, "/"), body, out)
+}
+
+// postAs posts with another route's provider settings: the split planner's
+// small calls use the week's and the chat's rather than needing their own.
+func (p *PlannerClient) postAs(path, route string, body, out any) error {
 	var ai any
 	if p.Resolve != nil {
 		var err error
-		if ai, err = p.Resolve(strings.TrimPrefix(path, "/")); err != nil {
+		if ai, err = p.Resolve(route); err != nil {
 			return err
 		}
 	}
@@ -301,10 +309,37 @@ func (p *PlannerClient) DesignBlock(brief map[string]any) (*BlockDesign, error) 
 // GenerateWeek asks the model to write one week of sessions.
 func (p *PlannerClient) GenerateWeek(brief WeekBrief) (*WeekResult, error) {
 	var out WeekResult
-	if err := p.post("/week", map[string]any{"brief": brief}, &out); err != nil {
+	if err := p.postAs("/week", weekRoute(brief.Background), map[string]any{"brief": brief}, &out); err != nil {
 		return nil, err
 	}
 	out.Stubbed = false
+	return &out, nil
+}
+
+// weekRoute is the week's provider settings, queued behind interactive calls
+// when nobody is waiting.
+func weekRoute(background bool) string {
+	if background {
+		return "week" + ai.Background
+	}
+	return "week"
+}
+
+// WriteWeek asks the model to write up sessions whose structure is fixed.
+func (p *PlannerClient) WriteWeek(req WriteRequest, background bool) (*WriteResult, error) {
+	var out WriteResult
+	if err := p.postAs("/write", weekRoute(background), map[string]any{"brief": req}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ReadRequest asks the model to read a message as changes to a week.
+func (p *PlannerClient) ReadRequest(req AdjustRequest) (*WeekAdjust, error) {
+	var out WeekAdjust
+	if err := p.postAs("/adjust", "chat", map[string]any{"brief": req}, &out); err != nil {
+		return nil, err
+	}
 	return &out, nil
 }
 

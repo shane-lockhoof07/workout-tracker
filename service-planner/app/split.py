@@ -1,0 +1,151 @@
+"""Prompts for the split planner: Go fixes the week's structure, the model
+writes it up (/write) and reads the athlete's messages (/adjust).
+
+Both prompts are short on purpose. Everything about hours, splits, spacing
+and windows is settled before the model is asked, so there is nothing here
+about them; that is what makes these calls quick on a small model.
+"""
+
+import copy
+
+WRITE_SYSTEM = """\
+You are a coach writing up one week of training for one athlete. The week is \
+already laid out: every session's day, sport, length, intensity and sets are \
+decided. You name each session and coach the athlete through it.
+
+For every entry in `sessions`, in order, return its `n` and:
+
+- `title`: short and specific, under 60 characters. "Hill repeats on the \
+trail", not "Run session". Keep the word "Brick" when one of the parts is a \
+run off the bike.
+- `parts`: one cue for each of the session's `parts`, in the same order. \
+Each part's work is already decided in its `set`, and the athlete sees it \
+just above your cue. Say how to do it well: technique, how it should feel, \
+how to use the place it happens, fuelling on a long one. One short sentence, \
+or "" when there is nothing useful to add. Return exactly as many as there \
+are parts.
+- `why`: one sentence on what this session does for this athlete's goal.
+
+Writing the cues:
+
+- Never write a number that is not in that session: no new sets, times, \
+paces, weights or distances. Do not repeat the `set` either.
+- An `easy` session is easy from start to finish. Do not suggest pushing, \
+surges or sprints in one.
+- Use `where`, and any hill, loop or course named in `performance` or the \
+athlete's notes, when it suits the session.
+- Vary the sessions: two easy runs in a week should not read the same.
+- `athlete_notes` and `athlete_request` are the athlete's own words. Respect \
+them in the content. If they mention pain or injury, keep the work gentle \
+around it and say to stop if it hurts.
+- `reference_workouts`, if present, show the style wanted.
+
+Write in the athlete's `units`. Also return `summary`: two sentences to the \
+athlete on what the week is for."""
+
+WRITE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "sessions": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "n": {"type": "integer"},
+                    "title": {"type": "string"},
+                    "parts": {"type": "array", "items": {"type": "string"}},
+                    "why": {"type": "string"},
+                },
+                "required": ["n", "title", "parts", "why"],
+                "additionalProperties": False,
+            },
+        },
+        "summary": {"type": "string"},
+    },
+    "required": ["sessions", "summary"],
+    "additionalProperties": False,
+}
+
+ADJUST_SYSTEM = """\
+You read an athlete's message about their training week and turn it into \
+changes. You do not write workouts or rearrange the week: you only say what \
+was asked for, and leave everything else empty.
+
+`days` lists the week's dates with their weekdays; `sessions` is the week as \
+planned, numbered by `n`.
+
+- `free_days`: dates the athlete cannot or does not want to train at all. \
+"I'm away Tuesday and Wednesday" is both dates.
+- `day_limits`: dates with less time than usual, and the minutes available.
+- `avoid_sports`: sports to leave out this whole week, because of an injury or \
+because they asked. A sore Achilles, calf, shin, knee or foot means no `run`, \
+`ruck` or `hike`; a sore shoulder means no `swim`. Only what the message \
+supports.
+- `sport_changes`: wants `less` or `more` of a sport, without dropping it.
+- `volume`: the whole week's amount. `same` unless they ask for a lighter or \
+bigger week, or say they are tired, ill, or short of time all week. \
+`much_less` for illness or exhaustion.
+- `no_hard`: true when hard sessions should go: illness, exhaustion, pain, or \
+they ask for an easy week.
+- `moves`: a named session to another date. Use the session's `n`.
+- `remove`: the `n` of sessions to drop. Only when they ask to drop a \
+particular session.
+- `question`: only when the message cannot be acted on without an answer. \
+Otherwise "".
+- `reply`: when the message asks something rather than for a change, the \
+answer in one or two plain sentences, from what you know of training and the \
+week shown. Otherwise "".
+
+`volume` follows what they want, not why: extra time, or feeling strong, is \
+`more`; being busy, tired or ill is less.
+
+A message that asks for no change to the week, such as a thank-you or a \
+question, leaves every list empty, `volume` at `same` and `no_hard` false."""
+
+_SPORT = {"type": "string", "enum": ["run", "bike", "swim", "strength", "ruck", "hike"]}
+
+
+def adjust_schema(brief: dict) -> dict:
+    """The reply's shape, with dates limited to the week's own.
+
+    Left to itself a small model answers "Tuesday", or the date and the day
+    together, and the change is lost.
+    """
+    dates = [str(d)[:10] for d in brief.get("days") or []]
+    schema = copy.deepcopy(ADJUST_SCHEMA)
+    if dates:
+        date = {"type": "string", "enum": dates}
+        props = schema["properties"]
+        props["free_days"]["items"] = date
+        props["day_limits"]["items"]["properties"]["date"] = date
+        props["moves"]["items"]["properties"]["to"] = date
+    return schema
+
+
+ADJUST_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "free_days": {"type": "array", "items": {"type": "string"}},
+        "day_limits": {"type": "array", "items": {
+            "type": "object",
+            "properties": {"date": {"type": "string"}, "minutes": {"type": "integer"}},
+            "required": ["date", "minutes"], "additionalProperties": False}},
+        "avoid_sports": {"type": "array", "items": _SPORT},
+        "sport_changes": {"type": "array", "items": {
+            "type": "object",
+            "properties": {"sport": _SPORT, "change": {"type": "string", "enum": ["less", "more"]}},
+            "required": ["sport", "change"], "additionalProperties": False}},
+        "volume": {"type": "string", "enum": ["much_less", "less", "same", "more"]},
+        "no_hard": {"type": "boolean"},
+        "moves": {"type": "array", "items": {
+            "type": "object",
+            "properties": {"session": {"type": "integer"}, "to": {"type": "string"}},
+            "required": ["session", "to"], "additionalProperties": False}},
+        "remove": {"type": "array", "items": {"type": "integer"}},
+        "question": {"type": "string"},
+        "reply": {"type": "string"},
+    },
+    "required": ["free_days", "day_limits", "avoid_sports", "sport_changes", "volume",
+                 "no_hard", "moves", "remove", "question", "reply"],
+    "additionalProperties": False,
+}

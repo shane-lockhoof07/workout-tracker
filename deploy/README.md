@@ -48,8 +48,9 @@ again.
      --username you --name "Your Name" --admin
    ```
    Then sign in at `https://<host>/workouts/`, add the other people under
-   Admin > Users, and add an AI provider under Admin > AI (or leave
-   `anthropic-api-key` in the Secret to use the environment key).
+   Admin > Users. AI runs on a local model: with `modelhub-token` in the
+   Secret there is nothing more to set up; without model-hub, add an Ollama
+   provider under Admin > AI. A paid model runs only where you choose one there.
 
 Each person then connects their own Garmin account from the Garmin button in
 the top bar.

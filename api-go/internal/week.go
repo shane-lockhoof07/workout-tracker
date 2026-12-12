@@ -2,7 +2,6 @@ package internal
 
 import (
 	"fmt"
-	"log"
 	"sort"
 	"time"
 )
@@ -102,6 +101,9 @@ type WeekBrief struct {
 	// (filling a block, the weekly revision), where a question would have
 	// nobody to answer it and the model must decide on its own.
 	CanAsk bool `json:"can_ask,omitempty"`
+	// Background marks a week written with nobody waiting for it, so its
+	// model calls queue behind the ones somebody is.
+	Background bool `json:"-"`
 	// Answers are the athlete's replies to questions the planner asked on
 	// an earlier round, paired with the questions. They are as strong as
 	// AthleteRequest: the planner asked because it could not tell.
@@ -133,6 +135,9 @@ type WeekBrief struct {
 	// off the priorities split. Set only on the one revision pass
 	// (corrections.go).
 	Corrections []string `json:"corrections,omitempty"`
+	// Benchmarks are field tests the block schedules this week, each to be
+	// written as its own session with test_kind set (benchmarks.go).
+	Benchmarks []map[string]any `json:"benchmarks,omitempty"`
 	// Performance is what the athlete's tests say about intensity — power,
 	// pace and load zones — so sessions can be prescribed in numbers. Only
 	// what has been measured is present; `missing` lists the rest.
@@ -436,6 +441,9 @@ type WeekResult struct {
 	// week; Revised says the model's revision was better and is this week.
 	Corrections []string `json:"corrections,omitempty"`
 	Revised     bool     `json:"revised,omitempty"`
+	// Templated counts sessions the split planner's writer left on their
+	// built-in text (write.go).
+	Templated int `json:"templated,omitempty"`
 }
 
 // ValidateWeekSessions checks and repairs a model-written week.
@@ -694,9 +702,12 @@ type GenerateWeekInput struct {
 	Event      *Event
 	Activities []Activity
 	LastWeek   []PlannedSession
-	Shifts     map[string]Shift
-	Blocks     []CalendarBlock
-	Now        time.Time
+	// Existing is what the week already holds. Work that is done, or on a
+	// day gone by, is planned around.
+	Existing []PlannedSession
+	Shifts   map[string]Shift
+	Blocks   []CalendarBlock
+	Now      time.Time
 }
 
 // GenerateOneWeek writes a single week, falling back to the built-in generator
@@ -706,6 +717,7 @@ type GenerateWeekInput struct {
 // vectors is the caller's job, because a caller filling twenty weeks needs to
 // do it once at the end rather than per week.
 func (a *API) GenerateOneWeek(in GenerateWeekInput) (*WeekResult, []string) {
+	in.Event = a.weekEvent(in.User.ID, in.BlockWeek, in.Event)
 	brief := BuildWeekBrief(in.WeekStart, in.User, in.Block, in.BlockWeek,
 		in.Event, in.Activities, in.LastWeek, in.Shifts, in.Blocks, in.Now)
 	brief.Compliance = complianceSummary(a.complianceFor(in.User.ID, PlanningLookbackWeeks))
@@ -718,37 +730,37 @@ func (a *API) GenerateOneWeek(in GenerateWeekInput) (*WeekResult, []string) {
 	brief.UpcomingEvents = upcomingEventsFor(events, in.WeekStart)
 	brief.Goals = goalsForBrief(goals, events)
 	a.attachFocus(in.User.ID, &brief)
+	a.attachBenchmarks(in.User.ID, &brief, in.BlockWeek)
 	brief.ReferenceWorkouts = a.referenceWorkouts(&brief, in.Event)
 
-	var result *WeekResult
-	if a.Planner != nil {
-		red := NewRedactor(a.S.Users(), in.User.ID, a.RedactPII)
-		if in.Event != nil && brief.Event != nil {
-			brief.Event["name"] = red.Text(in.Event.Name)
-		}
-		redactWeekFreeText(red, &brief)
-		res, err := a.Planner.GenerateWeek(brief)
-		if err != nil {
-			log.Printf("week %s: generation failed, using the built-in generator: %v",
-				in.WeekStart, err)
-		} else {
-			for i := range res.Sessions {
-				res.Sessions[i].Title = red.Restore(res.Sessions[i].Title)
-				res.Sessions[i].Description = red.Restore(res.Sessions[i].Description)
-				res.Sessions[i].Rationale = red.Restore(res.Sessions[i].Rationale)
-			}
-			res.Summary = red.Restore(res.Summary)
-			// Nobody is at the screen to answer: a week written unattended
-			// decides for itself, so any questions are dropped.
-			res.Questions = nil
-			result = res
+	// A week already under way is planned from today, around what is done.
+	today, weekEnd := in.Now.Format("2006-01-02"), addDays(in.WeekStart, 6)
+	var kept []PlannedSession
+	for _, s := range in.Existing {
+		if isDoneStatus(s.Status) || s.Date < today {
+			kept = append(kept, s)
 		}
 	}
-	if result == nil {
-		result = StubWeek(brief)
+	brief.Benchmarks = withoutKeptTests(brief.Benchmarks, kept)
+	if today > in.WeekStart && today <= weekEnd {
+		brief.PlanFrom = today
+		brief.DaysRemaining = daysBetweenDates(today, weekEnd) + 1
+		brief.ThisWeekSoFar = summariseWeekSoFar(in.Existing, in.Activities, in.WeekStart, today)
+		brief.Availability = markPastDaysUnavailable(brief.Availability, today)
 	}
 
-	sessions, problems := ValidateWeekSessions(result.Sessions, in.WeekStart)
+	brief.Background = true
+	// The same path as the week dialog: the same planner, and the same
+	// correction pass.
+	setup := &weekPlanSetup{user: in.User, weekStart: in.WeekStart, weekEnd: weekEnd, block: in.Block,
+		bw: in.BlockWeek, ev: in.Event, kept: kept, inWeek: in.Existing, brief: brief, shifts: in.Shifts,
+		now: in.Now, events: events, goals: goals}
+	result := a.runWeekGeneration(in.User.ID, setup, brief)
+	// Nobody is at the screen to answer: a week written unattended decides
+	// for itself, so any questions are dropped.
+	result.Questions = nil
+
+	sessions, problems := validateWeekSessionsFrom(result.Sessions, in.WeekStart, brief.PlanFrom)
 	result.Sessions = sessions
 
 	// Advisory, like every other planning rule: the athlete may have asked for
@@ -1131,6 +1143,7 @@ func redactWeekFreeText(red *Redactor, b *WeekBrief) {
 		b.ReferenceWorkouts[i] = red.RedactMap(b.ReferenceWorkouts[i])
 	}
 	redactFocus(red, b)
+	b.Preferences = red.Preferences(b.Preferences)
 	b.AthleteRequest = red.Text(b.AthleteRequest)
 	for i := range b.Answers {
 		b.Answers[i].Question = red.Text(b.Answers[i].Question)

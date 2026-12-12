@@ -49,7 +49,16 @@ If the data is thin, say so plainly instead of manufacturing confidence.
 — session-count bounds per discipline and notes in their own words. Make \
 recommendations within them; recommending two swims a week to someone who \
 has set a maximum of one is advice they have already declined. If a \
-preference is costing them, say so once, and work within it anyway.\
+preference is costing them, say so once, and work within it anyway.
+
+`priorities` and `season_outline`, when present, are the athlete's whole \
+timeline, computed from the dates and priorities of everything they are working \
+toward: which objective leads now, what share of the week each gets, and what \
+leads later. Judge this event by the place it has in it. An event that is \
+secondary for now is meant to be ticking over: do not call that neglect, and \
+do not recommend taking time from what leads. Say when its turn comes. If the \
+event cannot be ready on the share it gets, that is the finding, and the \
+choice between the two is the athlete's.\
 """
 
 ASSESSMENT_SCHEMA = {
@@ -543,6 +552,11 @@ for a 70.3 or a backcountry hunt, one for shorter. Volume comes down, \
 intensity stays. A taper that removes intensity leaves the athlete flat.
 - Focus per week. One line saying what that week is actually for.
 
+Where `stages` is present, the block builds toward several things in turn, and \
+each stage starts in the week given. Keep those stages: each builds, peaks and \
+tapers for its own objective, and the week after a race is easy. `priorities` \
+and `season_outline` give the timeline they come from.
+
 Where there are other events inside the block, build toward each in turn. An \
 earlier race is a milestone, not an interruption: a short taper into it and a \
 few easy days after, without abandoning the arc toward the main event. Say \
@@ -988,6 +1002,15 @@ hours off the target, sessions outside the athlete's windows, time off the \
 every one, and change nothing else that is not needed to fix them. In the \
 summary, describe the week as it now is; do not mention the corrections."""),
 
+    ("benchmarks", lambda b: bool(b.get("benchmarks")), """\
+**`benchmarks`** are field tests the training block schedules this week, to \
+check its progress against what it predicted. Write each as its own session, \
+with `test_kind` set to the test's `test_kind`, its steps as the description, \
+`key` true and intensity hard. It is that sport's quality session for the \
+week: do not add another hard session in the same sport. Put an easy day or \
+rest before it, never the day after the week's hardest session, and keep the \
+week's hours. Mark no other session with `test_kind`."""),
+
     ("performance", lambda b: bool(b.get("performance")), """\
 **Prescribe in `performance` numbers.** It holds the athlete's tested \
 references with zones already computed — bike watts, swim pace per 100, run \
@@ -996,7 +1019,7 @@ pace, 1RMs. Use them in the steps: "3 × 12 min at 190–205 W", "20 min at \
 Prescribe strength loads as a percentage of the lift's 1RM with the resulting \
 pounds. The numbers sharpen sessions; they never change the plan's shape. A \
 discipline with no entry is written by effort: do not invent numbers for it, \
-add tests, or mention testing."""),
+or add tests beyond those in `benchmarks`."""),
 
     ("performance_race_pace", lambda b: bool(b.get("performance")) and is_multisport(b), """\
 Race-pace work for a 70.3 uses `half_iron_race_power`, swim `race_70_3` and \
@@ -1078,6 +1101,10 @@ WEEK_SCHEMA = {
                     },
                     "venue": {"type": "string", "description": "Where. Must be one of the venues given."},
                     "key": {"type": "boolean"},
+                    "test_kind": {
+                        "type": "string",
+                        "description": "Only for a test listed in `benchmarks`: its test_kind. Omit otherwise.",
+                    },
                     "blocks": {
                         "type": "array",
                         "description": "Strength only. Groups of exercises performed together.",
@@ -1220,7 +1247,15 @@ contribute.
 Revisions work within them: do not add sessions in a discipline they have \
 capped, or recommend what they have ruled out. If a preference is genuinely \
 costing them against the event, say so in `athlete_message` — once, plainly — \
-and leave the decision to them.\
+and leave the decision to them.
+
+`priorities` and `season_outline`, when present, are the athlete's whole \
+timeline, computed from the dates and priorities of everything they are working \
+toward: which objective leads now, what share of the week each gets, and what \
+leads later. Each remaining week's `toward` names what it builds toward. \
+A discipline that is behind because its event is secondary for now is on plan, \
+not a gap to close: do not shift emphasis to it before its turn. Put a \
+recovery week where no objective is in its peak.\
 """
 
 REVISION_SCHEMA = {

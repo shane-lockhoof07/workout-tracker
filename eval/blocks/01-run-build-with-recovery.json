@@ -1,0 +1,41 @@
+{
+  "id": "run-build-with-recovery",
+  "description": "Five weeks of a half-marathon build, through its first recovery week.",
+  "today": "2026-12-10",
+  "athlete": "jordan",
+  "history": {
+    "run": 5,
+    "strength": 1
+  },
+  "profile": {
+    "typical_weekly_hours": 6
+  },
+  "events": [
+    {
+      "name": "Spring half marathon",
+      "kind": "run",
+      "date": "2027-03-20",
+      "priority": "A",
+      "sub_events": [
+        {
+          "discipline": "run",
+          "distance_m": 21097
+        }
+      ]
+    }
+  ],
+  "goals": [],
+  "block": "Spring half marathon",
+  "weeks": 5,
+  "expect": {
+    "primary": "Spring half marathon",
+    "sports_present": [
+      "run"
+    ],
+    "sports_absent": [
+      "swim",
+      "ruck",
+      "hike"
+    ]
+  }
+}

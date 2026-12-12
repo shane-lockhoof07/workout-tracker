@@ -32,6 +32,7 @@ services:
       GARMIN_SERVICE_URL: http://garmin:8000
       PLANNER_SERVICE_URL: http://planner:8000
       WT_MASTER_KEYS: ${WT_MASTER_KEYS:-}
+      OUTBOUND_ALLOW_HOSTS: ${OUTBOUND_ALLOW_HOSTS:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       # Plain http on localhost: the cookie cannot be Secure.
       COOKIE_SECURE: "false"

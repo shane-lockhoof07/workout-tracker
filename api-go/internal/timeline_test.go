@@ -92,7 +92,7 @@ func TestDeadliftLeadsWhileTheHalfIronmanIsStarted(t *testing.T) {
 func TestSeasonOutlineCompressesWeeksIntoWindows(t *testing.T) {
 	events, goals := deadliftAndHalf()
 	objs := BuildObjectives(events, goals, PlanPreferences{})
-	out := SeasonOutline(objs, monday("2026-12-10"), nil)
+	out := SeasonOutline(objs, monday("2026-12-10"), nil, nil)
 	if len(out) < 4 || len(out) > 12 {
 		t.Fatalf("%d windows: %+v", len(out), out)
 	}
@@ -223,9 +223,11 @@ func TestLinkedGoalsRefineTheirEventAndUnsportedGoalsShape(t *testing.T) {
 
 func TestPhases(t *testing.T) {
 	o := Objective{LeadWeeks: 12, TaperWeeks: 2}
+	// A Saturday race: six days into its week. Two weeks of taper are the
+	// race week and the one before it.
 	for n, want := range map[int]string{30: ObjPrep, 13: ObjPrep, 12: ObjBuild,
-		7: ObjBuild, 5: ObjPeak, 3: ObjPeak, 2: ObjTaper, 0: ObjTaper} {
-		if got := objectivePhase(o, n); got != want {
+		7: ObjBuild, 5: ObjPeak, 2: ObjPeak, 1: ObjTaper, 0: ObjTaper} {
+		if got := objectivePhase(o, 7*n+6); got != want {
 			t.Errorf("%d weeks out: %s, want %s", n, got, want)
 		}
 	}

@@ -2,8 +2,9 @@
 // keeps the keys (encrypted), and enforces monthly spend limits.
 //
 // Call sites name a route ("week", "assessment"), never a model. Settings come
-// from the database (the admin page), else the environment
-// (ANTHROPIC_API_KEY), else nothing: with no provider the app uses its
+// from the database (the admin page), else a local model: through model-hub, or
+// an Ollama provider added in the admin page. Nothing paid runs unless an
+// admin chose it for that route. With no local model either, the app uses its
 // deterministic planner, which is less good but never broken.
 //
 // The planner worker is stateless: for every call the API sends it the
@@ -69,6 +70,10 @@ type HubSpec struct {
 // queue as bulk, behind anyone who is waiting.
 var interactiveRoutes = map[string]bool{"week": true, "chat": true, "onboard": true, "block": true}
 
+// Background is added to a route's name by a call nobody is waiting for: the
+// same settings, queued as bulk.
+const Background = ":background"
+
 // HubPriority is the queue priority for a route.
 func HubPriority(route string) string {
 	if interactiveRoutes[route] {
@@ -80,12 +85,38 @@ func HubPriority(route string) string {
 // DefaultMonthlyCents is each user's limit when none is set ($10).
 const DefaultMonthlyCents = 1000
 
-// RouteDefaults is a route's built-in model choice.
+// Every route's default: a local model, with its thinking off (the plans were
+// evaluated that way, and thinking shares the output budget).
+const (
+	LocalModel  = "gemma4:26b"
+	LocalEffort = "none"
+)
+
+// RouteDefaults is a route's built-in model choice on a cloud provider, used
+// when an admin gives the route one without naming a model.
 type RouteDefaults struct {
 	Model, Effort, Description string
 }
 
-// Routes are the planner's routes. The strong model where the judgment is
+// DefaultsFor is the model and effort a route uses on a kind of provider.
+func DefaultsFor(route, kind string) (model, effort string) {
+	if kind == KindOllama {
+		return LocalModel, LocalEffort
+	}
+	d := Routes[route]
+	return d.Model, d.Effort
+}
+
+// RouteKind is the kind of provider a route without one runs on: local,
+// unless a Claude model was named, which asks for the environment's key.
+func RouteKind(model string) string {
+	if strings.HasPrefix(model, "claude-") {
+		return KindAnthropic
+	}
+	return KindOllama
+}
+
+// Routes are the planner's routes and their cloud models. The strong model where the judgment is
 // rare and long-lived; the mid model where the work happens inside an
 // envelope the formulas and the block already fixed.
 var Routes = map[string]RouteDefaults{
@@ -177,7 +208,7 @@ type Spec struct {
 func (s Spec) String() string { return s.Kind + "/" + s.Model }
 
 var (
-	ErrNotConfigured = errors.New("no AI provider is configured for this route; add one in Admin > AI")
+	ErrNotConfigured = errors.New("no local model is set up; connect model-hub or add an Ollama provider in Admin > AI")
 	ErrOverLimit     = errors.New("this month's AI limit is used up")
 	ErrNoSuchRoute   = errors.New("unknown AI route")
 )
@@ -371,22 +402,23 @@ func (s *Store) SaveRoute(ctx context.Context, r Route) error {
 }
 
 // Attempts resolves a route to the ordered specs to try: its provider, then
-// its backup. Precedence: database, then the environment (ANTHROPIC_API_KEY,
-// so a deployment works before anyone opens the admin page).
+// its backup. A route with no provider runs locally. ANTHROPIC_API_KEY is used
+// only by a route that names a Claude model and no provider.
 func (s *Store) Attempts(ctx context.Context, route string) ([]Spec, error) {
-	def, ok := Routes[route]
-	if !ok {
+	priority := HubPriority(route)
+	route = strings.TrimSuffix(route, Background)
+	if _, ok := Routes[route]; !ok {
 		return nil, ErrNoSuchRoute
 	}
 	stored, err := s.StoredRoute(ctx, route)
 	if err != nil {
 		return nil, err
 	}
-	model, effort, fallback := def.Model, def.Effort, ""
+	var model, effort, fallback string
 	var pid, bid *int
 	var bmodel, beffort string
 	if stored != nil {
-		model, effort, fallback = or(stored.Model, model), or(stored.Effort, effort), stored.Fallback
+		model, effort, fallback = stored.Model, stored.Effort, stored.Fallback
 		pid, bid, bmodel, beffort = stored.ProviderID, stored.BackupProvider, stored.BackupModel, stored.BackupEffort
 	}
 
@@ -397,9 +429,15 @@ func (s *Store) Attempts(ctx context.Context, route string) ([]Spec, error) {
 			return nil, err
 		}
 		out = append(out, spec)
-	} else if key := os.Getenv("ANTHROPIC_API_KEY"); key != "" {
-		out = append(out, Spec{Kind: KindAnthropic, APIKey: key, Model: model, Effort: effort,
-			Fallback: fallback, ProviderName: "Anthropic (environment)", Source: "environment"})
+	} else if RouteKind(model) == KindAnthropic {
+		if key := os.Getenv("ANTHROPIC_API_KEY"); key != "" {
+			out = append(out, Spec{Kind: KindAnthropic, APIKey: key, Model: model, Effort: effort,
+				Fallback: fallback, ProviderName: "Anthropic (environment)", Source: "environment"})
+		}
+	} else if spec, ok, err := s.local(ctx, model, effort); err != nil {
+		return nil, err
+	} else if ok {
+		out = append(out, spec)
 	}
 	if bid != nil && bmodel != "" {
 		if spec, err := s.specFor(ctx, *bid, bmodel, beffort, ""); err == nil {
@@ -410,11 +448,33 @@ func (s *Store) Attempts(ctx context.Context, route string) ([]Spec, error) {
 		return nil, ErrNotConfigured
 	}
 	for i := range out {
+		m, e := DefaultsFor(route, out[i].Kind)
+		out[i].Model, out[i].Effort = or(out[i].Model, m), or(out[i].Effort, e)
 		if out[i].Kind == KindOllama && s.Hub != nil {
-			out[i].Hub = &HubSpec{URL: s.Hub.URL, Token: s.Hub.Token, Priority: HubPriority(route)}
+			out[i].Hub = &HubSpec{URL: s.Hub.URL, Token: s.Hub.Token, Priority: priority}
 		}
 	}
 	return out, nil
+}
+
+// local is the attempt for a route nobody gave a provider: model-hub when it
+// is set up, else the first Ollama provider. ok is false when there is neither.
+func (s *Store) local(ctx context.Context, model, effort string) (spec Spec, ok bool, err error) {
+	if s.Hub != nil {
+		return Spec{Kind: KindOllama, Model: model, Effort: effort,
+			ProviderName: "model-hub", Source: "default"}, true, nil
+	}
+	ps, err := s.Providers(ctx)
+	if err != nil {
+		return Spec{}, false, err
+	}
+	for _, p := range ps {
+		if p.Kind == KindOllama {
+			spec, err := s.specFor(ctx, p.ID, model, effort, "")
+			return spec, err == nil, err
+		}
+	}
+	return Spec{}, false, nil
 }
 
 func (s *Store) specFor(ctx context.Context, pid int, model, effort, fallback string) (Spec, error) {

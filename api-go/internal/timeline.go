@@ -34,6 +34,8 @@ type Objective struct {
 	// Date is when it happens or is due. Empty for an ongoing goal and for
 	// the general focus.
 	Date string `json:"date,omitempty"`
+	// EndDate is the last day of a multi-day event.
+	EndDate string `json:"-"`
 	// Mix is the share of the objective's training time each sport takes,
 	// summing to 1. Empty when the objective names no sport — a body
 	// composition goal shapes sessions without owning hours of its own.
@@ -236,7 +238,7 @@ func BuildObjectives(events []Event, goals []Goal, prefs PlanPreferences) []Obje
 		date := ev.Date
 		o := Objective{
 			Key: fmt.Sprintf("event:%d", ev.ID), Name: ev.Name, Source: "event",
-			Kind: ev.Kind, Priority: ev.Priority, Date: date,
+			Kind: ev.Kind, Priority: ev.Priority, Date: date, EndDate: ev.EndDate,
 			Mix: eventMix(ev), LeadWeeks: eventLead(ev), TaperWeeks: taperWeeks(&ev),
 		}
 		byEvent[ev.ID] = len(out)
@@ -286,8 +288,8 @@ func BuildObjectives(events []Event, goals []Goal, prefs PlanPreferences) []Obje
 	return out
 }
 
-// weeksBetween counts whole weeks from a week's Monday to a date. Zero means
-// the date falls in that week.
+// weeksBetween counts whole weeks from a week's first day to a date. Zero
+// means the date falls in that week.
 func weeksBetween(weekStart time.Time, date string) (int, bool) {
 	d, err := time.Parse("2006-01-02", date)
 	if err != nil {
@@ -296,10 +298,13 @@ func weeksBetween(weekStart time.Time, date string) (int, bool) {
 	return int(math.Floor(d.Sub(weekStart).Hours() / 24 / 7)), true
 }
 
-// objectivePhase places an objective n weeks out.
-func objectivePhase(o Objective, n int) string {
+// objectivePhase places an objective that many days after the week's first
+// day. The taper is the last TaperWeeks weeks before the date, the week it
+// falls in included, as a block lays it out.
+func objectivePhase(o Objective, days int) string {
+	n := days / 7
 	switch {
-	case n <= o.TaperWeeks:
+	case days <= 7*o.TaperWeeks:
 		return ObjTaper
 	case n > o.LeadWeeks:
 		return ObjPrep
@@ -380,7 +385,7 @@ func FocusForWeek(objs []Objective, weekStart time.Time, choices []FocusChoice) 
 			}
 			nn := n
 			e.WeeksOut = &nn
-			e.Phase = objectivePhase(o, n)
+			e.Phase = objectivePhase(o, daysBetween(wf.WeekStart, o.Date))
 			urgency := 1.0
 			if n > o.LeadWeeks {
 				urgency = math.Max(minUrgency, float64(o.LeadWeeks)/float64(n))
@@ -662,8 +667,9 @@ type OutlineWindow struct {
 // maxOutlineWeeks bounds the season outline: a year.
 const maxOutlineWeeks = 52
 
-// SeasonOutline compresses the timeline from a week onward into windows.
-func SeasonOutline(objs []Objective, from time.Time, choices []FocusChoice) []OutlineWindow {
+// SeasonOutline compresses the timeline from a week onward into windows. Where
+// the athlete has a block, its weeks name the phase.
+func SeasonOutline(objs []Objective, from time.Time, choices []FocusChoice, block *TrainingBlock) []OutlineWindow {
 	last := ""
 	for _, o := range objs {
 		if o.Date > last {
@@ -682,6 +688,9 @@ func SeasonOutline(objs []Objective, from time.Time, choices []FocusChoice) []Ou
 	for i := 0; i < weeks; i++ {
 		ws := from.AddDate(0, 0, 7*i)
 		f := FocusForWeek(objs, ws, choices)
+		if block != nil {
+			agreePhases(&f, block.CurrentWeek(f.WeekStart))
+		}
 		w := OutlineWindow{From: f.WeekStart,
 			To: ws.AddDate(0, 0, 6).Format("2006-01-02"), Weeks: 1, Conflict: f.Conflict != nil}
 		for _, e := range f.Objectives {
@@ -720,7 +729,11 @@ func (a *API) focusFor(uid int, weekStart string) (*WeekFocus, []OutlineWindow) 
 		return nil, nil
 	}
 	f := FocusForWeek(objs, ws, prefs.FocusChoices)
-	return &f, SeasonOutline(objs, ws, prefs.FocusChoices)
+	block := a.activeBlock(uid)
+	if block != nil {
+		agreePhases(&f, block.CurrentWeek(weekStart))
+	}
+	return &f, SeasonOutline(objs, ws, prefs.FocusChoices, block)
 }
 
 // attachFocus adds the goal timeline to a week brief.
@@ -777,47 +790,60 @@ func parseFocusAnswer(c *FocusConflict, answer string) (string, bool) {
 	return "", false
 }
 
-// redactFocus strips names from the timeline before it leaves for a
-// provider. Objective names are the athlete's own words.
+// redactFocus strips names from a week brief's timeline before it leaves for
+// a provider.
 func redactFocus(red *Redactor, b *WeekBrief) {
-	if b.Priorities != nil {
-		f := *b.Priorities
-		f.Objectives = append([]FocusEntry(nil), f.Objectives...)
-		for i := range f.Objectives {
-			o := &f.Objectives[i]
-			o.Name = red.Text(o.Name)
-			sup := make([]string, len(o.Supporting))
-			for j, s := range o.Supporting {
-				sup[j] = red.Text(s)
-			}
-			o.Supporting = sup
+	b.Priorities, b.SeasonOutline = red.Timeline(b.Priorities, b.SeasonOutline)
+}
+
+// Timeline returns copies with the objectives' names stripped of anything
+// identifying: they are the athlete's own words.
+func (r *Redactor) Timeline(f *WeekFocus, outline []OutlineWindow) (*WeekFocus, []OutlineWindow) {
+	texts := func(in []string) []string {
+		if in == nil {
+			return nil
 		}
-		g := make([]string, len(f.Guidance))
-		for i, s := range f.Guidance {
-			g[i] = red.Text(s)
+		out := make([]string, len(in))
+		for i, s := range in {
+			out[i] = r.Text(s)
 		}
-		f.Guidance = g
-		f.Assumption = red.Text(f.Assumption)
+		return out
+	}
+	if f != nil {
+		c := *f
+		c.Objectives = append([]FocusEntry(nil), f.Objectives...)
+		for i := range c.Objectives {
+			c.Objectives[i].Name = r.Text(c.Objectives[i].Name)
+			c.Objectives[i].Supporting = texts(c.Objectives[i].Supporting)
+		}
+		c.Guidance = texts(f.Guidance)
+		c.Assumption = r.Text(f.Assumption)
 		if f.Conflict != nil {
-			c := *f.Conflict
-			c.Names = []string{red.Text(c.Names[0]), red.Text(c.Names[1])}
-			f.Conflict = &c
+			c.Conflict = &FocusConflict{Keys: f.Conflict.Keys, Names: texts(f.Conflict.Names)}
 		}
-		b.Priorities = &f
+		f = &c
 	}
-	out := make([]OutlineWindow, len(b.SeasonOutline))
-	for i, w := range b.SeasonOutline {
-		w.Primary = red.Text(w.Primary)
-		sec := make([]string, len(w.Secondary))
-		for j, s := range w.Secondary {
-			sec[j] = red.Text(s)
+	if outline != nil {
+		out := make([]OutlineWindow, len(outline))
+		for i, w := range outline {
+			w.Primary = r.Text(w.Primary)
+			w.Secondary = texts(w.Secondary)
+			out[i] = w
 		}
-		w.Secondary = sec
-		out[i] = w
+		outline = out
 	}
-	if b.SeasonOutline != nil {
-		b.SeasonOutline = out
+	return f, outline
+}
+
+// Preferences returns a copy with the athlete's notes stripped of anything
+// identifying.
+func (r *Redactor) Preferences(p *PlanPreferences) *PlanPreferences {
+	if p == nil {
+		return nil
 	}
+	c := *p
+	c.Notes = r.Text(p.Notes)
+	return &c
 }
 
 // focusConflict is a week's unresolved conflict, if any.

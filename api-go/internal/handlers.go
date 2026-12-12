@@ -121,6 +121,11 @@ type API struct {
 	// model (corrections.go). Only the evaluation sets it, to measure a
 	// model's first pass on its own.
 	NoWeekCorrections bool
+	// SplitWeeks has Go decide the week's structure and the model only write
+	// the sessions up (structure.go, write.go). StructureOnly skips the
+	// writing too, leaving the templates.
+	SplitWeeks    bool
+	StructureOnly bool
 	// Scheduler runs the daily sync and the weekly assessment.
 	Scheduler *Scheduler
 	// Auth is sign-in: accounts, sessions, limits. See authz.go.
@@ -679,6 +684,12 @@ func (a *API) chat(w http.ResponseWriter, r *http.Request) {
 	// forward so refinements compose instead of resetting.
 	if len(req.Sessions) == 0 {
 		req.Sessions = weekForRequest(a.sessionsLive(uid), req.WeekStart, a.S.Now())
+	}
+
+	// With the week laid out by Go, a message is read as changes to it and
+	// shown to the athlete before anything moves.
+	if a.SplitWeeks && a.Planner != nil && a.adjustChat(w, uid, req) {
+		return
 	}
 
 	var ev *EventReadiness
@@ -1507,6 +1518,10 @@ func (a *API) assessAll(uid int) ([]ReadinessAssessment, error) {
 	}
 	weeklyHours := round1(float64(totalMin) / 60 / 4)
 
+	// The timeline for the week ahead, which is what the judgment is about.
+	ws, _ := WeekBounds(now)
+	focus, outline := a.focusFor(uid, ws.Format("2006-01-02"))
+
 	// 3. One assessment per upcoming event.
 	var out []ReadinessAssessment
 	// Kept for the revision step below, which reasons from the same computed
@@ -1525,6 +1540,7 @@ func (a *API) assessAll(uid int) ([]ReadinessAssessment, error) {
 		brief := BuildReadinessBrief(user, ev, evTargets, fitness, trend,
 			weeklyMin, compliance, goals, metrics, weeklyHours)
 		brief.Preferences = a.preferencesFor(uid)
+		brief.Priorities, brief.SeasonOutline = focus, outline
 		briefByEvent[ev.Event.ID] = brief
 
 		// The full brief is what gets stored; only the outbound copy is
@@ -1601,9 +1617,9 @@ func (a *API) reviseActivePlan(uid int, assessments []ReadinessAssessment,
 			}
 		}
 	}
-	// A block whose event has passed is finished, not in need of revision.
+	// A block can outlast its last event when it ends at a goal.
 	if ev != nil && ev.Date < now.Format("2006-01-02") {
-		return nil
+		ev = nil
 	}
 
 	ws, _ := WeekBounds(now)
@@ -1654,15 +1670,12 @@ func (a *API) reviseActivePlan(uid int, assessments []ReadinessAssessment,
 		currentWeek, avail, now)
 	acts := a.activitiesLive(uid)
 	brief.VolumeTrend = summariseVolumeTrend(acts, currentWeek, revisionVolumeWeeks)
-	brief.RecentHours = RecentDisciplineHours(acts, planDisciplines(ev), ws, 4)
+	brief.RecentHours = RecentDisciplineHours(acts, a.blockDisciplines(uid, *block, ev), ws, 4)
 	brief.Preferences = a.preferencesFor(uid)
+	brief.Priorities, brief.SeasonOutline = a.focusFor(uid, currentWeek)
 
 	red := NewRedactor(a.S.Users(), uid, a.RedactPII)
-	if brief.Event != nil {
-		brief.Event["name"] = red.Text(fmt.Sprintf("%v", brief.Event["name"]))
-	}
-
-	rev, err := a.Planner.RevisePlan(brief)
+	rev, err := a.Planner.RevisePlan(red.RedactRevisionBrief(brief))
 	if err != nil {
 		log.Printf("plan revision failed for user %d, plan unchanged: %v", uid, err)
 		return nil
@@ -1760,7 +1773,7 @@ func (a *API) regenerateWeeks(uid int, block *TrainingBlock, ev *Event,
 		prev := addDays(bw.WeekStart, -7)
 		res, _ := a.GenerateOneWeek(GenerateWeekInput{
 			WeekStart: bw.WeekStart, User: user, Block: block, BlockWeek: bw,
-			Event: ev, Activities: acts, LastWeek: byWeek[prev],
+			Event: ev, Activities: acts, LastWeek: byWeek[prev], Existing: byWeek[bw.WeekStart],
 			Shifts: shifts, Blocks: calBlocks, Now: now,
 		})
 		if len(res.Sessions) == 0 {
@@ -2352,9 +2365,17 @@ func (a *API) garminImport(w http.ResponseWriter, r *http.Request) {
 // blocks lists training blocks, newest first.
 func (a *API) blocks(w http.ResponseWriter, r *http.Request) {
 	uid := userID(r)
+	a.refreshBlockBenchmarks(uid)
 	bs := a.S.TrainingBlocks(uid)
 	if bs == nil {
 		bs = []TrainingBlock{}
+	}
+	tests, acts, now := a.testsLive(uid), a.activitiesLive(uid), a.S.Now()
+	for i := range bs {
+		if bs[i].Status == "active" && len(bs[i].Benchmarks) > 0 {
+			p := ComputeBlockProgress(bs[i], tests, acts, now)
+			bs[i].Progress = &p
+		}
 	}
 	// Mark which weeks already have sessions, so the UI can show progress
 	// without the caller cross-referencing.
@@ -2385,12 +2406,13 @@ func (a *API) previewBlock(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": err.Error()})
 		return
 	}
+	a.PlanBlockBenchmarks(uid, &block)
 	// Saving a block is free; generating its weeks is not. Say so while the
 	// decision is still in front of the athlete — a 26-week fill is one model
 	// call per week and lands in dollars, not cents.
 	writeJSON(w, 200, map[string]any{
 		"block":                   block,
-		"estimated_fill_cost_usd": EstimateFillCost(len(block.Weeks)),
+		"estimated_fill_cost_usd": a.fillCost(len(block.Weeks)),
 	})
 }
 
@@ -2446,6 +2468,8 @@ func (a *API) restartBlock(w http.ResponseWriter, r *http.Request) {
 		block.Note = strings.TrimSpace(body.Reason + " " + block.Note)
 	}
 	stampDesignedHours(&block)
+	block.Progress = nil
+	a.PlanBlockBenchmarks(uid, &block)
 	// A peak typed by the athlete is a decision the weekly revision must ask
 	// before overriding. See SplitForApproval.
 	block.PeakSetByAthlete = body.PeakHours > 0
@@ -2483,62 +2507,60 @@ func (a *API) buildBlockFor(uid int, eventIDStr, peakStr string) (TrainingBlock,
 		}
 	}
 
-	// Default to the nearest A-priority event, then the nearest event at all —
-	// that is almost always what someone means by "what am I training for".
-	var ev *Event
-	if eventIDStr != "" && eventIDStr != "none" {
+	// What the block builds toward, from the goal timeline: every dated
+	// objective that leads the week it falls in, up to the last that matters
+	// most. Naming an event only sets where the block ends; what comes before
+	// it is still on the way. "none" is a plain four-week cycle.
+	now := a.S.Now()
+	thisWeek, _ := WeekBounds(now)
+	events, goals := a.liveEvents(uid), a.liveGoals(uid)
+	prefs := a.S.Preferences(uid)
+	objs := BuildObjectives(events, goals, prefs)
+	var legs []blockLeg
+	switch eventIDStr {
+	case "none":
+	case "":
+		legs = seasonLegs(objs, thisWeek, prefs.FocusChoices, "")
+	default:
 		id, err := strconv.Atoi(eventIDStr)
 		if err != nil {
 			return TrainingBlock{}, fmt.Errorf("bad event id")
 		}
+		var target *Event
 		for _, e := range a.S.Events(uid) {
 			if e.ID == id {
 				cp := e
-				ev = &cp
+				target = &cp
 			}
 		}
-		if ev == nil {
+		if target == nil {
 			return TrainingBlock{}, fmt.Errorf("event not found")
 		}
-	} else if eventIDStr != "none" {
-		// Plan to the farthest event, not the nearest.
-		//
-		// A block ending at the first race leaves everything after it
-		// unplanned, and the athlete re-plans from scratch each time. Running
-		// to the last one makes the earlier races what they actually are —
-		// milestones inside a longer arc — and they are passed to the model as
-		// other_events_in_window so it can build toward each in turn.
-		//
-		// Bounded, because "farthest" with a race two years out would produce
-		// a hundred weeks of fiction.
-		today := a.S.Now().Format("2006-01-02")
-		limit := a.S.Now().AddDate(0, 0, MaxBlockWeeks*7).Format("2006-01-02")
-		var best *Event
-		for _, e := range a.S.Events(uid) {
-			if e.Date < today || e.Date > limit {
-				continue
-			}
-			// The last A-race if there is one; otherwise simply the last
-			// event. A C-priority race further out should not extend a block
-			// past the A-race it is meant to peak for.
-			if best == nil ||
-				(e.Priority == "A" && best.Priority != "A") ||
-				(e.Priority == best.Priority && e.Date > best.Date) {
-				cp := e
-				best = &cp
+		legs = seasonLegs(objs, thisWeek, prefs.FocusChoices, fmt.Sprintf("event:%d", id))
+		if len(legs) == 0 {
+			// Past, or of a kind that names no sport.
+			legs = []blockLeg{legFor(Objective{Key: fmt.Sprintf("event:%d", id), Name: target.Name,
+				Source: "event", Date: target.Date, EndDate: target.EndDate, TaperWeeks: taperWeeks(target)})}
+		}
+	}
+	// The event the block is judged against: the last one it builds to.
+	var ev *Event
+	var keys []string
+	for _, l := range legs {
+		keys = append(keys, l.Key)
+		for i := range events {
+			if l.Key == fmt.Sprintf("event:%d", events[i].ID) {
+				ev = &events[i]
 			}
 		}
-		ev = best
 	}
 
 	// Volume: recent actual, floored by what they say a normal week is.
 	//
 	// The event's own disciplines count in full and other training at half:
 	// see TrainingBaselineHours for why neither extreme is right.
-	now := a.S.Now()
 	acts := a.activitiesLive(uid)
-	thisWeek, _ := WeekBounds(now)
-	recent := TrainingBaselineHours(acts, planDisciplines(ev), thisWeek, 4)
+	recent := TrainingBaselineHours(acts, legDisciplines(keys, events, goals), thisWeek, 4)
 
 	// Count sessions, not just minutes: four weeks holding two activities
 	// averages out to a number that looks like training and is not.
@@ -2593,33 +2615,38 @@ func (a *API) buildBlockFor(uid int, eventIDStr, peakStr string) (TrainingBlock,
 		peak = round1(base * peakMultiplier)
 	}
 	explicitPeak := peakStr != "" && peak > 0
+	// A block that never exceeds where it starts is not a build.
+	peak = math.Max(peak, starting)
+	plan := blockPlan{Start: thisWeek, Legs: legs, StartingHours: starting, PeakHours: peak,
+		PeakSet: explicitPeak, Busy: busyWeeks(objs, legs), Free: map[string]float64{}}
+	for _, w := range SummariseAvailability(thisWeek, thisWeek.AddDate(0, 0, 7*(MaxBlockWeeks+blockSlackWeeks)-1), user,
+		a.S.Shifts(uid), a.S.Blocks(uid)) {
+		plan.Free[w.WeekStart] = w.TrainableHours
+	}
 	if !explicitPeak {
 		// Cap the default at what the runway can reach. 1.3 × a stated
 		// ten-hour week is thirteen hours, which eight weeks out from a
-		// four-hour start is not a peak anyone arrives at intact — the model
-		// was handed it as a suggestion and the ramp warnings fired on
-		// whatever it made of it. An explicit peak is the athlete's call and
-		// is left alone; the validator says if it is aggressive.
-		if probe, err := BuildBlock(user, ev, starting, peak, now); err == nil {
-			if reach := ReachablePeakHours(starting, buildWeeksAfterFirst(probe)); reach > 0 && peak > reach {
-				peak = reach
+		// four-hour start is not a peak anyone arrives at intact. An
+		// explicit peak is the athlete's call and is left alone; the
+		// validator says if it is aggressive.
+		if probe, err := seasonBlock(user, plan, now); err == nil {
+			if reach := ReachablePeakHours(starting, buildWeeksAfterFirst(probe)); reach > 0 {
+				plan.PeakHours = math.Max(starting, math.Min(peak, reach))
 			}
 		}
 	}
-	// A block that never exceeds where it starts is not a build.
-	if peak < starting {
-		peak = starting
-	}
+	peak = plan.PeakHours
 
-	// The deterministic block is built first, always. It is the fallback when
-	// no model is configured, and it is also the shape the model's design is
-	// compared against — same dates, same week count, so the two are directly
-	// comparable.
-	base, err := BuildBlock(user, ev, starting, peak, now)
+	// The deterministic block is built first, always. With the split planner
+	// it is the block. With PLANNER_MODE=full a model designs its own, and
+	// this is the fallback and the dates it must fit.
+	base, err := seasonBlock(user, plan, now)
 	if err != nil {
 		return base, err
 	}
-	if a.Planner == nil {
+	base.Warnings = append(ValidateBlock(base, ev, user),
+		ValidateBlockStart(base.Weeks, recent, base.StartDate)...)
+	if a.Planner == nil || a.SplitWeeks {
 		return base, nil
 	}
 
@@ -2759,6 +2786,20 @@ func (a *API) designBlock(uid int, user User, ev *Event, base TrainingBlock,
 	if len(others) > 0 {
 		brief["other_events_in_window"] = others
 	}
+	// Which objective leads when, and the built-in design's answer to it.
+	if f, outline := a.focusFor(uid, base.StartDate); f != nil {
+		f, outline = NewRedactor(a.S.Users(), uid, a.RedactPII).Timeline(f, outline)
+		brief["priorities"], brief["season_outline"] = f, outline
+	}
+	var stages []map[string]any
+	for _, w := range base.Weeks {
+		if n := len(stages); w.Toward != "" && (n == 0 || stages[n-1]["toward"] != w.Toward) {
+			stages = append(stages, map[string]any{"from_week": w.Index, "toward": w.Toward})
+		}
+	}
+	if len(stages) > 1 {
+		brief["stages"] = stages
+	}
 
 	red := NewRedactor(a.S.Users(), uid, a.RedactPII)
 	design, err := a.Planner.DesignBlock(red.RedactMap(brief))
@@ -2788,6 +2829,9 @@ func (a *API) designBlock(uid int, user User, ev *Event, base TrainingBlock,
 	// Structural repair first — dates and indices are Go's to assign, and a
 	// week the model numbered wrongly would never match a calendar week.
 	repaired := RepairBlock(&out, base.StartDate, len(base.Weeks))
+	for i := range out.Weeks {
+		out.Weeks[i].Toward, out.Weeks[i].TowardKey = base.Weeks[i].Toward, base.Weeks[i].TowardKey
+	}
 	out.Warnings = ValidateBlock(out, ev, user)
 	out.Warnings = append(out.Warnings,
 		ValidateBlockStart(out.Weeks, starting, base.StartDate)...)
@@ -3392,6 +3436,7 @@ func (a *API) saveOnboardingBlock(uid int, d BlockDesign, startWeek string) (Tra
 	}
 	block.Warnings = ValidateBlock(block, ev, user)
 	stampDesignedHours(&block)
+	a.PlanBlockBenchmarks(uid, &block)
 
 	saved := a.S.SaveTrainingBlock(uid, block)
 	return saved, block.Warnings
@@ -3628,6 +3673,9 @@ func (a *API) tests(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 		}
+
+		// A result may be the baseline an active block was waiting for.
+		a.refreshBlockBenchmarks(uid)
 
 		writeJSON(w, 201, map[string]any{"test": saved, "changes": changes})
 		return
@@ -4124,6 +4172,8 @@ type weekPlanRequest struct {
 	//
 	//   preview — assemble the brief and return it, without calling a model.
 	//             Free and instant; this is what opens the dialog.
+	//   read    — say how the request would change the week, without
+	//             changing it (plan_chat.go).
 	//   propose — generate a week and return it without saving, so the
 	//             athlete can read it and ask for changes.
 	//   commit  — generate and save. The default, so existing callers and
@@ -4143,6 +4193,9 @@ type weekPlanRequest struct {
 	// Answers are the athlete's replies to questions the planner asked on
 	// the previous round.
 	Answers []WeekAnswer `json:"answers"`
+	// Adjust is the request as mode "read" returned it, once the athlete has
+	// agreed that is what they meant.
+	Adjust *WeekAdjust `json:"adjust"`
 }
 
 // weekPlanSetup is everything both the preview and the generation need.
@@ -4164,6 +4217,8 @@ type weekPlanSetup struct {
 	// that should shape a week.
 	events []Event
 	goals  []Goal
+	// adjust is the athlete's request as changes they have agreed to.
+	adjust *WeekAdjust
 }
 
 // prepareWeekPlan assembles the context for one week.
@@ -4261,6 +4316,7 @@ func (a *API) prepareWeekPlan(uid int, weekStart string) (*weekPlanSetup, error)
 
 	acts := a.activitiesLive(uid)
 	s.shifts = a.S.Shifts(uid)
+	s.ev = a.weekEvent(uid, s.bw, s.ev)
 	s.brief = BuildWeekBrief(weekStart, s.user, s.block, s.bw, s.ev, acts,
 		lastWeek, s.shifts, a.S.Blocks(uid), now)
 	s.brief.Compliance = complianceSummary(a.complianceFor(uid, PlanningLookbackWeeks))
@@ -4273,6 +4329,8 @@ func (a *API) prepareWeekPlan(uid int, weekStart string) (*weekPlanSetup, error)
 	s.brief.UpcomingEvents = upcomingEventsFor(s.events, weekStart)
 	s.brief.Goals = goalsForBrief(s.goals, s.events)
 	a.attachFocus(uid, &s.brief)
+	a.attachBenchmarks(uid, &s.brief, s.bw)
+	s.brief.Benchmarks = withoutKeptTests(s.brief.Benchmarks, s.kept)
 	s.brief.ReferenceWorkouts = a.referenceWorkouts(&s.brief, s.ev)
 
 	// Mid-week regeneration plans the days that are left, not the whole week.
@@ -4323,7 +4381,13 @@ func (a *API) generateWeek(w http.ResponseWriter, r *http.Request) {
 	// be written. Proposing is read-only, and refusing to even show the
 	// athlete an alternative would make the dialog useless on any week that
 	// already has a plan — which is every week they would want to change.
-	commit := body.Mode != "propose"
+	reading := body.Mode == "read"
+	if reading && (!a.SplitWeeks || a.Planner == nil) {
+		// The whole-week planner takes the athlete's words as they are.
+		writeJSON(w, 200, map[string]any{"confirm": false})
+		return
+	}
+	commit := body.Mode != "propose" && !reading
 	if commit && len(setup.inWeek) > 0 && !body.Replace {
 		writeJSON(w, 409, map[string]any{
 			"error":    "this week already has sessions",
@@ -4376,7 +4440,7 @@ func (a *API) generateWeek(w http.ResponseWriter, r *http.Request) {
 					applied[q.Question] = true
 				}
 			}
-			if c := focusConflict(brief.Priorities); c != nil && !commit && !answered {
+			if c := focusConflict(brief.Priorities); c != nil && !commit && !answered && !reading {
 				writeJSON(w, 200, map[string]any{
 					"week_start": weekStart,
 					"mode":       setup.brief.Mode,
@@ -4405,6 +4469,22 @@ func (a *API) generateWeek(w http.ResponseWriter, r *http.Request) {
 		if len(body.Proposal) > 0 {
 			brief.PreviousProposal = body.Proposal
 		}
+		if reading {
+			if readMessage(brief) == "" {
+				writeJSON(w, 200, map[string]any{"confirm": false})
+				return
+			}
+			adj, said, err := a.ReadWeekRequest(uid, setup, brief)
+			if err != nil {
+				log.Printf("week %s: reading the request: %v", weekStart, err)
+				writeJSON(w, 200, map[string]any{"confirm": false, "error": err.Error()})
+				return
+			}
+			writeJSON(w, 200, map[string]any{"confirm": true, "understood": said, "adjust": adj,
+				"question": adj.Question, "reply": adj.Reply, "cost_usd": adj.CostUSD})
+			return
+		}
+		setup.adjust = body.Adjust
 		result = a.runWeekGeneration(uid, setup, brief)
 	}
 
@@ -4527,6 +4607,20 @@ func (a *API) runWeekGeneration(uid int, setup *weekPlanSetup, brief WeekBrief) 
 			brief.PreviousProposal = red.RedactSessions(brief.PreviousProposal)
 		}
 
+		if a.SplitWeeks {
+			res := a.splitWeek(setup, brief)
+			for i := range res.Sessions {
+				res.Sessions[i].Title = red.Restore(res.Sessions[i].Title)
+				res.Sessions[i].Description = red.Restore(res.Sessions[i].Description)
+				res.Sessions[i].Rationale = red.Restore(res.Sessions[i].Rationale)
+			}
+			for i := range res.Notes {
+				res.Notes[i] = red.Restore(res.Notes[i])
+			}
+			res.Summary = red.Restore(res.Summary)
+			return res
+		}
+
 		res, gerr := a.Planner.GenerateWeek(brief)
 		if gerr != nil {
 			log.Printf("week generation failed, using the built-in generator: %v", gerr)
@@ -4534,6 +4628,7 @@ func (a *API) runWeekGeneration(uid int, setup *weekPlanSetup, brief WeekBrief) 
 			// working through a planner outage; hiding the outage does not.
 			out := StubWeek(brief)
 			out.StubReason = gerr.Error()
+			out.Sessions, _ = EnsureBenchmarks(brief, out.Sessions)
 			return out
 		} else {
 			res = a.correctWeek(uid, setup, brief, res, red)
@@ -4541,7 +4636,11 @@ func (a *API) runWeekGeneration(uid int, setup *weekPlanSetup, brief WeekBrief) 
 				log.Printf("week generation returned no sessions twice, using the built-in generator")
 				out := StubWeek(brief)
 				out.StubReason = "the planner returned an empty week"
+				out.Sessions, _ = EnsureBenchmarks(brief, out.Sessions)
 				return out
+			}
+			if len(res.Sessions) > 0 {
+				res.Sessions, _ = EnsureBenchmarks(brief, res.Sessions)
 			}
 			for i := range res.Corrections {
 				res.Corrections[i] = red.Restore(res.Corrections[i])
@@ -4556,8 +4655,12 @@ func (a *API) runWeekGeneration(uid int, setup *weekPlanSetup, brief WeekBrief) 
 			return res
 		}
 	}
+	if a.SplitWeeks {
+		return a.splitWeek(setup, brief)
+	}
 	out := StubWeek(brief)
 	out.StubReason = "no planner service is configured (PLANNER_SERVICE_URL is unset)"
+	out.Sessions, _ = EnsureBenchmarks(brief, out.Sessions)
 	return out
 }
 
@@ -4822,7 +4925,7 @@ func (a *API) fillBlockOpts(uid int, block *TrainingBlock, ev *Event,
 
 		res, problems := a.GenerateOneWeek(GenerateWeekInput{
 			WeekStart: bw.WeekStart, User: user, Block: block, BlockWeek: bw,
-			Event: ev, Activities: acts, LastWeek: lastWeek,
+			Event: ev, Activities: acts, LastWeek: lastWeek, Existing: existingWeek,
 			Shifts: shifts, Blocks: calBlocks, Now: now,
 		})
 		out.Problems = append(out.Problems, problems...)
@@ -4892,7 +4995,9 @@ func (a *API) saveFilledWeeks(uid int, planID int, sessions []PlannedSession) {
 		inTouched := touched[ws.Format("2006-01-02")]
 		done := s.Status == "completed" || s.Status == "modified" ||
 			s.Status == "substituted"
-		if !inTouched || done || s.Archived {
+		// A day gone by is a record of what was asked, as in the week dialog.
+		past := s.Date < a.S.Now().Format("2006-01-02")
+		if !inTouched || done || past || s.Archived {
 			keep = append(keep, s)
 		}
 	}
@@ -4963,7 +5068,7 @@ func (a *API) fillPlan(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 202, map[string]any{
 		"started": true, "block_id": id, "weeks": len(block.Weeks),
-		"estimated_cost_usd": EstimateFillCost(len(block.Weeks)),
+		"estimated_cost_usd": a.fillCost(len(block.Weeks)),
 		"note":               "Generating weeks in the background. Poll /api/plan/fill/status.",
 	})
 }

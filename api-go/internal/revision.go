@@ -78,7 +78,11 @@ type RevisionBrief struct {
 	// them rather than recommending what they have ruled out.
 	Preferences  *PlanPreferences   `json:"athlete_preferences,omitempty"`
 	Availability []WeekAvailability `json:"weekly_availability,omitempty"`
-	Note         string             `json:"note,omitempty"`
+	// Priorities and SeasonOutline are the goal timeline, as in the week and
+	// the assessment: what leads now, and what leads later.
+	Priorities    *WeekFocus      `json:"priorities,omitempty"`
+	SeasonOutline []OutlineWindow `json:"season_outline,omitempty"`
+	Note          string          `json:"note,omitempty"`
 }
 
 // ValidateRevision enforces what is not a matter of judgment.
@@ -130,6 +134,11 @@ func ValidateRevision(rev *PlanRevision, block *TrainingBlock, currentWeek strin
 		if w.Phase == PhaseTaper {
 			rejected = append(rejected, fmt.Sprintf(
 				"%s: taper weeks are fixed by the event", r.WeekStart))
+			continue
+		}
+		if w.Phase == PhaseRecovery {
+			rejected = append(rejected, fmt.Sprintf(
+				"%s: the easy week after a race is fixed by the race", r.WeekStart))
 			continue
 		}
 		// A week whose sessions are already done is history.
@@ -471,15 +480,21 @@ func BuildRevisionBrief(block TrainingBlock, ev *Event, assessment *ReadinessAss
 			"recovery": w.Recovery, "focus": w.Focus,
 			"sessions_written": w.Generated,
 		}
+		if w.Toward != "" {
+			m["toward"] = w.Toward
+		}
 		if w.Phase == PhaseTaper {
 			m["fixed"] = "taper — not revisable"
+		}
+		if w.Phase == PhaseRecovery {
+			m["fixed"] = "recovering from a race — not revisable"
 		}
 		rb.RemainingWeeks = append(rb.RemainingWeeks, m)
 	}
 
 	rb.Availability = avail
 	rb.Note = "Only weeks after " + currentWeek + " can be changed. " +
-		"Taper weeks are fixed by the event."
+		"Taper weeks, and the easy week after a race, are fixed by the event."
 	return rb
 }
 

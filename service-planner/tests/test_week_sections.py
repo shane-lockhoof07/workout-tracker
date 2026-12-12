@@ -57,6 +57,7 @@ def test_optional_inputs_bring_their_rules():
         "athlete_preferences": {"notes": "no treadmill"},
         "previous_proposal": [{"sport": "run"}],
         "corrections": ["The week holds 9.0 hours; it should hold about 6.0."],
+        "benchmarks": [{"test_kind": "ftp_20", "name": "20-minute FTP test"}],
         "answers_to_your_questions": [{"question": "q", "answer": "a"}],
         "performance": {"custom_tests": [{"name": "hill"}]},
         "plan_from": "2026-12-09",
@@ -64,12 +65,12 @@ def test_optional_inputs_bring_their_rules():
         "discipline_guidance": {"discouraged": ["ruck"]},
     }
     got = names(brief)
-    for n in ("request", "preferences", "previous_proposal", "corrections", "answers",
+    for n in ("request", "preferences", "previous_proposal", "corrections", "benchmarks", "answers",
               "performance", "custom_tests", "underway", "reference_workouts",
               "discipline_guidance", "no_hike"):
         assert n in got, n
     bare = names({})
-    for n in ("request", "preferences", "previous_proposal", "corrections", "answers",
+    for n in ("request", "preferences", "previous_proposal", "corrections", "benchmarks", "answers",
               "performance", "underway", "reference_workouts", "discipline_guidance"):
         assert n not in bare, n
 
@@ -110,3 +111,12 @@ def test_sports_in_the_split_count_as_in_play():
     assert "maintenance_swim" in got
     assert "swim" in prompts.sports_in_play(_split())
     assert "rowing" not in prompts.sports_in_play(_split(sport_shares={"rowing": 0}))
+
+
+def test_reviews_know_about_the_timeline():
+    # A secondary event judged on its own reads as neglected, and the plan
+    # gets bent towards it before its turn.
+    for text in (prompts.ASSESSMENT_SYSTEM, prompts.REVISION_SYSTEM, prompts.BLOCK_SYSTEM):
+        assert "`priorities`" in text and "`season_outline`" in text
+    assert "`toward`" in prompts.REVISION_SYSTEM
+    assert "`stages`" in prompts.BLOCK_SYSTEM

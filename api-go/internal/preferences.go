@@ -44,7 +44,10 @@ type PlanPreferences struct {
 	// FocusChoices are the athlete's answers when two A objectives competed
 	// for the same weeks, kept so each conflict is asked about once.
 	FocusChoices []FocusChoice `json:"focus_choices,omitempty"`
-	UpdatedAt    string        `json:"updated_at,omitempty"`
+	// ManualWeeks turns off the nightly job that writes next week
+	// (upkeep.go): the athlete generates each week themselves.
+	ManualWeeks bool   `json:"manual_weeks,omitempty"`
+	UpdatedAt   string `json:"updated_at,omitempty"`
 }
 
 // maxPreferenceNotes bounds the free text: it goes into every brief.
@@ -155,6 +158,7 @@ func (a *API) preferencesFor(uid int) *PlanPreferences {
 	// Focus choices reach the planner through the goal timeline, already
 	// applied; as raw keys they are noise.
 	p.FocusChoices = nil
+	p.ManualWeeks = false // for the scheduler, not for a planner
 	if p.Empty() {
 		return nil
 	}

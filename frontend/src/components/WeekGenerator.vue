@@ -39,6 +39,10 @@ const request = ref('')
 // What was asked for on the last round, shown above the proposal so the
 // athlete can see which request produced this week.
 const lastRequest = ref('')
+// What the planner understood from the request, to agree to before the week
+// is written: { understood, adjust, reply, question }.
+const understood = ref(null)
+const reading = ref(false)
 const showRaw = ref(false)
 // Replies to the planner's questions, keyed by question id. Sent back with
 // the next round, paired with the question text, so the model sees exactly
@@ -94,6 +98,7 @@ watch(open, async (v) => {
   lastRequest.value = ''
   answers.value = {}
   resumed.value = false
+  understood.value = null
   jobId.value = null
   preview.value = null
   await Promise.all([loadPreview(), resume()])
@@ -151,7 +156,32 @@ async function follow(job) {
 // Generate, or refine what was already proposed. The same call either way:
 // sending the current proposal back is what makes it a revision rather than
 // a fresh week, so untouched sessions survive.
-async function propose() {
+//
+// With a request, what the planner understood is shown first, and the week is
+// written once the athlete agrees.
+async function start() {
+  if (!request.value.trim() && !answered.value.length) return propose()
+  reading.value = true
+  error.value = ''
+  try {
+    const current = proposal.value?.sessions?.length ? proposal.value.sessions : null
+    const res = await api.readWeekRequest(
+      props.weekStart, request.value.trim(), current, answered.value,
+    )
+    if (res.confirm) {
+      understood.value = res
+      return
+    }
+  } catch {
+    // Not being able to show it is no reason not to write the week.
+  } finally {
+    reading.value = false
+  }
+  await propose()
+}
+
+async function propose(adjust = null) {
+  understood.value = null
   loading.value = true
   error.value = ''
   resumed.value = false
@@ -165,7 +195,7 @@ async function propose() {
     // next round writes it fresh, with the answers.
     const current = proposal.value?.sessions?.length ? proposal.value.sessions : null
     const job = await api.startProposeWeek(
-      props.weekStart, request.value.trim(), current, replies,
+      props.weekStart, request.value.trim(), current, replies, adjust,
     )
     request.value = ''
     answers.value = {}
@@ -493,6 +523,28 @@ const scoreColor = computed(() =>
             />
           </template>
         </template>
+
+        <!-- Read back before it is acted on: a misread request is a line to
+             correct here, rather than a wrong week. -->
+        <v-card v-if="understood" variant="tonal" color="primary" class="mt-4 pa-3">
+          <div class="text-caption font-weight-medium mb-1">
+            {{ understood.understood?.length
+              ? 'This is what I understood' : 'I found nothing to change in that' }}
+          </div>
+          <div v-for="u in understood.understood" :key="u" class="d-flex align-center ga-2 py-1">
+            <v-icon icon="mdi-check" size="14" />
+            <span class="text-body-2">{{ u }}</span>
+          </div>
+          <div v-if="understood.question || understood.reply" class="text-body-2">
+            {{ understood.question || understood.reply }}
+          </div>
+          <div class="d-flex ga-2 mt-2">
+            <v-btn size="small" variant="flat" color="primary" @click="propose(understood.adjust)">
+              {{ understood.understood?.length ? 'That’s right, write the week' : 'Write the week anyway' }}
+            </v-btn>
+            <v-btn size="small" variant="text" @click="understood = null">Change my request</v-btn>
+          </div>
+        </v-card>
       </v-card-text>
 
       <v-divider />
@@ -511,15 +563,15 @@ const scoreColor = computed(() =>
         <template v-if="step === 'brief'">
           <v-btn
             size="small" variant="flat" color="primary"
-            :loading="loading" :disabled="!preview"
-            @click="propose"
+            :loading="loading || reading" :disabled="!preview || !!understood"
+            @click="start"
           >Generate</v-btn>
         </template>
         <template v-else>
           <v-btn
             size="small" :variant="asking ? 'flat' : 'tonal'"
-            :color="asking ? 'primary' : undefined" :loading="loading"
-            :disabled="!canRevise" @click="propose"
+            :color="asking ? 'primary' : undefined" :loading="loading || reading"
+            :disabled="!canRevise || !!understood" @click="start"
           >{{ asking ? 'Answer & write week' : answered.length ? 'Answer & revise' : 'Revise' }}</v-btn>
           <v-btn
             v-if="!asking"

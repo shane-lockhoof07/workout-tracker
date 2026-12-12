@@ -80,6 +80,12 @@ type scenario struct {
 	Week    string `json:"week,omitempty"`
 	Request string `json:"request,omitempty"`
 	Busy    []busy `json:"busy,omitempty"`
+	// Weeks is how many weeks to write in a row (default 1). With more than
+	// one, each week is recorded as done exactly as written before the next
+	// is planned, from the Saturday evening before it, and the weeks are
+	// also graded together (internal.GradeBlock). The request applies to
+	// the first week; expect applies to every week.
+	Weeks int `json:"weeks,omitempty"`
 
 	Expect internal.EvalExpect `json:"expect"`
 }
@@ -89,6 +95,28 @@ type result struct {
 	Description string            `json:"description"`
 	Error       string            `json:"error,omitempty"`
 	Run         *internal.EvalRun `json:"run,omitempty"`
+	Block       *blockResult      `json:"block,omitempty"`
+}
+
+// blockResult is a multi-week scenario: each week's run, the checks on the
+// weeks together, and a score that weighs both halves equally.
+type blockResult struct {
+	Weeks      []*internal.EvalRun  `json:"weeks"`
+	Checks     []internal.EvalCheck `json:"checks"`
+	WeekMean   float64              `json:"week_mean"`
+	BlockScore float64              `json:"block_score"`
+	Score      float64              `json:"score"`
+}
+
+// scoreOf is a scenario's score, single-week or multi-week.
+func scoreOf(r result) (float64, bool) {
+	switch {
+	case r.Block != nil:
+		return r.Block.Score, true
+	case r.Run != nil:
+		return r.Run.Score, true
+	}
+	return 0, false
 }
 
 type report struct {
@@ -109,6 +137,10 @@ func main() {
 {"attempts": [{"kind": "openai_compatible", "model": "...", "base_url": "..."}]}.
 An "api_key" left out is read from PLANNER_EVAL_API_KEY.`)
 	noCorrect := flag.Bool("no-corrections", false, "score the model's first week only: no correction pass")
+	mode := flag.String("mode", "full", `who decides what: "full" (the model writes the whole week),
+"split" (Go lays the week out, the model writes it up) or "structure" (Go alone, with templates)`)
+	chatFile := flag.String("chat", "", "instead of weeks, run the plan-change messages in this file")
+	chatFull := flag.Bool("chat-full", false, "with -chat: use the app's existing chat, which rewrites the whole week")
 	verbose := flag.Bool("v", false, "print every check, not just the ones that lost points")
 	flag.Parse()
 	log.SetFlags(0)
@@ -149,13 +181,24 @@ An "api_key" left out is read from PLANNER_EVAL_API_KEY.`)
 			rep.Planner += " (no corrections)"
 		}
 	}
+	planMode = *mode
+	if planMode != "full" {
+		rep.Planner += " (" + planMode + ")"
+	}
+	if *chatFile != "" {
+		if err := runChat(os.Stdout, *chatFile, scenarios, model, *chatFull, *out); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	for _, sc := range scenarios {
 		r := result{ID: sc.ID, Description: sc.Description}
-		run, brief, err := runScenario(sc, model)
+		run, blk, brief, err := runScenario(sc, model)
 		if err != nil {
 			r.Error = err.Error()
 		} else {
-			r.Run = run
+			r.Run, r.Block = run, blk
 			if *briefs != "" {
 				if err := saveBrief(*briefs, sc.ID, brief); err != nil {
 					fmt.Fprintln(os.Stderr, err)
@@ -166,8 +209,8 @@ An "api_key" left out is read from PLANNER_EVAL_API_KEY.`)
 	}
 	total, n := 0.0, 0
 	for _, r := range rep.Scenarios {
-		if r.Run != nil {
-			total += r.Run.Score
+		if sc, ok := scoreOf(r); ok {
+			total += sc
 			n++
 		}
 	}
@@ -184,6 +227,7 @@ An "api_key" left out is read from PLANNER_EVAL_API_KEY.`)
 		}
 	}
 	printReport(os.Stdout, rep, prev, *verbose)
+	printSpeed(os.Stdout, rep, model)
 
 	if *out != "" {
 		b, _ := json.MarshalIndent(rep, "", "  ")
@@ -234,6 +278,8 @@ type modelConfig struct {
 	ai        map[string]any
 	label     string
 	noCorrect bool
+	// tokens the model read and wrote, over the run.
+	in, out, calls int
 }
 
 func loadModel(url, path string) (*modelConfig, error) {
@@ -265,7 +311,19 @@ func loadModel(url, path string) (*modelConfig, error) {
 
 // runScenario sets up the scenario's athlete and writes their week. With no
 // model, the built-in planner writes it.
-func runScenario(sc scenario, model *modelConfig) (*internal.EvalRun, internal.WeekBrief, error) {
+func runScenario(sc scenario, model *modelConfig) (*internal.EvalRun, *blockResult, internal.WeekBrief, error) {
+	api, store, uid, ws, blockEvent, err := setUp(sc, model)
+	if err != nil {
+		return nil, nil, internal.WeekBrief{}, err
+	}
+	return runWeeks(sc, api, store, uid, ws, blockEvent)
+}
+
+// planMode is the -mode flag.
+var planMode = "full"
+
+// setUp builds the scenario's athlete in a fresh store.
+func setUp(sc scenario, model *modelConfig) (*internal.API, *demo.MemStore, int, time.Time, *internal.Event, error) {
 	today := sc.Today
 	if today == "" {
 		today = "2026-12-10"
@@ -274,7 +332,7 @@ func runScenario(sc scenario, model *modelConfig) (*internal.EvalRun, internal.W
 	// scenario is the same on every machine, not just every run.
 	day, err := time.ParseInLocation("2006-01-02", today, time.FixedZone("MST", -7*3600))
 	if err != nil {
-		return nil, internal.WeekBrief{}, fmt.Errorf("today: %w", err)
+		return nil, nil, 0, time.Time{}, nil, fmt.Errorf("today: %w", err)
 	}
 	// Mid-morning, so "today" has begun but most of it is ahead.
 	now := day.Add(9 * time.Hour)
@@ -301,7 +359,7 @@ func runScenario(sc scenario, model *modelConfig) (*internal.EvalRun, internal.W
 		}
 	}
 	if uid == 0 {
-		return nil, internal.WeekBrief{}, fmt.Errorf("unknown athlete %q (jordan or alex)", sc.Athlete)
+		return nil, nil, 0, time.Time{}, nil, fmt.Errorf("unknown athlete %q (jordan or alex)", sc.Athlete)
 	}
 	if len(sc.History) > 0 {
 		weeks := sc.HistoryWeeks
@@ -334,7 +392,7 @@ func runScenario(sc scenario, model *modelConfig) (*internal.EvalRun, internal.W
 		if g.Event != "" {
 			id, ok := byName[g.Event]
 			if !ok {
-				return nil, internal.WeekBrief{}, fmt.Errorf("goal %q: no event named %q", goal.Name, g.Event)
+				return nil, nil, 0, time.Time{}, nil, fmt.Errorf("goal %q: no event named %q", goal.Name, g.Event)
 			}
 			goal.EventID = &id
 		}
@@ -360,7 +418,7 @@ func runScenario(sc scenario, model *modelConfig) (*internal.EvalRun, internal.W
 		for j, name := range c.Between {
 			k, ok := keys[name]
 			if !ok {
-				return nil, internal.WeekBrief{}, fmt.Errorf("focus choice: no event or goal named %q", name)
+				return nil, nil, 0, time.Time{}, nil, fmt.Errorf("focus choice: no event or goal named %q", name)
 			}
 			c.Between[j] = k
 		}
@@ -370,7 +428,7 @@ func runScenario(sc scenario, model *modelConfig) (*internal.EvalRun, internal.W
 		p.FocusChoices[i] = c
 	}
 	if err := p.Normalize(); err != nil {
-		return nil, internal.WeekBrief{}, fmt.Errorf("preferences: %w", err)
+		return nil, nil, 0, time.Time{}, nil, fmt.Errorf("preferences: %w", err)
 	}
 	data.Preferences[uid] = p
 	for _, b := range sc.Busy {
@@ -382,52 +440,95 @@ func runScenario(sc scenario, model *modelConfig) (*internal.EvalRun, internal.W
 
 	// Any block the demo built belonged to the old events.
 	data.TrainingBlocks[uid] = nil
+	var blockEvent *internal.Event
 	if sc.Block != "" {
-		var ev *internal.Event
 		for i := range data.Events[uid] {
 			if data.Events[uid][i].Name == sc.Block {
-				ev = &data.Events[uid][i]
+				blockEvent = &data.Events[uid][i]
 			}
 		}
-		if ev == nil {
-			return nil, internal.WeekBrief{}, fmt.Errorf("block: no event named %q", sc.Block)
+		if blockEvent == nil {
+			return nil, nil, 0, time.Time{}, nil, fmt.Errorf("block: no event named %q", sc.Block)
 		}
-		var user internal.User
-		for _, u := range data.Users {
-			if u.ID == uid {
-				user = u
-			}
-		}
-		hours := user.TypicalWeeklyHours
-		if hours <= 0 {
-			hours = 8
-		}
-		blk, err := internal.BuildBlock(user, ev, hours*0.85, hours*1.3, now)
-		if err != nil {
-			return nil, internal.WeekBrief{}, fmt.Errorf("block: %w", err)
-		}
-		blk.ID = data.NextID()
-		data.TrainingBlocks[uid] = []internal.TrainingBlock{blk}
 	}
 
-	api := &internal.API{S: demo.NewStoreFrom(now, data)}
+	store := demo.NewStoreFrom(now, data)
+	api := &internal.API{S: store}
+	if blockEvent != nil {
+		// The app's deterministic block, saved as the app saves one: the
+		// same block for every model, with its benchmark tests scheduled.
+		blk, err := api.BuildBlockFor(uid, blockEvent.ID)
+		if err != nil {
+			return nil, nil, 0, time.Time{}, nil, fmt.Errorf("block: %w", err)
+		}
+		api.PlanBlockBenchmarks(uid, &blk)
+		store.SaveTrainingBlock(uid, blk)
+	}
 	if model != nil {
 		api.Planner = internal.NewPlannerClient(model.url)
 		api.Planner.Resolve = func(string) (any, error) { return model.ai, nil }
 		api.NoWeekCorrections = model.noCorrect
+		api.Planner.OnUsage = func(_ string, raw map[string]any) {
+			in, _ := raw["input_tokens"].(float64)
+			out, _ := raw["output_tokens"].(float64)
+			model.in, model.out, model.calls = model.in+int(in), model.out+int(out), model.calls+1
+		}
 	}
+	api.SplitWeeks = planMode == "split" || planMode == "structure"
+	api.StructureOnly = planMode == "structure"
 
 	ws, _ := internal.WeekBounds(now)
 	if sc.Week == "" || sc.Week == "next" {
 		ws = ws.AddDate(0, 0, 7)
 	} else if sc.Week != "current" {
-		return nil, internal.WeekBrief{}, fmt.Errorf("week must be next or current, not %q", sc.Week)
+		return nil, nil, 0, time.Time{}, nil, fmt.Errorf("week must be next or current, not %q", sc.Week)
 	}
-	run, err := api.EvalWeek(uid, ws.Format("2006-01-02"), sc.Request, sc.Expect)
-	if err != nil {
-		return nil, internal.WeekBrief{}, err
+	return api, store, uid, ws, blockEvent, nil
+}
+
+func runWeeks(sc scenario, api *internal.API, store *demo.MemStore, uid int, ws time.Time,
+	blockEvent *internal.Event) (*internal.EvalRun, *blockResult, internal.WeekBrief, error) {
+
+	if sc.Weeks <= 1 {
+		run, err := api.EvalWeek(uid, ws.Format("2006-01-02"), sc.Request, sc.Expect)
+		if err != nil {
+			return nil, nil, internal.WeekBrief{}, err
+		}
+		return run, nil, run.Brief, nil
 	}
-	return run, run.Brief, nil
+
+	res := &blockResult{}
+	var weeks []internal.EvalBlockWeek
+	var firstBrief internal.WeekBrief
+	for k := 0; k < sc.Weeks; k++ {
+		wk := ws.AddDate(0, 0, 7*k)
+		request := ""
+		if k == 0 {
+			request = sc.Request
+		} else {
+			// Planned on the Saturday evening before, as the nightly job would.
+			store.SetNow(wk.AddDate(0, 0, -1).Add(21 * time.Hour))
+		}
+		run, err := api.EvalWeek(uid, wk.Format("2006-01-02"), request, sc.Expect)
+		if err != nil {
+			return nil, nil, internal.WeekBrief{}, fmt.Errorf("week %d: %w", k+1, err)
+		}
+		if k == 0 {
+			firstBrief = run.Brief
+		}
+		weeks = append(weeks, internal.EvalBlockWeek{Brief: run.Brief, Sessions: run.Sessions})
+		api.CompleteWeek(uid, run.Sessions)
+		res.Weeks = append(res.Weeks, run)
+		res.WeekMean += run.Score
+	}
+	res.WeekMean = math.Round(res.WeekMean/float64(sc.Weeks)*10) / 10
+	res.Checks = internal.GradeBlock(weeks, store.Activities(uid), blockEvent)
+	res.Score = res.WeekMean
+	if len(res.Checks) > 0 {
+		res.BlockScore = internal.ScoreChecks(res.Checks)
+		res.Score = math.Round((res.WeekMean+res.BlockScore)/2*10) / 10
+	}
+	return nil, res, firstBrief, nil
 }
 
 func saveBrief(dir, id string, b internal.WeekBrief) error {
@@ -454,14 +555,18 @@ func printReport(w io.Writer, rep report, prev *report, verbose bool) {
 	before := map[string]float64{}
 	if prev != nil {
 		for _, r := range prev.Scenarios {
-			if r.Run != nil {
-				before[r.ID] = r.Run.Score
+			if sc, ok := scoreOf(r); ok {
+				before[r.ID] = sc
 			}
 		}
 	}
 	fmt.Fprintf(w, "Planner: %s\n\n", rep.Planner)
 	fmt.Fprintf(w, "%-30s %6s %7s %13s %5s  %s\n", "scenario", "score", "change", "hours/target", "sess", "lost points on")
 	for _, r := range rep.Scenarios {
+		if r.Block != nil {
+			printBlock(w, rep, r, before, verbose)
+			continue
+		}
 		if r.Run == nil {
 			fmt.Fprintf(w, "%-30s  ERROR  %s\n", r.ID, r.Error)
 			continue
@@ -498,8 +603,14 @@ func printReport(w io.Writer, rep report, prev *report, verbose bool) {
 	}
 	fellBack := 0
 	for _, r := range rep.Scenarios {
-		if r.Run != nil && r.Run.Stubbed && rep.Planner != "built-in" {
-			fellBack++
+		runs := []*internal.EvalRun{r.Run}
+		if r.Block != nil {
+			runs = r.Block.Weeks
+		}
+		for _, run := range runs {
+			if run != nil && run.Stubbed && rep.Planner != "built-in" {
+				fellBack++
+			}
 		}
 	}
 	fmt.Fprintf(w, "\nMean score: %.1f", rep.Mean)
@@ -510,4 +621,53 @@ func printReport(w io.Writer, rep report, prev *report, verbose bool) {
 		fmt.Fprintf(w, " (was %.1f with %s)", prev.Mean, prev.Planner)
 	}
 	fmt.Fprintln(w)
+}
+
+// printBlock prints a multi-week scenario: the score, the checks on the
+// weeks together, then one line per week.
+func printBlock(w io.Writer, rep report, r result, before map[string]float64, verbose bool) {
+	b := r.Block
+	change := ""
+	if old, ok := before[r.ID]; ok {
+		change = fmt.Sprintf("%+.1f", b.Score-old)
+	}
+	hours, target, sess := 0.0, 0.0, 0
+	for _, run := range b.Weeks {
+		hours += run.Hours
+		target += run.Target
+		sess += len(run.Sessions)
+	}
+	var lost []string
+	for _, c := range b.Checks {
+		if c.Value < 1 {
+			lost = append(lost, fmt.Sprintf("%s %.2f", c.Name, c.Value))
+		}
+	}
+	fmt.Fprintf(w, "%-30s %6.1f %7s %6.1f/%-6.1f %5d  weeks %.1f, together %.1f: %s\n", r.ID, b.Score, change,
+		hours, target, sess, b.WeekMean, b.BlockScore, strings.Join(lost, ", "))
+	for _, c := range b.Checks {
+		if verbose || c.Value < 1 {
+			fmt.Fprintf(w, "    %-22s w%.0f %.2f  %s\n", c.Name, c.Weight, c.Value, c.Detail)
+		}
+	}
+	for i, run := range b.Weeks {
+		var wl []string
+		for _, c := range run.Checks {
+			if c.Value < 1 {
+				wl = append(wl, fmt.Sprintf("%s %.2f", c.Name, c.Value))
+			}
+		}
+		fmt.Fprintf(w, "    week %d %s %6.1f  %4.1f/%-4.1f %3d  %s\n", i+1, run.WeekStart, run.Score,
+			run.Hours, run.Target, len(run.Sessions), strings.Join(wl, ", "))
+		if rep.Planner != "built-in" && run.Stubbed {
+			fmt.Fprintf(w, "      FELL BACK to the built-in planner: %s\n", run.StubReason)
+		}
+		if len(run.Corrections) > 0 {
+			verdict := "kept the first week"
+			if run.Revised {
+				verdict = "revised"
+			}
+			fmt.Fprintf(w, "      corrected (%s): %s\n", verdict, strings.Join(run.Corrections, " | "))
+		}
+	}
 }

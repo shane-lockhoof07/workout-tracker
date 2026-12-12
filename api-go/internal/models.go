@@ -232,6 +232,9 @@ type PlannedSession struct {
 	Archived bool `json:"archived,omitempty"`
 	// Venue is where this session happens — pool, trainer, trail, and so on.
 	Venue string `json:"venue,omitempty"`
+	// TestKind marks a benchmark test session with the protocol it runs
+	// (benchmarks.go). Empty for ordinary training.
+	TestKind string `json:"test_kind,omitempty"`
 	// Blocks holds strength work grouped the way it is actually performed.
 	// Most lifting here is supersets, so the grouping is structural rather
 	// than cosmetic: it changes the time the session takes and how it reads.

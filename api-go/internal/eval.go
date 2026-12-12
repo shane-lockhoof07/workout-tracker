@@ -77,6 +77,8 @@ type EvalRun struct {
 	// kept.
 	Corrections []string `json:"corrections,omitempty"`
 	Revised     bool     `json:"revised,omitempty"`
+	// Templated counts sessions left on their built-in text (split planner).
+	Templated int `json:"templated,omitempty"`
 }
 
 // EvalWeek writes and grades one week for an athlete.
@@ -102,6 +104,7 @@ func (a *API) EvalWeek(uid int, weekStart, request string, expect EvalExpect) (*
 		Seconds:     math.Round(time.Since(started).Seconds()*10) / 10,
 		Questions:   result.Questions,
 		Corrections: result.Corrections, Revised: result.Revised,
+		Templated: result.Templated,
 	}
 
 	sessions, problems := validateWeekSessionsFrom(result.Sessions, setup.weekStart, brief.PlanFrom)
@@ -460,3 +463,7 @@ func shareDistance(week []PlannedSession, want map[string]float64) float64 {
 	}
 	return d / 2
 }
+
+// ScoreChecks is the weighted mean of checks out of 100, for checks that
+// have no "produced" gate (internal.GradeBlock's).
+func ScoreChecks(checks []EvalCheck) float64 { return evalScore(checks) }

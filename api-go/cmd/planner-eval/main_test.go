@@ -16,12 +16,12 @@ func TestEveryScenarioRunsAndRepeats(t *testing.T) {
 		t.Fatalf("only %d scenarios", len(scenarios))
 	}
 	for _, sc := range scenarios {
-		a, _, err := runScenario(sc, nil)
+		a, _, _, err := runScenario(sc, nil)
 		if err != nil {
 			t.Errorf("%s: %v", sc.ID, err)
 			continue
 		}
-		b, _, err := runScenario(sc, nil)
+		b, _, _, err := runScenario(sc, nil)
 		if err != nil {
 			t.Errorf("%s, second run: %v", sc.ID, err)
 			continue
@@ -37,6 +37,43 @@ func TestEveryScenarioRunsAndRepeats(t *testing.T) {
 			}
 			if c.Name == "conflict" && c.Value != 1 {
 				t.Errorf("%s: expected conflict not found", sc.ID)
+			}
+		}
+	}
+}
+
+// The multi-week scenarios run, repeat, and grade the weeks together.
+func TestEveryBlockScenarioRunsAndRepeats(t *testing.T) {
+	scenarios, err := loadScenarios("../../../eval/blocks", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(scenarios) < 4 {
+		t.Fatalf("only %d block scenarios", len(scenarios))
+	}
+	for _, sc := range scenarios {
+		_, a, _, err := runScenario(sc, nil)
+		if err != nil {
+			t.Errorf("%s: %v", sc.ID, err)
+			continue
+		}
+		_, b, _, err := runScenario(sc, nil)
+		if err != nil {
+			t.Errorf("%s, second run: %v", sc.ID, err)
+			continue
+		}
+		if a == nil || len(a.Weeks) != sc.Weeks || len(a.Checks) == 0 {
+			t.Errorf("%s: want %d weeks graded together, got %+v", sc.ID, sc.Weeks, a)
+			continue
+		}
+		if a.Score != b.Score {
+			t.Errorf("%s: %.1f then %.1f", sc.ID, a.Score, b.Score)
+		}
+		// Each week is planned after the one before is done, so the weeks
+		// are consecutive and none is empty.
+		for i, w := range a.Weeks {
+			if len(w.Sessions) == 0 {
+				t.Errorf("%s: week %d is empty", sc.ID, i+1)
 			}
 		}
 	}

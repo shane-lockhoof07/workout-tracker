@@ -152,6 +152,10 @@ func serve() {
 		AI:          aiStore(store),
 		Library:     libraryStore(store),
 	}
+	// Go lays out each week and the model writes it up (internal/structure.go,
+	// internal/write.go). PLANNER_MODE=full has the model write whole weeks,
+	// as before.
+	api.SplitWeeks = os.Getenv("PLANNER_MODE") != "full"
 	if redact {
 		log.Printf("PII redaction ON for outbound model calls")
 	} else {
@@ -327,12 +331,11 @@ func authConfig(store internal.AuthStore) *internal.AuthConfig {
 
 // aiStore is the AI settings store over the app's database, or nil for the
 // in-memory demo. WT_MASTER_KEYS ("1:<base64>") encrypts the keys saved in
-// the admin page; without it they cannot be saved, though an
-// ANTHROPIC_API_KEY in the environment still works.
+// the admin page; without it they cannot be saved.
 //
 // MODELHUB_URL and MODELHUB_TOKEN (an app token from `model-hub client-add
 // workout-tracker --role app`) send Ollama calls through model-hub's GPU
-// queue. Both or neither.
+// queue, and make it the default for every route. Both or neither.
 func aiStore(store internal.Store) *ai.Store {
 	pg, ok := store.(*db.Store)
 	if !ok {

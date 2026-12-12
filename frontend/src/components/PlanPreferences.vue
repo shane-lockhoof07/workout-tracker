@@ -29,7 +29,7 @@ const emit = defineEmits(['saved'])
 // sessions_per_week[d].min before the stored preferences have arrived.
 const blank = () => Object.fromEntries(DISCIPLINES.map(d => [d.key, { min: 0, max: 0 }]))
 const blankWeights = () => Object.fromEntries(DISCIPLINES.map(d => [d.key, 0]))
-const prefs = ref({ sessions_per_week: blank(), notes: '', sport_weights: blankWeights(), focus_choices: [] })
+const prefs = ref({ sessions_per_week: blank(), notes: '', sport_weights: blankWeights(), focus_choices: [], manual_weeks: false })
 const saving = ref(false)
 const saved = ref(false)
 const error = ref('')
@@ -50,6 +50,7 @@ async function load() {
       // Answers to "which goal leads?" from the week dialog. Kept so they
       // round-trip: saving this form must not quietly erase them.
       focus_choices: p.focus_choices || [],
+      manual_weeks: !!p.manual_weeks,
     }
   } catch {
     error.value = 'Could not load your preferences.'
@@ -157,6 +158,18 @@ async function save() {
         placeholder="e.g. Very comfortable swimming — keep it to one easy swim. Long ride on Saturdays."
         density="compact" variant="outlined" rows="2" auto-grow counter="1000"
       />
+
+      <v-switch
+        :model-value="!prefs.manual_weeks" label="Write next week for me"
+        color="primary" density="compact" hide-details
+        @update:model-value="v => (prefs.manual_weeks = !v)"
+      />
+      <p class="text-caption text-medium-emphasis mb-0">
+        While you have a training plan, next week is written early on Friday and
+        checked again on Saturday, with another day of training to go on. A week
+        you planned or changed yourself is never touched, and neither is the
+        week you are in.
+      </p>
 
       <v-alert v-if="error" type="error" variant="tonal" density="compact" class="mt-2 text-caption">
         {{ error }}

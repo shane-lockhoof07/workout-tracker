@@ -8,6 +8,7 @@ import EventEditor from '../components/EventEditor.vue'
 import BlockBuilder from '../components/BlockBuilder.vue'
 import PlanPreferences from '../components/PlanPreferences.vue'
 import SeasonOutline from '../components/SeasonOutline.vue'
+import BlockBenchmarks from '../components/BlockBenchmarks.vue'
 
 const { mobile } = useDisplay()
 const goals = ref([])
@@ -26,7 +27,10 @@ const snack = ref({ show: false, text: '', color: 'success' })
 // surfacing: with no block every generated week is a maintenance week, however
 // many races are on the calendar.
 const activeBlock = computed(() => blocks.value.find(b => b.status === 'active') || null)
-const hasFutureEvent = computed(() => events.value.some(e => !eventPast(e)))
+// Something with a date to build a plan toward: an event, or a goal with a
+// sport and a target date.
+const hasFutureEvent = computed(() => events.value.some(e => !eventPast(e)) ||
+  goals.value.some(g => g.active !== false && g.discipline && g.target_date >= isoDate(new Date())))
 
 // Events and goals that have already happened are kept — their targets and
 // assessments are history — but hidden by default, and the planner no longer
@@ -45,7 +49,7 @@ function goalPast(g) {
 function onBlockBuilt(res) {
   snack.value = {
     show: true,
-    text: `Plan saved — ${res.block?.weeks?.length || 0} weeks to ${res.block?.name || 'your event'}.`,
+    text: `Plan saved: ${res.block?.name || 'your new plan'}.`,
     color: 'success',
   }
   load()
@@ -162,14 +166,14 @@ function daysOut(date) {
             <template v-else-if="hasFutureEvent">
               <div class="text-body-2">No training plan</div>
               <div class="text-caption text-warning">
-                You have an event coming up but nothing planned toward it —
+                You have something coming up but nothing planned toward it —
                 every week you generate will be a maintenance week.
               </div>
             </template>
             <template v-else>
               <div class="text-body-2">No training plan</div>
               <div class="text-caption text-medium-emphasis">
-                Add an event first; a plan is the arc between today and a race.
+                Add an event, or a goal with a sport and a date, to plan toward.
               </div>
             </template>
           </div>
@@ -182,6 +186,7 @@ function daysOut(date) {
             @click="showBlock = true"
           >{{ activeBlock ? 'Replace plan' : 'Build plan' }}</v-btn>
         </div>
+        <BlockBenchmarks v-if="activeBlock" :block="activeBlock" />
       </v-card-text>
     </v-card>
 
@@ -347,6 +352,7 @@ function daysOut(date) {
     <BlockBuilder
       v-model="showBlock"
       :events="events"
+      :goals="goals"
       :active-block="activeBlock"
       @built="onBlockBuilt"
     />

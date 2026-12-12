@@ -12,7 +12,7 @@ import { sport } from '../lib/format'
 const props = defineProps({ refreshKey: { type: Number, default: 0 } })
 
 const PHASES = {
-  prep: 'Base', build: 'Build', peak: 'Peak', taper: 'Taper', ongoing: 'Ongoing',
+  prep: 'Base', base: 'Base', recovery: 'Recovery', build: 'Build', peak: 'Peak', taper: 'Taper', ongoing: 'Ongoing',
 }
 const ROLES = { primary: 'Leads', secondary: 'Alongside', shaping: 'Shapes sessions' }
 

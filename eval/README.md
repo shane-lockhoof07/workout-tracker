@@ -16,7 +16,11 @@ go run ./cmd/planner-eval -only competing          # scenarios whose id contains
 go run ./cmd/planner-eval -v                       # every check, with its detail
 go run ./cmd/planner-eval -out ../eval/results/x.json -compare ../eval/baseline-built-in.json
 go run ./cmd/planner-eval -briefs ../eval/results/briefs   # save each brief as sent
+go run ./cmd/planner-eval -scenarios ../eval/blocks -compare ../eval/baseline-blocks-built-in.json
 ```
+
+`eval/scenarios` is the single-week set; `eval/blocks` is the multi-week set
+(below).
 
 A run of all 24 scenarios takes a few seconds with the built-in planner. It is
 deterministic: the same code gives the same table on every run and every
@@ -118,12 +122,108 @@ The score is the weighted mean, out of 100.
 
 ### Built-in baseline
 
-`baseline-built-in.json` holds the built-in planner's run: **mean 87.0**. It
+`baseline-built-in.json` holds the built-in planner's run: **mean 87.7**. It
 loses points where a model should gain them. It doesn't write sessions out,
 plan a long session, read the athlete's request, or taper for race week. It
 also schedules at most one session a day, so with several sports the last one
 alphabetically can get none (no swim for a triathlete, no strength in hunt
 preparation).
+
+It was 87.0 until blocks got benchmark tests and the runner started building
+blocks the app's way (both 2026-12-11). Only `marathon-block` and
+`half-ironman-block` changed. The first model runs above were scored before
+that, so compare those two scenarios with care.
+
+## Weeks in a row
+
+A week can pass every check above and still belong to a bad plan: no recovery
+week, a long run that never grows, hours that climb 30% a week, a taper that
+cuts nothing. A scenario with `"weeks": n` writes n weeks in a row. Each week
+is planned from the Saturday evening before it, and recorded as done exactly
+as written, with its sessions completed and turned into activities, before
+the next week is planned. Every week is scored as above, and the weeks are
+also graded together (`internal/eval_block.go`):
+
+| Check | Weight | Passes when |
+|---|---|---|
+| `follows_block` | 2 | Written hours rise and fall with the block's (correlation 0.8 or better). |
+| `recovery_week` | 2 | A recovery week holds at most 80% of the weeks before it. |
+| `ramp` | 2 | No week grows more than 10% on the last full week, falling to 0 at 30%. |
+| `acwr` | 1 | Acute:chronic aerobic load stays at or under 1.3, falling to 0 at 1.6. |
+| `fitness` | 1 | Aerobic fitness (CTL) does not fall outside a taper. |
+| `intensity_mix` | 2 | At least 75% of endurance time is easy, when an endurance goal leads. |
+| `long_progression` | 2 | The lead sport's long session holds or grows, in steps of at most 25%. |
+| `taper` | 2 | A taper week holds 40–75% of the peak week and keeps some intensity. |
+| `race_form` | 2 | Form (CTL − ATL) the day before the event is between 0 and 25. |
+| `benchmarks` | 2 | Each test the block scheduled is in its week. |
+| `strength_kept` | 1 | Strength appears every week when the split gives it 10% or more. |
+
+Fitness, form and load come from the app's own model (`internal/load.go`).
+These are training principles a coach would recognise, not proof that a plan
+works. Whether it worked is what a block's benchmarks measure on a real
+athlete (`internal/benchmarks.go`, and `docs/architecture.md`).
+
+A scenario's score is the mean of its weekly scores and its together score,
+equally weighted. The table prints both, then one line per week.
+
+`baseline-blocks-built-in.json` holds the built-in planner's run: **mean
+85.9**, over five scenarios. It was 82.9 over four until blocks began following
+the goal timeline on 2026-12-12 and `10k-on-the-way-to-a-half` was added. It loses most on `intensity_mix` (half its endurance time is not
+easy) and on `acwr`.
+
+The load numbers need one caveat. The scenarios' generated history is all
+easy and moderate sessions, never hard, so any week with intervals raises
+acute load against it. Read `acwr` as a comparison between planners on the
+same history, not as an absolute warning.
+
+Model runs on 2026-12-11, with the correction pass on and the blocks as they
+were then:
+
+| Scenario | Built-in | `gemma4:26b` | `qwen3.5:9b` |
+|---|---|---|---|
+| run-build-with-recovery | 92.8 | 93.6 | 66.3 |
+| sprint-tri-peak-and-race | 82.1 | 85.0 | 70.9 |
+| deadlift-and-10k | 80.7 | 78.7 | 78.2 |
+| hunt-build | 76.0 | 82.3 | 79.2 |
+| **Mean** | **82.9** | **84.9** | **73.6** |
+| Minutes for 16 weeks | – | 67 | 42 |
+
+`qwen3.5:9b` often misses the week's target hours, so its weeks do not follow
+the block. Both models fail `acwr` in every scenario and make too much
+endurance time moderate or hard.
+
+### The split planner
+
+`-mode split` has Go lay out the week and the model write it up, as the app
+does by default; `-mode structure` skips the model; `-mode full`, the runner's
+default, has the model write whole weeks. `-chat ../eval/chat.json` runs plan-change messages
+instead of weeks and checks the resulting week (`-chat-full` uses the older
+chat, which rewrites the whole week).
+
+Runs on 2026-12-11 (RTX 2070 8 GB, 48 GB DDR4). `chat-2.json` was written
+before any model saw it; `chat.json` was used while building.
+
+| Planner | Multi-week score | Time per week | chat-2 right | chat right | Change shown |
+|---|---|---|---|---|---|
+| Go alone | 95.5 | under 1 s | – | – | – |
+| Go + `qwen3.5:4b` | 95.5 | 13.5 s | 13 of 20 | 18 of 20 | 1.8 s |
+| Go + `gemma4:e4b` | 95.4 | 8.8 s | 16 of 20 | 19 of 20 | 1.0 s |
+| Go + `qwen3.5:9b` | 95.5 | 29.1 s | 14 of 20 | 16 of 20 | 3.4 s |
+| Go + `gemma4:26b` | 95.4 | 43.3 s | 20 of 20 | 20 of 20 | 5.4 s |
+| Older chat, `qwen3.5:9b` | – | – | 6 of 20 | – | 49 s |
+
+Since blocks follow the timeline (2026-12-12), Go alone scores 96.2 on the
+five multi-week scenarios and 97.6 on the single weeks. On the four scenarios
+in the table it went from 95.7 to 96.1.
+
+Two cautions. The layout was written knowing these checks, so its score shows
+that it follows the rules, not that it is a better coach. And the models
+score alike because the checks do not read the workouts.
+
+These runs came before Go set the intervals and loads (`sets.go`) and before
+the reader's prompt was changed for messages `chat-2.json` had caught, so
+`chat-2.json` is no longer unseen. Replaying `gemma4:26b`'s saved answers
+through the newer code still gives 40 of 40; the models have not been rerun.
 
 ## Scenarios
 

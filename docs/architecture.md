@@ -69,7 +69,18 @@ settings: the API sends the attempts to make with every request. Costs are
 computed by the API from token counts and checked against the limit before
 every call.
 
-| Route | Default | Why |
+**Everything runs locally by default.** A route nobody has changed uses
+`gemma4:26b` with thinking off, through model-hub when it is connected, else
+the first Ollama provider. With neither, the built-in planner does the work. A
+failed local call also falls to the built-in planner, never to a paid model. A
+cloud model runs only where an admin picks one for a route: as its provider or
+its backup, or by naming a Claude model, which uses `ANTHROPIC_API_KEY` if
+the server has one. Local calls cost nothing and the spend limit does not stop
+them.
+
+A route given a cloud provider but no model uses:
+
+| Route | Cloud model | Why |
 |---|---|---|
 | assessment, block, onboard, revision | Opus 5.5 | rare calls whose answer sets weeks or months of direction |
 | week, chat, prediction | Sonnet 5.5 | frequent, inside an envelope the formulas already fixed |
@@ -86,9 +97,51 @@ go through model-hub, the household GPU queue: it runs them one at a time,
 keeps big models to their nightly window, wakes the GPU machine and logs each
 call as a job. The athlete's routes (week, chat, onboard, block) queue as
 `interactive`, the unattended ones as `bulk`. A call still waiting after ten
-minutes is withdrawn and the app uses its built-in planner.
+minutes is withdrawn and the app uses its built-in planner. An `interactive`
+call to a model held for its nightly window is withdrawn at once.
 
-**Checking a week.** After a model writes a week, Go measures it against what
+**Who does what in a week.** Go lays out the week and the model coaches it
+(the split planner, on unless `PLANNER_MODE=full`):
+
+1. `structure.go` fixes each session's day, start, sport, length and
+   intensity from the hours, the sports split, the windows and the sequence
+   rules. The same brief always gives the same week. In the build and peak of
+   a multi-sport race, one ride a week ends in a run (a brick).
+2. `sets.go` fills each part of a session: intervals and recoveries that
+   exactly fit the time, paces and watts from the athlete's zones, weights from
+   their tested maxes. This is already a complete workout, and it is what the
+   athlete gets when no model answers.
+3. `write.go` has the model add a title, a cue for each part and the reason
+   for the session. A title or cue with a number the session does not have is
+   dropped, so the model cannot change the work.
+
+Filling a block goes through the same path, week by week.
+
+**Blocks.** A block is the weeks from now to the last date that matters most
+(`season_block.go`). It builds toward each event or goal that leads on the way,
+tapers into it, and recovers from a race before building again. Go lays it out;
+with `PLANNER_MODE=full` a model designs it from the same dates.
+
+**Keeping next week written.** After the 04:00 sync on Friday, the scheduler
+writes next week if there is an active block and the week is empty
+(`upkeep.go`). On Saturday it works the week out again and rewrites it only if
+it would come out different. It never touches a week the athlete planned or
+edited, nor the current one. A week of low HRV, a load spike or mostly missed
+sessions brings next week's hours down by 15%; when the athlete set the plan's
+peak, that waits for their approval. "Write next week for me" in Planning
+preferences turns it off. These calls queue as `bulk`.
+
+The Sunday assessment and the revision after it get the goal timeline too, so
+an event that is secondary for now is not judged as neglected.
+
+**Changing a week.** In the week dialog and the Replan chat, the model only
+reads the message, as a small set of changes (`adjust.go`): days off, a sport
+to avoid, more or less, a move. The athlete sees them in plain words and
+agrees before anything moves. Go then makes the change, and the model rewrites
+just the sessions whose work changed (`plan_chat.go`).
+
+**Checking a week.** With `PLANNER_MODE=full` the model writes whole weeks, and
+Go checks them. After a model writes a week, Go measures it against what
 it computed beforehand: hours against the target, start times against the
 windows, time by sport against the `priorities` split, and the rules' strong
 warnings. A week that is plainly off goes back to the model once, with what is
@@ -97,6 +150,35 @@ measures better (`internal/corrections.go`). Whether the week honours the
 athlete's own words stays the model's to judge. A week that comes back with no
 sessions and nothing asked is requested once more, then written by the built-in
 planner.
+
+**Benchmarks: does the plan work?** When a block is saved, Go schedules field
+tests for the sports with at least 15% of its hours, using the existing
+protocols (FTP, swim CSS, run threshold, 1RM, ruck time trial; three at most).
+The schedule is:
+
+- a baseline in the first week with days left, unless a result from the last
+  four weeks already serves;
+- then a test in each recovery week at least four weeks after the last test;
+- then one in the last training week, if no recovery week is left;
+- never in the taper, and at most two tests in a week.
+
+Once a baseline exists, the block records a prediction for its last test: a
+range from rates per training week, scaled by experience and by the block's
+hours against the athlete's habit. The prediction is frozen when it is made,
+so it can be checked.
+
+The week brief lists that week's tests (`benchmarks`) and the model writes
+each as a session with `test_kind`. If it doesn't, Go puts the test in place
+of the week's quality session in that sport, or on a free day, or in place of
+the shortest ordinary session.
+
+Each later result is judged ahead, on track or behind, against the
+prediction prorated to its date. Beside it is how much of the planned
+training was done, because "behind on 60% of the hours" means the plan was
+not tested as written. The Goals page shows this under the active block
+(`internal/benchmarks.go`). The rates start as the app's opinion and move
+towards the athlete's own as predictions meet results
+(`internal/benchmark_fit.go`); the prediction says when they have.
 
 The week prompt is assembled per brief rather than sent whole
 (`service-planner/app/prompts.py`, `WEEK_SECTIONS`): each rule carries the

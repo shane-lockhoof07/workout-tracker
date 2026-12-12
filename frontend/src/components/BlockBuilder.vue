@@ -22,6 +22,7 @@ import PlanCheck from './PlanCheck.vue'
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
   events: { type: Array, default: () => [] },
+  goals: { type: Array, default: () => [] },
   // The active block, when there is one. Its presence turns this into a
   // "replace the plan" flow, which needs saying out loud.
   activeBlock: { type: Object, default: null },
@@ -33,6 +34,9 @@ const open = computed({
   set: (v) => emit('update:modelValue', v),
 })
 
+// '' is everything on the calendar: the server builds to each dated event
+// and goal that leads its week, in turn.
+const SEASON = ''
 const eventId = ref(null)
 const peakHours = ref(null)
 const reason = ref('')
@@ -54,6 +58,18 @@ const futureEvents = computed(() => {
       title: `${e.name} — ${dateLabel(e.date)}${e.priority ? ` (${e.priority})` : ''}`,
     }))
 })
+
+// Goals can end a plan too, when they have a date and a sport to train.
+const datedGoals = computed(() => {
+  const today = isoDate(new Date())
+  return props.goals.filter(g => g.active !== false && g.discipline && !g.event_id &&
+    g.target_date && g.target_date >= today)
+})
+const hasTarget = computed(() => futureEvents.value.length > 0 || datedGoals.value.length > 0)
+const targets = computed(() => [
+  { value: SEASON, title: 'Everything on my calendar' },
+  ...futureEvents.value.map(e => ({ ...e, title: `Stop at ${e.title}` })),
+])
 
 // Designing a block is a model call that can take a couple of minutes, so
 // the preview runs as a server-side job: closing the dialog or the tab does
@@ -87,8 +103,7 @@ watch(open, (v) => {
   previewedPeak.value = null
   recommendedPeak.value = null
   api.planAudit().then(a => { recommendedPeak.value = a?.recommended_peak_hours || null }).catch(() => {})
-  // Default to the nearest upcoming event: usually the one being trained for.
-  eventId.value = futureEvents.value[0]?.value ?? null
+  eventId.value = hasTarget.value ? SEASON : null
   if (eventId.value != null) load()
 })
 
@@ -155,9 +170,27 @@ async function commit() {
   }
 }
 
+// Short names for the benchmark tests a block schedules (benchmarks.go).
+const TEST_NAMES = {
+  ftp_20: 'FTP', css: 'swim CSS', run_threshold_30: 'run threshold',
+  one_rm: '1RM', ruck_time_trial: 'ruck',
+}
+const testName = (k) => TEST_NAMES[k] || k
+
 const phaseColor = {
   base: 'info', build: 'primary', peak: 'warning', taper: 'success',
 }
+// What the plan builds toward, in order, when there is more than one thing.
+const stages = computed(() => {
+  const out = []
+  for (const w of preview.value?.weeks || []) {
+    if (w.toward && out.at(-1)?.key !== w.toward_key) {
+      out.push({ key: w.toward_key, name: w.toward, weeks: 0 })
+    }
+    if (w.toward) out.at(-1).weeks++
+  }
+  return out.length > 1 ? out : []
+})
 // Per-week cost, derived from the total the API quoted rather than hardcoded
 // in two places.
 const perWeek = computed(() => {
@@ -190,22 +223,25 @@ const peakWeek = computed(() => {
         </v-alert>
 
         <v-alert
-          v-if="!futureEvents.length"
+          v-if="!hasTarget"
           type="info" variant="tonal" density="compact" class="text-caption"
         >
-          No upcoming events. A block is the arc between today and a race, so
-          add the event first — then come back and build the plan.
+          Nothing with a date yet. A plan is the stretch between today and
+          something you are training for, so add an event, or a goal with a
+          sport and a target date, then come back and build the plan.
         </v-alert>
 
         <template v-else>
           <p class="text-caption text-medium-emphasis mb-3">
-            The plan runs from this week to the event. Its length is not a
-            setting — it is however many weeks remain. Without a plan, every
-            week you generate is a maintenance week.
+            The plan runs from this week to the last date that matters most,
+            up to six months ahead. It builds toward each event and goal that
+            leads on the way, eases into it, and recovers from a race before
+            building again. Without a plan, every week you generate is a
+            maintenance week.
           </p>
 
           <v-select
-            v-model="eventId" :items="futureEvents" label="Training toward"
+            v-model="eventId" :items="targets" label="Plan up to"
             density="compact" variant="outlined" hide-details class="mb-3"
           />
 
@@ -257,6 +293,12 @@ const peakWeek = computed(() => {
               v-if="preview.warnings?.length" :warnings="preview.warnings" class="mb-3"
             />
 
+            <div v-if="stages.length" class="text-caption text-medium-emphasis mb-2">
+              <template v-for="(s, i) in stages" :key="s.key">
+                <span v-if="i"> → </span>{{ s.name }} ({{ s.weeks }} wk)
+              </template>
+            </div>
+
             <div class="weeks mb-3">
               <div
                 v-for="w in preview.weeks" :key="w.week_start"
@@ -277,7 +319,8 @@ const peakWeek = computed(() => {
                   />
                 </span>
                 <span class="text-caption text-disabled focus">
-                  {{ w.recovery ? 'recovery' : w.focus }}
+                  {{ w.recovery && w.phase !== 'recovery' ? 'recovery' : w.focus }}
+                  <template v-if="w.tests?.length"> · test: {{ w.tests.map(testName).join(', ') }}</template>
                 </span>
               </div>
             </div>
@@ -295,8 +338,9 @@ const peakWeek = computed(() => {
               type="info" variant="tonal" density="compact" class="text-caption mb-3"
             >
               Saving the plan does not write any sessions, and costs nothing.
-              Generate each week from the schedule, and it will follow the
-              plan's phase and hours.
+              Generate this week from the schedule; after that, each week is
+              written for you on the Friday before it, unless you turn that off
+              in Planning preferences.
               <template v-if="fillCost">
                 Each generated week costs roughly
                 ${{ perWeek }}, so filling all

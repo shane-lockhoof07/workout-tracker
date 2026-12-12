@@ -1,0 +1,17 @@
+{
+  "id": "10k-on-the-way-to-a-half",
+  "description": "Two A races six weeks apart: the weeks must taper into the first, recover from it, and build again toward the second.",
+  "today": "2026-12-10",
+  "athlete": "jordan",
+  "history": {"run": 4, "strength": 1},
+  "profile": {"typical_weekly_hours": 5},
+  "events": [
+    {"name": "New Year 10k", "kind": "run", "date": "2027-01-09", "priority": "A",
+     "sub_events": [{"discipline": "run", "distance_m": 10000}]},
+    {"name": "City Half", "kind": "run", "date": "2027-03-20", "priority": "A",
+     "sub_events": [{"discipline": "run", "distance_m": 21097}]}
+  ],
+  "block": "City Half",
+  "weeks": 7,
+  "expect": {"sports_present": ["run"], "sports_absent": ["swim", "ruck", "hike"]}
+}

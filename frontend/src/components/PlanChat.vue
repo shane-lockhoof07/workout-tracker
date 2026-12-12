@@ -20,6 +20,11 @@ const busy = ref(false)
 const applying = ref(false)
 const scroller = ref(null)
 const showThinking = ref({})
+// What the planner understood from the last message, waiting for a yes:
+// { adjust, message }. Nothing in the week moves until then.
+const pending = ref(null)
+// The changed sessions' text is still being written.
+const writing = ref(false)
 
 const latestProposal = computed(() => {
   for (let i = messages.value.length - 1; i >= 0; i--) {
@@ -58,23 +63,32 @@ watch(() => props.modelValue, (open) => {
   }
 })
 
+const YES = /^(yes|yep|yeah|ok|okay|sure|please do|do it|go ahead|looks right|correct)[\s.!]*$/i
+
 async function send(text) {
   const msg = (text ?? input.value).trim()
-  if (!msg || busy.value) return
+  if (!msg || busy.value || writing.value) return
   input.value = ''
   messages.value.push({ role: 'user', text: msg })
   scroll()
+  if (pending.value && YES.test(msg)) return confirm()
+  // A reply that is not a yes corrects what was understood, so it is read
+  // together with the message it corrects.
+  const full = pending.value
+    ? `${pending.value.message}\nCorrection: ${msg}` : msg
+  pending.value = null
   busy.value = true
   try {
     const res = await api.chat({
-      message: msg,
+      message: full,
       week_start: props.weekStart,
       history: messages.value.slice(0, -1),
       sessions: sessions.value,
     })
-    messages.value.push(res.reply)
+    messages.value.push({ ...res.reply, understood: res.understood })
     sessions.value = res.sessions
     suggestions.value = res.suggestions || []
+    if (res.adjust) pending.value = { adjust: res.adjust, message: full }
   } catch (e) {
     messages.value.push({
       role: 'assistant',
@@ -84,6 +98,54 @@ async function send(text) {
     busy.value = false
     scroll()
   }
+}
+
+// Make the change that was read back. The new week shows at once; the text of
+// the sessions that changed follows.
+async function confirm() {
+  const { adjust, message } = pending.value
+  pending.value = null
+  busy.value = true
+  let write = []
+  try {
+    const res = await api.chat({
+      message, adjust, week_start: props.weekStart, history: [], sessions: sessions.value,
+    })
+    messages.value.push(res.reply)
+    sessions.value = res.sessions
+    write = res.write || []
+  } catch (e) {
+    messages.value.push({
+      role: 'assistant', text: 'That change could not be made. Nothing was changed.',
+    })
+  } finally {
+    busy.value = false
+    scroll()
+  }
+  if (!write.length) return
+  const proposal = latestProposal.value
+  writing.value = true
+  try {
+    const res = await api.chat({
+      message, write, week_start: props.weekStart, history: [], sessions: sessions.value,
+    })
+    // Discarded while it was being written: there is nothing to update.
+    if (latestProposal.value !== proposal) return
+    sessions.value = res.sessions
+    proposal.sessions = res.sessions
+  } catch (e) {
+    // The sessions keep their built-in text, which is complete.
+  } finally {
+    writing.value = false
+  }
+}
+
+function decline() {
+  pending.value = null
+  messages.value.push({
+    role: 'assistant', text: 'Nothing was changed. Tell me what you meant instead.',
+  })
+  scroll()
 }
 
 function scroll() {
@@ -108,6 +170,7 @@ function reset() {
   messages.value = []
   sessions.value = []
   suggestions.value = []
+  pending.value = null
 }
 
 function close() {
@@ -157,6 +220,20 @@ const changeIcon = {
               <v-icon icon="mdi-lightning-bolt" color="primary" size="16" class="mt-1" />
               <div class="flex-grow-1">
                 <div class="bubble assistant">{{ m.text }}</div>
+
+                <!-- What was understood, before anything changes -->
+                <div v-if="m.understood?.length" class="proposal mt-2">
+                  <div v-for="u in m.understood" :key="u" class="d-flex align-center ga-2 py-1">
+                    <v-icon icon="mdi-check" size="14" color="primary" />
+                    <span class="text-body-2">{{ u }}</span>
+                  </div>
+                  <div v-if="pending && i === messages.length - 1" class="d-flex ga-2 mt-2">
+                    <v-btn size="small" variant="flat" color="primary" @click="confirm">
+                      Make this change
+                    </v-btn>
+                    <v-btn size="small" variant="text" @click="decline">Not what I meant</v-btn>
+                  </div>
+                </div>
 
                 <!-- Reasoning, collapsed by default -->
                 <div v-if="m.thinking?.length" class="mt-1">
@@ -224,6 +301,9 @@ const changeIcon = {
         <div class="preview">
           <div class="text-caption text-medium-emphasis mb-1">
             Working week — not saved yet
+            <span v-if="writing">
+              · <v-progress-circular indeterminate size="10" width="1" /> writing the changed workouts…
+            </span>
           </div>
           <div class="d-flex ga-1 flex-wrap">
             <v-chip
@@ -258,7 +338,7 @@ const changeIcon = {
         />
         <v-btn
           icon="mdi-send" color="primary" variant="flat" size="small"
-          :disabled="!input.trim() || busy" @click="send()"
+          :disabled="!input.trim() || busy || writing" @click="send()"
         />
       </div>
 
@@ -271,7 +351,7 @@ const changeIcon = {
         <v-btn variant="text" size="small" @click="reset(); close()">Discard</v-btn>
         <v-btn
           color="primary" variant="flat" size="small"
-          :disabled="!latestProposal" :loading="applying" @click="apply"
+          :disabled="!latestProposal || writing || !!pending" :loading="applying" @click="apply"
         >Apply changes</v-btn>
       </v-card-actions>
     </v-card>

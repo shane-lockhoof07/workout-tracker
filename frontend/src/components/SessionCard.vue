@@ -38,6 +38,11 @@ const desc = computed(() => {
     <div class="d-flex align-center ga-2">
       <v-icon :icon="sp.icon" :color="sp.color" size="16" />
       <span class="text-caption font-weight-medium flex-grow-1">{{ session.title }}</span>
+      <v-icon v-if="session.test_kind" icon="mdi-flag-checkered" size="12" color="primary">
+        <v-tooltip activator="parent" location="top">
+          Benchmark test: record the result in Tests to check the plan's prediction
+        </v-tooltip>
+      </v-icon>
       <v-icon v-if="session.key" icon="mdi-star" size="12" color="warning">
         <v-tooltip activator="parent" location="top">Key session</v-tooltip>
       </v-icon>

@@ -9,6 +9,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -25,19 +26,36 @@ func (a *API) ResolveAI(route string) (any, error) {
 		return nil, errors.New("test calls go through Test")
 	}
 	ctx := context.Background()
-	if uid := a.Usage.get(); uid != 0 {
-		if err := a.AI.CheckSpend(ctx, uid); err != nil {
-			if errors.Is(err, ai.ErrOverLimit) {
-				log.Printf("ai: user %d is over this month's limit; %s uses the built-in planner", uid, route)
-			}
-			return nil, err
-		}
-	}
 	specs, err := a.AI.Attempts(ctx, route)
 	if err != nil {
 		return nil, err
 	}
+	if uid := a.Usage.get(); uid != 0 {
+		if err := a.AI.CheckSpend(ctx, uid); errors.Is(err, ai.ErrOverLimit) {
+			// Local models are free: the limit stops only the paid attempts.
+			specs = slices.DeleteFunc(specs, func(s ai.Spec) bool { return s.Kind != ai.KindOllama })
+			if len(specs) == 0 {
+				log.Printf("ai: user %d is over this month's limit; %s uses the built-in planner", uid, route)
+				return nil, err
+			}
+		} else if err != nil {
+			return nil, err
+		}
+	}
 	return map[string]any{"attempts": specs}, nil
+}
+
+// fillCost is roughly what writing that many weeks will cost: nothing when a
+// local model, or no model, writes them.
+func (a *API) fillCost(weeks int) float64 {
+	if a.AI == nil {
+		return 0
+	}
+	specs, err := a.AI.Attempts(context.Background(), "week")
+	if err != nil || specs[0].Kind == ai.KindOllama {
+		return 0
+	}
+	return EstimateFillCost(weeks)
 }
 
 func (a *API) aiReady(w http.ResponseWriter) bool {
@@ -55,7 +73,7 @@ func (a *API) aiFail(w http.ResponseWriter, what string, err error) {
 
 type routeView struct {
 	ai.Route
-	Default     ai.RouteDefaults `json:"default"`
+	Default     ai.RouteDefaults `json:"default"` // on a cloud provider
 	Description string           `json:"description"`
 	// What actually runs now, without keys.
 	Effective []string `json:"effective"`
@@ -115,6 +133,7 @@ func (a *API) aiSettings(w http.ResponseWriter, r *http.Request) {
 		"routes":              routes,
 		"default_limit_cents": def,
 		"users":               users,
+		"local_default":       map[string]string{"model": ai.LocalModel, "effort": ai.LocalEffort},
 		"keys_can_be_saved":   a.AI.Keys.Configured(),
 		"environment_key":     os.Getenv("ANTHROPIC_API_KEY") != "",
 		"kinds":               []string{ai.KindAnthropic, ai.KindGoogle, ai.KindOpenAI, ai.KindOllama},
@@ -315,8 +334,7 @@ func (a *API) aiSaveRoute(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	name := r.PathValue("route")
-	def, ok := ai.Routes[name]
-	if !ok {
+	if _, ok := ai.Routes[name]; !ok {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "No such route"})
 		return
 	}
@@ -338,7 +356,7 @@ func (a *API) aiSaveRoute(w http.ResponseWriter, r *http.Request) {
 		bad("Effort: low, medium, high, xhigh or max")
 		return
 	}
-	kind := ai.KindAnthropic
+	kind := ai.RouteKind(in.Model)
 	for _, id := range []*int{in.ProviderID, in.BackupProvider} {
 		if id == nil {
 			continue
@@ -356,7 +374,8 @@ func (a *API) aiSaveRoute(w http.ResponseWriter, r *http.Request) {
 		bad("A backup provider needs a model")
 		return
 	}
-	if msg := ai.FallbackProblem(kind, or(in.Model, def.Model), in.Fallback); msg != "" {
+	model, _ := ai.DefaultsFor(name, kind)
+	if msg := ai.FallbackProblem(kind, or(in.Model, model), in.Fallback); msg != "" {
 		bad(msg)
 		return
 	}

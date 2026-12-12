@@ -358,12 +358,16 @@ def ollama_context(system: str, prompt: str, max_tokens: int) -> int:
     OpenAI-compatible endpoint can't change it, so a week prompt fails with
     "the prompt is longer than the context length". Three characters a token
     overestimates English and JSON a little, which is the safe side. Rounded
-    up to 4096 so nearby requests share a size and Ollama needn't reload.
+    up to 4096 so nearby requests share a size and Ollama needn't reload, and
+    never under OLLAMA_MIN_CONTEXT: reading a message and writing the sessions
+    it changed are two small calls in a row, and a reload between them takes
+    longer than both.
     """
     need = (len(system) + len(prompt)) // 3 + max_tokens + 512
-    return min(-(-need // 4096) * 4096, OLLAMA_MAX_CONTEXT)
+    return min(max(-(-need // 4096) * 4096, OLLAMA_MIN_CONTEXT), OLLAMA_MAX_CONTEXT)
 
 
+OLLAMA_MIN_CONTEXT = 16384
 OLLAMA_MAX_CONTEXT = 65536
 
 
@@ -432,8 +436,10 @@ class OllamaProvider:
         state = req
         while state.get("state") in ("queued", "running", None):
             left = deadline - self._clock()
-            if left <= 0:
-                held = state.get("held")
+            held = state.get("held")
+            # Held for tonight, with somebody waiting: the answer is the same
+            # now as in ten minutes, so the app can fall back at once.
+            if left <= 0 or (held == "big_model_window" and hub["priority"] == "interactive"):
                 try:
                     self._http("DELETE", f"{url}/api/requests/{rid}", None, token, timeout=10)
                 except RuntimeError:

@@ -191,9 +191,14 @@ export const api = {
   ackJob: (id, user = currentUser.value) =>
     http.post(`/jobs/${id}/ack`, {}, { params: { user } }).then(r => r.data),
   // answers: [{ question, answer }] replying to the planner's last questions.
-  startProposeWeek: (weekStart, context, proposal, answers = []) =>
+  startProposeWeek: (weekStart, context, proposal, answers = [], adjust = null) =>
     startJob('post', '/plan/week',
-      { week_start: weekStart, mode: 'propose', context, proposal, answers }),
+      { week_start: weekStart, mode: 'propose', context, proposal, answers, adjust }),
+  // What the planner understands from a request, before any week is written.
+  readWeekRequest: (weekStart, context, proposal, answers = []) =>
+    http.post('/plan/week',
+      { week_start: weekStart, mode: 'read', context, proposal, answers },
+      { params: withUser() }).then(r => r.data),
   startPreviewBlock: (eventId, peakHours) =>
     startJob('get', '/blocks/preview', null,
       { event_id: eventId, peak_hours: peakHours }),
