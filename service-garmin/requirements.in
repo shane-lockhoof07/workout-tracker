@@ -9,7 +9,7 @@
 #
 # The .fit/CSV import path exists so that when it does, the app keeps working.
 garminconnect==0.3.11
-fastapi==0.115.5
+fastapi==0.168.0
 uvicorn[standard]==0.32.1
 httpx==0.27.2
 fitdecode==0.10.0
