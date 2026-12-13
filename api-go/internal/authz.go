@@ -10,7 +10,7 @@ package internal
 // The household model (decided with the users): everyone signed in can read
 // everyone's training data, because the app is built around two people who
 // plan together. Writes are to your own data only, unless you are an admin.
-// Connecting or disconnecting a Garmin account is always your own: no one,
+// Connecting or disconnecting a Garmin or Withings account is always your own: no one,
 // admin included, can attach someone else's watch.
 //
 // Which user's data a request is about is the ?user=N parameter, as before
@@ -156,6 +156,11 @@ func (a *API) routeTable() []Route {
 		{"", "/api/load", Data, a.load},
 		{"", "/api/fitness", Data, a.fitness},
 		{"", "/api/schedule", Data, a.schedule},
+		{"GET", "/api/workouts", Data, a.workouts},
+		{"GET", "/api/workouts/plan", Data, a.workoutPlan},
+		{"PUT", "/api/workouts/{id}", Data, a.saveWorkout},
+		{"DELETE", "/api/workouts/{id}", Data, a.discardWorkout},
+		{"POST", "/api/workouts/{id}/match", Data, a.matchWorkout},
 		{"", "/api/sessions/move", Data, a.moveSession},
 		{"", "/api/sessions/reflow", Data, a.reflow},
 		{"", "/api/plan/adjust", Data, a.adjust},
@@ -177,6 +182,12 @@ func (a *API) routeTable() []Route {
 		{"", "/api/garmin/sync", Data, a.garminSync},
 		{"", "/api/garmin/backfill", Data, a.garminBackfill},
 		{"", "/api/garmin/import", Data, a.garminImport},
+		{"GET", "/api/withings/callback", Public, a.withingsCallback},
+		{"GET", "/api/withings/status", Self, a.withingsStatus},
+		{"POST", "/api/withings/start", Self, a.withingsStart},
+		{"POST", "/api/withings/finish", Self, a.withingsFinish},
+		{"POST", "/api/withings/sync", Self, a.withingsSync},
+		{"POST", "/api/withings/disconnect", Self, a.withingsDisconnect},
 		{"", "/api/planner/status", AnyUser, a.plannerStatus},
 		{"", "/api/blocks", Data, a.blocks},
 		{"", "/api/blocks/preview", Data, a.durable("block_preview", blockJobKey, a.previewBlock)},

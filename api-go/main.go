@@ -151,6 +151,7 @@ func serve() {
 		Auth:        authConfig(authStore),
 		AI:          aiStore(store),
 		Library:     libraryStore(store),
+		Workouts:    workoutStore(store),
 	}
 	// Go lays out each week and the model writes it up (internal/structure.go,
 	// internal/write.go). PLANNER_MODE=full has the model write whole weeks,
@@ -368,6 +369,14 @@ func libraryStore(store internal.Store) internal.LibraryStore {
 		return &db.Library{DB: pg.Conn()}
 	}
 	return internal.NewMemLibrary()
+}
+
+// workoutStore is where phone-logged workouts go, as for the library.
+func workoutStore(store internal.Store) internal.WorkoutStore {
+	if pg, ok := store.(*db.Store); ok {
+		return &db.Workouts{DB: pg.Conn()}
+	}
+	return internal.NewMemWorkouts()
 }
 
 // cleanSessions deletes expired sessions once a day.

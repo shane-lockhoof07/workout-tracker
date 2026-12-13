@@ -66,6 +66,45 @@ func TestSetsUseTheAthletesOwnNumbers(t *testing.T) {
 	}
 }
 
+// The sets saved for the workout screen are the ones the description words,
+// at weights worked out from the tested maxes, on support days too.
+func TestStrengthIsSavedAsSets(t *testing.T) {
+	b := structureBrief()
+	b.Performance = map[string]any{"strength_1rm": []map[string]any{
+		{"lift": "Back Squat", "one_rm_lb": 300.0}, {"lift": "Bench Press", "one_rm_lb": 200.0}, {"lift": "Pull-up", "one_rm_lb": 45.0}}}
+	b.Phase = string(PhaseBase)
+	b.Goals = []map[string]any{{"name": "Back squat 350"}}
+	heavy := PlannedSession{Sport: "strength", DurationMin: 60, Intensity: "hard", Key: true, Date: b.WeekStart}
+	writeTemplate(b, purposeMain, &heavy)
+	if len(heavy.Blocks) < 2 || heavy.Blocks[0].Rounds != 4 || heavy.Blocks[0].Exercises[0].Name != "Back Squat" ||
+		heavy.Blocks[0].Exercises[0].Reps != "5" || heavy.Blocks[0].Exercises[0].WeightLb != 225 { // 75% of 300
+		t.Fatalf("%+v", heavy.Blocks)
+	}
+	light := PlannedSession{Sport: "strength", DurationMin: 45, Intensity: "moderate", Date: b.WeekStart}
+	writeTemplate(b, purposeSupport, &light)
+	ex := light.Blocks[0].Exercises
+	if len(ex) != 3 || ex[0].Name != "Back Squat" || ex[0].WeightLb != 165 || ex[1].Name != "Bench Press" || ex[1].WeightLb != 120 {
+		t.Fatalf("%+v", ex)
+	}
+	if ex[2].WeightLb != 0 || ex[2].Name == "Pull-up" && ex[2].Note != "" {
+		t.Errorf("a pull-up has no percentage: %+v", ex[2])
+	}
+	for _, s := range []PlannedSession{heavy, light} {
+		for _, bl := range s.Blocks {
+			for _, e := range bl.Exercises {
+				if e.WeightLb > 0 && !strings.Contains(s.Description, strconv.Itoa(int(e.WeightLb))+" lb") {
+					t.Errorf("%s at %v is not in the text: %s", e.Name, e.WeightLb, s.Description)
+				}
+			}
+		}
+	}
+	run := PlannedSession{Sport: "run", DurationMin: 45, Intensity: "easy", Blocks: light.Blocks}
+	writeTemplate(b, purposeEasy, &run)
+	if run.Blocks != nil {
+		t.Error("a run kept a lifting session's sets")
+	}
+}
+
 func TestTheWriterCannotChangeANumber(t *testing.T) {
 	b := structureBrief()
 	s := PlannedSession{Sport: "run", DurationMin: 60, Intensity: "hard", Key: true, Date: b.WeekStart}

@@ -124,10 +124,12 @@ type StrengthSet struct {
 	SetNum   int     `json:"set_num"`
 	Reps     int     `json:"reps"`
 	WeightKg float64 `json:"weight_kg"`
-	RPE      float64 `json:"rpe,omitempty"`
-	Source   string  `json:"source"` // garmin | user | plan
-	Edited   bool    `json:"edited"`
-	Deleted  bool    `json:"deleted"`
+	// Seconds is a held set's length (a plank), which has no reps.
+	Seconds int     `json:"seconds,omitempty"`
+	RPE     float64 `json:"rpe,omitempty"`
+	Source  string  `json:"source"` // garmin | user | plan
+	Edited  bool    `json:"edited"`
+	Deleted bool    `json:"deleted"`
 	// GarminOriginal retains what Garmin reported so a re-sync never silently
 	// reverts a correction and the UI can show the diff.
 	GarminOriginal *StrengthSet `json:"garmin_original,omitempty"`

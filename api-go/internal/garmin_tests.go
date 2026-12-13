@@ -113,14 +113,19 @@ func maybeTest(kind TestKind, m DailyMetric, have map[TestKind]map[string]bool,
 	last[kind] = m.Date
 	have[kind][m.Date] = true
 
+	from, notes := "From Garmin", "Recorded automatically from your Garmin data."
+	if kind == TestBodyComp { // Garmin's, or a Withings scale's (withings.go)
+		from, notes = "From your scale", "Recorded automatically from your weigh-ins."
+	}
+
 	return TestResult{
 		ID: nextID(), Kind: kind, Date: m.Date,
 		Inputs: inputs, Derived: derived, Display: display,
 		// Said plainly: a measurement the watch took is not the same as one
 		// the athlete stood still for, and the caveat on each protocol about
 		// consistency of conditions does not apply to it.
-		Conditions: "From Garmin",
-		Notes:      "Recorded automatically from your Garmin data.",
+		Conditions: from,
+		Notes:      notes,
 	}, true
 }
 

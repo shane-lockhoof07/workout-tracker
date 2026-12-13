@@ -1,0 +1,251 @@
+package internal_test
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"workout-tracker/demo"
+	"workout-tracker/internal"
+)
+
+// The phone has the sets and the watch has the time and heart rate. However
+// and whenever the two arrive, one workout is one activity with both.
+
+type gym struct {
+	t     *testing.T
+	a     *internal.API
+	st    *demo.MemStore
+	srv   http.Handler
+	watch []map[string]any // what Garmin returns
+	start time.Time
+	daily func() // runs while the sync waits on Garmin
+}
+
+func newGym(t *testing.T) *gym {
+	t.Helper()
+	now := time.Now().Truncate(time.Second)
+	g := &gym{t: t, st: demo.NewStore(now, nil), start: now.Add(-90 * time.Minute)}
+	garmin := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if strings.HasPrefix(r.URL.Path, "/activities") {
+			json.NewEncoder(w).Encode(map[string]any{"activities": g.watch})
+			return
+		}
+		if g.daily != nil {
+			g.daily()
+		}
+		fmt.Fprint(w, `{"metrics":[]}`)
+	}))
+	t.Cleanup(garmin.Close)
+	g.a = &internal.API{S: g.st, Workouts: internal.NewMemWorkouts(),
+		Garmin: &internal.GarminClient{BaseURL: garmin.URL, HTTP: garmin.Client()}}
+	g.st.SetActivities(1, nil)
+	g.st.SetSessions(1, []internal.PlannedSession{{ID: 501, UserID: 1, Date: internal.LocalDate(g.start), StartTime: "12:00",
+		Sport: "strength", DurationMin: 60, Intensity: "hard", Title: "Heavy deadlift", Description: "Warm up first", Status: "planned",
+		Blocks: []internal.StrengthBlock{
+			{ID: 1, Label: "A", Kind: "straight", Rounds: 4, RestS: 180, Exercises: []internal.BlockExercise{
+				{Name: "Deadlift", Reps: "5", WeightLb: 225}}},
+			{ID: 2, Label: "B1/B2", Kind: "superset", Rounds: 2, RestS: 60, Exercises: []internal.BlockExercise{
+				{Name: "Step-up", Reps: "10 ea"}, {Name: "Plank", Reps: "40s"}}}}}})
+	return g
+}
+
+func (g *gym) call(h func(http.ResponseWriter, *http.Request), method, id, query string, body any) *httptest.ResponseRecorder {
+	b, _ := json.Marshal(body)
+	r := internal.WithUser(httptest.NewRequest(method, "/x?"+query, strings.NewReader(string(b))), 1)
+	r.SetPathValue("id", id)
+	w := httptest.NewRecorder()
+	h(w, r)
+	return w
+}
+
+// log is the planned workout with the first n sets done.
+func (g *gym) log(n int, finished bool) internal.WorkoutLog {
+	g.t.Helper()
+	w := g.call(g.a.WorkoutPlan, "GET", "", "session_id=501", nil)
+	var l internal.WorkoutLog
+	if err := json.Unmarshal(w.Body.Bytes(), &l); err != nil || len(l.Exercises) != 3 {
+		g.t.Fatalf("plan: %v %s", err, w.Body)
+	}
+	l.ID, l.StartedAt, l.Rev = "phone-0001", g.start, 1
+	for i := range l.Exercises {
+		for j := range l.Exercises[i].Sets {
+			if n > 0 {
+				at := g.start.Add(40 * time.Minute)
+				l.Exercises[i].Sets[j].Done, l.Exercises[i].Sets[j].DoneAt = true, &at
+				n--
+			}
+		}
+	}
+	if finished {
+		end := g.start.Add(50 * time.Minute)
+		l.FinishedAt, l.Rev = &end, 2
+	}
+	return l
+}
+
+func (g *gym) save(l internal.WorkoutLog, want int) internal.WorkoutLog {
+	g.t.Helper()
+	w := g.call(g.a.SaveWorkout, "PUT", l.ID, "", l)
+	if w.Code != want {
+		g.t.Fatalf("save: %d %s", w.Code, w.Body)
+	}
+	var out internal.WorkoutLog
+	json.Unmarshal(w.Body.Bytes(), &out)
+	return out
+}
+
+func (g *gym) record(id int64, start time.Time, minutes int) {
+	g.watch = append(g.watch, map[string]any{"garmin_activity_id": id, "sport": "strength", "name": "Strength",
+		"start_time": start.Local().Format("2006-01-02T15:04:05"), "duration_s": minutes * 60, "avg_hr": 118, "intensity": "moderate",
+		"strength_sets": []map[string]any{{"exercise": "curl", "set_num": 1, "reps": 99, "weight_kg": 1}}})
+}
+
+func (g *gym) sync() {
+	g.t.Helper()
+	if _, _, _, _, err := g.a.SyncGarmin(1, 7); err != nil {
+		g.t.Fatal(err)
+	}
+}
+
+func (g *gym) one() internal.Activity {
+	g.t.Helper()
+	acts := g.st.Activities(1)
+	if len(acts) != 1 {
+		g.t.Fatalf("%d activities, want 1: %+v", len(acts), acts)
+	}
+	return acts[0]
+}
+
+// both checks the one activity holds each side's half, tied to the plan.
+func (g *gym) both() {
+	g.t.Helper()
+	x := g.one()
+	if x.AvgHR != 118 || x.GarminActivityID == 0 || x.DurationS != 55*60 {
+		g.t.Errorf("the watch's side is missing: %+v", x)
+	}
+	if len(x.StrengthSets) != 8 || x.StrengthSets[0].Exercise != "Deadlift" || x.StrengthSets[0].Reps != 5 ||
+		x.StrengthSets[7].Seconds != 40 || x.Name != "Heavy deadlift" {
+		g.t.Errorf("the phone's side is missing: %+v", x)
+	}
+	s := g.st.Sessions(1)[0]
+	if s.Status != "completed" || s.LinkedActivity == nil || *s.LinkedActivity != x.ID ||
+		x.PlannedSessionID == nil || *x.PlannedSessionID != 501 {
+		g.t.Errorf("the plan is not ticked off: %+v", s)
+	}
+}
+
+func TestPhoneThenWatchIsOneWorkout(t *testing.T) {
+	g := newGym(t)
+	g.save(g.log(3, false), 200)
+	g.save(g.log(8, true), 200)
+	if x := g.one(); x.DurationS != 50*60 || len(x.StrengthSets) != 8 {
+		t.Fatalf("on its own: %+v", x)
+	}
+	g.record(9001, g.start.Add(-4*time.Minute), 55)
+	for range 3 { // it comes back on every sync
+		g.sync()
+		g.both()
+	}
+}
+
+func TestWatchThenPhoneIsOneWorkout(t *testing.T) {
+	g := newGym(t)
+	g.record(9001, g.start.Add(-4*time.Minute), 55)
+	g.sync()
+	g.one()
+	l := g.log(8, true)
+	g.save(l, 200)
+	g.both()
+	g.save(l, 200) // the reply was lost, and the phone sends it again
+	g.sync()
+	g.both()
+}
+
+func TestAWorkoutFinishedDuringASyncIsKept(t *testing.T) {
+	g := newGym(t)
+	g.record(9001, g.start.Add(-4*time.Minute), 55)
+	l := g.log(8, true)
+	g.daily = func() { g.save(l, 200) }
+	g.sync()
+	g.both()
+}
+
+func TestPartOfAPlanIsModified(t *testing.T) {
+	g := newGym(t)
+	g.save(g.log(4, true), 200)
+	if s := g.st.Sessions(1)[0]; s.Status != "modified" || !strings.Contains(s.LinkNote, "4 of 8") {
+		t.Errorf("%s: %s", s.Status, s.LinkNote)
+	}
+}
+
+func TestAnOldSaveCannotUndoANewOne(t *testing.T) {
+	g := newGym(t)
+	newer := g.log(4, false)
+	newer.Rev = 9
+	g.save(newer, 200)
+	g.save(g.log(1, false), http.StatusConflict)
+	g.save(g.log(0, true), http.StatusConflict)
+	empty := g.log(0, true)
+	empty.Rev = 10
+	g.save(empty, 400) // nothing was done
+	if n := len(g.st.Activities(1)); n != 0 {
+		t.Errorf("%d activities from refused saves", n)
+	}
+}
+
+// Two recordings that day, neither at the time: the app asks.
+func TestAnUnclearMatchIsTheAthletes(t *testing.T) {
+	g := newGym(t)
+	if g.start.Hour() < 5 {
+		t.Skip("the earlier recording would fall on the day before")
+	}
+	g.record(9001, g.start.Add(-4*time.Hour), 55)
+	g.sync()
+	l := g.save(g.log(8, true), 200)
+	var page struct {
+		Unmatched []internal.UnmatchedWorkout `json:"unmatched"`
+	}
+	ask := func() int {
+		page.Unmatched = nil
+		json.Unmarshal(g.call(g.a.WorkoutsPage, "GET", "", "", nil).Body.Bytes(), &page)
+		return len(page.Unmatched)
+	}
+	if ask() != 1 || len(page.Unmatched[0].Candidates) != 1 {
+		t.Fatalf("not asked: %+v", page)
+	}
+	if w := g.call(g.a.MatchWorkout, "POST", l.ID, "", map[string]int{"activity_id": 12345}); w.Code != http.StatusConflict {
+		t.Errorf("matched to nothing: %d", w.Code)
+	}
+	w := g.call(g.a.MatchWorkout, "POST", l.ID, "", map[string]int{"activity_id": page.Unmatched[0].Candidates[0].ID})
+	if w.Code != 200 || ask() != 0 {
+		t.Fatalf("match: %d %s", w.Code, w.Body)
+	}
+	g.both()
+	g.sync()
+	g.both()
+}
+
+func TestTheScreenOffersLastTimesWeight(t *testing.T) {
+	g := newGym(t)
+	g.st.SetActivities(1, []internal.Activity{{ID: 1, UserID: 1, Sport: "strength", StartTime: g.start.AddDate(0, 0, -7),
+		StrengthSets: []internal.StrengthSet{{Exercise: "step ups", Reps: 10, WeightKg: 20}, {Exercise: "Deadlift", Reps: 5, WeightKg: 90}}}})
+	l := g.log(0, false)
+	if s := l.Exercises[1]; s.Last == nil || s.Sets[1].WeightKg != 20 || !s.Each || s.Group == "" || s.Tag != "B1" {
+		t.Errorf("step-ups: %+v", s)
+	}
+	if w := l.Exercises[0].Sets[0].WeightKg; w < 102 || w > 102.1 { // the plan's 225 lb, not last time's
+		t.Errorf("deadlift at %.1f kg", w)
+	}
+	if saved := g.save(l, 200); saved.Description != "Warm up first" {
+		t.Errorf("the plan's text was dropped: %q", saved.Description)
+	}
+	if s := l.Exercises[2].Sets[0]; s.Seconds != 40 || s.Reps != 0 {
+		t.Errorf("plank: %+v", s)
+	}
+}

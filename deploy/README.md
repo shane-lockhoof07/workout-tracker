@@ -55,6 +55,14 @@ again.
 Each person then connects their own Garmin account from the Garmin button in
 the top bar.
 
+**Withings scales (optional).** Make an app at developer.withings.com with the
+callback `https://<host>/workouts/_api/withings/callback`. Withings refuses IP
+addresses, `localhost` and ports other than 80 and 443. Set
+`WITHINGS_CLIENT_ID` and `WITHINGS_CALLBACK_URL` on the `garmin` Deployment in
+your overlay, and `withings-client-secret` in the `workout-api` Secret. Each
+person then connects their scale under Account. Weigh-ins are polled, so
+Withings never needs to reach the app.
+
 ## Updates
 
 ```bash

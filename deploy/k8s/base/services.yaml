@@ -48,6 +48,15 @@ spec:
             capabilities: { drop: ["ALL"] }
           env:
             - { name: GARTH_HOME, value: /data/garth }
+            # Optional: body weight from Withings scales. The id and secret of
+            # an app made at developer.withings.com, and the callback address
+            # registered there: https://<host>/workouts/_api/withings/callback
+            # All three, or the app does not offer it.
+            - { name: WITHINGS_CLIENT_ID, value: "" }
+            - { name: WITHINGS_CALLBACK_URL, value: "" }
+            - name: WITHINGS_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef: { name: workout-api, key: withings-client-secret, optional: true }
           volumeMounts:
             - { name: storage, mountPath: /data/garth, subPath: garth }
             - { name: tmp, mountPath: /tmp }

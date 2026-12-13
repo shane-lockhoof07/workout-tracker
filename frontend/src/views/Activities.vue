@@ -214,7 +214,7 @@ const sportOptions = Object.keys(SPORTS).map(k => ({ value: k, title: SPORTS[k].
               <span class="text-caption font-weight-medium">Strength sets</span>
               <v-chip
                 v-if="editSets.length" size="x-small" variant="tonal" class="ml-2"
-              >from Garmin — editable</v-chip>
+              >{{ editSets.every(s => s.source === 'user') ? 'logged by you' : 'from Garmin' }} — editable</v-chip>
               <v-spacer />
               <v-btn
                 size="x-small" variant="tonal" prepend-icon="mdi-plus"
@@ -252,7 +252,11 @@ const sportOptions = Object.keys(SPORTS).map(k => ({ value: k, title: SPORTS[k].
               >
                 <span class="text-caption text-disabled mono" style="width: 22px">{{ s.set_num }}</span>
                 <v-text-field
-                  v-model.number="s.reps" type="number" density="compact" variant="outlined"
+                  v-if="s.seconds" v-model.number="s.seconds" type="number" density="compact" variant="outlined"
+                  hide-details style="max-width: 78px" label="sec" :disabled="s.deleted"
+                />
+                <v-text-field
+                  v-else v-model.number="s.reps" type="number" density="compact" variant="outlined"
                   hide-details style="max-width: 78px" label="reps" :disabled="s.deleted"
                 />
                 <!-- Pounds in the UI, kilograms on the wire: everything else
