@@ -269,6 +269,9 @@ export const api = {
   discardWorkout: (user, id) => http.delete(`/workouts/${id}`, { params: { user } }).then(r => r.data),
   matchWorkout: (user, id, activityID) =>
     http.post(`/workouts/${id}/match`, { activity_id: activityID }, { params: { user } }).then(r => r.data),
+  decideMax: (user, id, lift, accept) =>
+    http.post(`/workouts/${id}/max`, { lift, accept }, { params: { user } }).then(r => r.data),
+  undoSwap: (user, from) => http.post('/workouts/swaps/undo', { from }, { params: { user } }).then(r => r.data),
   schedule: (from, to, archived = false) =>
     http.get('/schedule', {
       params: withUser({ from, to, archived: archived ? 'include' : undefined }),

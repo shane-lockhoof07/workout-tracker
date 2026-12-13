@@ -3969,6 +3969,7 @@ func (a *API) editSession(w http.ResponseWriter, r *http.Request) {
 		s.Key = *body.Key
 	}
 	if body.Blocks != nil {
+		keepShares(s.Blocks, body.Blocks)
 		s.Blocks = body.Blocks
 		// Superset structure changes how long the session takes, so duration
 		// follows the blocks unless the user set it explicitly this call.
@@ -4360,7 +4361,8 @@ func (a *API) prepareWeekPlan(uid int, weekStart string) (*weekPlanSetup, error)
 	a.attachFocus(uid, &s.brief)
 	a.attachBenchmarks(uid, &s.brief, s.bw)
 	s.brief.Benchmarks = withoutKeptTests(s.brief.Benchmarks, s.kept)
-	s.brief.ReferenceWorkouts = a.referenceWorkouts(&s.brief, s.ev)
+	a.attachLibrary(&s.brief, s.ev)
+	s.brief.Training = a.trainingState(uid, s.user, s.block, weekStart, nil)
 
 	// Mid-week regeneration plans the days that are left, not the whole week.
 	if todayS > weekStart && todayS <= weekEnd {

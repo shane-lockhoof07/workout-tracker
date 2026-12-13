@@ -35,6 +35,9 @@ type WorkoutLog struct {
 	Exercises   []LogExercise `json:"exercises"`
 	// ActivityID is the activity it became. The server sets it.
 	ActivityID int `json:"activity_id,omitempty"`
+	// MaxDismissed are the lifts, by exerciseKey, whose suggested max from
+	// these sets was turned down. The server sets it.
+	MaxDismissed []string `json:"max_dismissed,omitempty"`
 	// Separate is the athlete saying no watch recording belongs to it.
 	Separate bool `json:"separate,omitempty"`
 }
@@ -47,20 +50,28 @@ type LogExercise struct {
 	RestS int    `json:"rest_s,omitempty"`
 	Note  string `json:"note,omitempty"`
 	// Each marks reps counted per side.
-	Each bool     `json:"each,omitempty"`
-	Sets []LogSet `json:"sets"`
+	Each bool `json:"each,omitempty"`
+	// SwappedFrom is the planned exercise this one replaced. SwapUndone is
+	// the athlete asking for it back (progress.go).
+	SwappedFrom string   `json:"swapped_from,omitempty"`
+	SwapUndone  bool     `json:"swap_undone,omitempty"`
+	Sets        []LogSet `json:"sets"`
 	// Last is what they did last time, for the screen only.
 	Last *LastTime `json:"last,omitempty"`
 }
 
 // LogSet is one set: filled in from the plan, then as it was done.
 type LogSet struct {
-	Reps     int        `json:"reps"`
-	WeightKg float64    `json:"weight_kg"`
-	Seconds  int        `json:"seconds,omitempty"` // a held set
-	Planned  bool       `json:"planned,omitempty"`
-	Done     bool       `json:"done"`
-	DoneAt   *time.Time `json:"done_at,omitempty"`
+	Reps     int     `json:"reps"`
+	WeightKg float64 `json:"weight_kg"`
+	Seconds  int     `json:"seconds,omitempty"` // a held set
+	Planned  bool    `json:"planned,omitempty"`
+	// What was asked for, kept apart from what was done.
+	TargetReps    int        `json:"target_reps,omitempty"`
+	TargetSeconds int        `json:"target_seconds,omitempty"`
+	TargetKg      float64    `json:"target_kg,omitempty"`
+	Done          bool       `json:"done"`
+	DoneAt        *time.Time `json:"done_at,omitempty"`
 }
 
 // LastTime is the sets of an exercise on the last day it was done.

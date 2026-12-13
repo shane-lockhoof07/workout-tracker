@@ -109,13 +109,44 @@ call to a model held for its nightly window is withdrawn at once.
    a multi-sport race, one ride a week ends in a run (a brick).
 2. `sets.go` fills each part of a session: intervals and recoveries that
    exactly fit the time, paces and watts from the athlete's zones, weights from
-   their tested maxes. This is already a complete workout, and it is what the
-   athlete gets when no model answers.
-3. `write.go` has the model add a title, a cue for each part and the reason
+   their maxes. This is already a complete workout, and it is what the athlete
+   gets when no model answers.
+3. `menu.go` lists what else would fit each session: interval sets, ways to do
+   an easy or long hour, the heavy day's lift, strength movements with the
+   equipment they need, and library workouts of the same
+   sport and effort that are as long or slightly shorter. The model picks from
+   the list (`/choose`), by the athlete's request, notes, goals, phase and last
+   week. A pick that is not on the list is ignored. Without one, options take
+   turns, and nothing from the last two weeks comes back while there is
+   something else. The picks are stored on the session (`recipe`), so working it
+   out again gives the same workout. Strength workouts in the library are only
+   shown to the model as examples: their sets are free text, which the workout
+   screen cannot count off.
+4. `write.go` has the model add a title, a cue for each part and the reason
    for the session. A title or cue with a number the session does not have is
    dropped, so the model cannot change the work.
 
 Filling a block goes through the same path, week by week.
+
+**Progression.** `progress.go` reads the workouts logged on the phone. Nothing is
+stored: it is worked out from the logs each time, so a corrected test or log
+corrects what follows.
+
+- Each tested lift has a working max, which the plan's percentages are of. Every
+  planned rep made in a heavy session (70% or more) raises it 2.5%, more if the
+  athlete went heavier; missed reps hold it, and twice running lowers it 5%. It
+  stays within 80–115% of the tested max.
+- Finishing a workout brings the strength sessions ahead up to date, weights and
+  text. A weight the athlete typed is left alone.
+- Other exercises go up 5 lb (2.5 kg) after two sessions running with every rep
+  made.
+- Until the logs say something, the main lift climbs 2% of the max a week for the
+  first three loading weeks of a base or build phase.
+- A set of up to 8 reps that estimates a higher max than the working one is
+  offered on the workout screen. Accepted, it is saved as a test result.
+- An exercise swapped on the phone the last two times it was planned is replaced
+  by the athlete's choice in new weeks. The workout screen lists these, with an
+  undo.
 
 **Blocks.** A block is the weeks from now to the last date that matters most
 (`season_block.go`). It builds toward each event or goal that leads on the way,

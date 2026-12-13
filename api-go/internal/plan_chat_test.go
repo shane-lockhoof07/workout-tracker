@@ -24,6 +24,20 @@ func splitApp(t *testing.T, adj internal.WeekAdjust) (*internal.API, *demo.MemSt
 		switch r.URL.Path {
 		case "/adjust":
 			json.NewEncoder(w).Encode(adj)
+		case "/choose": // the last of each choice's options, and one that was not offered
+			var body struct {
+				Brief internal.ChooseRequest `json:"brief"`
+			}
+			json.NewDecoder(r.Body).Decode(&body)
+			out := []map[string]any{}
+			for _, s := range body.Brief.Sessions {
+				picks := []string{"session=sprints-to-failure"}
+				for _, c := range s.Choices {
+					picks = append(picks, c.Options[len(c.Options)-1].ID)
+				}
+				out = append(out, map[string]any{"n": s.N, "picks": picks})
+			}
+			json.NewEncoder(w).Encode(map[string]any{"sessions": out})
 		case "/write":
 			var body struct {
 				Brief internal.WriteRequest `json:"brief"`
@@ -174,7 +188,7 @@ func TestFillingABlockUsesTheNewPlanner(t *testing.T) {
 		t.Fatalf("%+v", res)
 	}
 	for _, c := range *calls {
-		if c != "/write" {
+		if c != "/write" && c != "/choose" {
 			t.Errorf("filling called %s", c)
 		}
 	}
@@ -187,5 +201,51 @@ func TestFillingABlockUsesTheNewPlanner(t *testing.T) {
 		if s.TestKind == "" && !strings.Contains(s.Description, "Stay relaxed") {
 			t.Errorf("%s was not written up", s.Title)
 		}
+	}
+}
+
+// The model picks what goes into the week, and what it writes is for that.
+func TestTheModelChoosesTheWorkouts(t *testing.T) {
+	a, _, calls := splitApp(t, internal.WeekAdjust{})
+	week := func() []internal.PlannedSession {
+		var out struct {
+			Sessions []internal.PlannedSession `json:"sessions"`
+		}
+		post(t, a.WeekForTest, map[string]any{"week_start": "2026-12-13", "mode": "propose"}, &out)
+		if len(out.Sessions) == 0 {
+			t.Fatal("no week")
+		}
+		return out.Sessions
+	}
+	chosen := week()
+	if got := strings.Join(*calls, " "); !strings.HasPrefix(got, "/choose /write") {
+		t.Errorf("calls: %s", got)
+	}
+	a.StructureOnly = true
+	plain := week()
+	if len(plain) != len(chosen) {
+		t.Fatalf("%d sessions, not %d", len(chosen), len(plain))
+	}
+	changed := 0
+	for i, s := range chosen {
+		if s.Date != plain[i].Date || s.Sport != plain[i].Sport || s.DurationMin != plain[i].DurationMin {
+			t.Errorf("a pick moved the week: %+v", s)
+		}
+		if s.Recipe != plain[i].Recipe {
+			changed++
+		}
+		if strings.Contains(s.Recipe, "sprints-to-failure") {
+			t.Errorf("made up: %s", s.Recipe)
+		}
+		for _, b := range s.Blocks {
+			for _, e := range b.Exercises {
+				if !strings.Contains(strings.ToLower(s.Description), strings.ToLower(e.Name)) && e.Name != "Main lift" {
+					t.Errorf("%s is in the sets but not the text: %s", e.Name, s.Description)
+				}
+			}
+		}
+	}
+	if changed == 0 {
+		t.Error("no pick was used")
 	}
 }

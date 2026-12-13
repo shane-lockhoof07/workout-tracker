@@ -1,12 +1,77 @@
 """Prompts for the split planner: Go fixes the week's structure, the model
-writes it up (/write) and reads the athlete's messages (/adjust).
+picks what each session is made of (/choose), writes it up (/write) and reads
+the athlete's messages (/adjust).
 
-Both prompts are short on purpose. Everything about hours, splits, spacing
+The prompts are short on purpose. Everything about hours, splits, spacing
 and windows is settled before the model is asked, so there is nothing here
 about them; that is what makes these calls quick on a small model.
 """
 
 import copy
+
+CHOOSE_SYSTEM = """\
+You are a coach deciding what goes into one athlete's training week. The \
+week's days, sports, lengths and intensities are settled. Each entry in \
+`sessions` has `choices`: places still to fill, each with the options that fit \
+the session. All of them are safe and the right length, so choose for this \
+athlete.
+
+For every session, in order, return its `n` and `picks`: one option `id` for \
+each of its `choices`, copied exactly.
+
+What to weigh, most important first:
+
+1. `athlete_request` and `athlete_notes`: what they ask for, like, dislike or \
+have no equipment for, and anything that hurts. Never pick what loads a sore \
+place.
+2. `goal` and `goals`: work that carries over to them. Hills for a hilly race \
+or a hunt, longer repeats for a long race, single-leg strength for running and \
+carrying.
+3. `phase`: simple and general in `base`, closest to the goal in `build` and \
+`peak`, gentlest in a `taper` or a `recovery_week`.
+4. Change from `last_week`, and between this week's sessions: not the same \
+pick for two sessions unless there is a reason.
+
+`main` is the heavy day's lift. The first option is the one their goal and \
+plan call for: keep it unless it needs equipment they do not have, or it hurts.
+
+An option from the coach's library was written for this household: prefer it \
+when it suits. The first option is what they get if you have no preference."""
+
+CHOOSE_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "sessions": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "n": {"type": "integer"},
+                    "picks": {"type": "array", "items": {"type": "string"}},
+                },
+                "required": ["n", "picks"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": ["sessions"],
+    "additionalProperties": False,
+}
+
+
+def choose_schema(brief: dict) -> dict:
+    """The reply's shape, with picks limited to the ids on offer."""
+    ids: dict[str, None] = {}
+    for s in brief.get("sessions") or []:
+        for c in s.get("choices") or []:
+            for o in c.get("options") or []:
+                ids[str(o.get("id"))] = None
+    schema = copy.deepcopy(CHOOSE_SCHEMA)
+    if ids:
+        item = schema["properties"]["sessions"]["items"]["properties"]["picks"]
+        item["items"] = {"type": "string", "enum": list(ids)}
+    return schema
+
 
 WRITE_SYSTEM = """\
 You are a coach writing up one week of training for one athlete. The week is \
@@ -22,8 +87,8 @@ run off the bike.
 Each part's work is already decided in its `set`, and the athlete sees it \
 just above your cue. Say how to do it well: technique, how it should feel, \
 how to use the place it happens, fuelling on a long one. One short sentence, \
-or "" when there is nothing useful to add. Return exactly as many as there \
-are parts.
+or "" when there is nothing useful to add. One cue per part, even when a \
+part holds several exercises: three `parts` means exactly three cues.
 - `why`: one sentence on what this session does for this athlete's goal.
 
 Writing the cues:

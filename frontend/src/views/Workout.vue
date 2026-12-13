@@ -201,12 +201,19 @@ function choose(name) {
   if (renaming.value) {
     // A different movement: the planned weight was for the other one.
     const e = renaming.value
+    // What was planned is kept, so that the plan can learn from the swap.
+    if (e.sets.some(s => s.planned)) {
+      const planned = e.swapped_from || e.name
+      e.swapped_from = planned.toLowerCase() === name.toLowerCase() ? undefined : planned
+    }
     e.name = name
     e.last = last
     e.note = ''
     e.each = item?.each
     for (const [n, s] of e.sets.entries()) {
-      if (!s.done) s.weight_kg = last?.sets[Math.min(n, last.sets.length - 1)]?.weight_kg || 0
+      if (s.done) continue
+      s.weight_kg = last?.sets[Math.min(n, last.sets.length - 1)]?.weight_kg || 0
+      s.target_kg = s.weight_kg || undefined
     }
   } else {
     const sets = (last?.sets?.length ? last.sets : Array(3).fill(item?.sets?.[0] || {})).slice(0, 10).map(s => ({
@@ -243,6 +250,23 @@ async function match(u, activityID) {
     await loadPage()
   } catch (e) { error.value = errorText(e) } finally { busy.value = false }
 }
+async function decideMax(m, accept) {
+  busy.value = true
+  try {
+    await api.decideMax(me.value.id, m.log_id, m.lift, accept)
+    if (accept) message.value = `${m.lift} is now planned from a max of ${shownLb(m.max_lb)} ${unit.value}.`
+    await loadPage()
+  } catch (e) { error.value = errorText(e) } finally { busy.value = false }
+}
+async function undoSwap(s) {
+  busy.value = true
+  try {
+    await api.undoSwap(me.value.id, s.from)
+    await loadPage()
+  } catch (e) { error.value = errorText(e) } finally { busy.value = false }
+}
+const shownLb = (lb) => shown(fromPounds(lb))
+
 const refused = computed(() => waiting.value.filter(w => w.refused))
 const unsent = computed(() => waiting.value.length - refused.value.length)
 function dropRefused(w) {
@@ -298,6 +322,20 @@ const today = computed(() => page.value?.today || isoDate(new Date()))
       <v-btn block size="large" variant="text" :disabled="busy" @click="match(u, 0)">No, keep them separate</v-btn>
     </v-card>
 
+    <v-card v-for="m in page?.maxes || []" :key="m.log_id + m.lift" color="surface" border class="mb-4 pa-4">
+      <div class="text-body-1 font-weight-medium mb-1">New max for {{ m.lift }}?</div>
+      <p class="text-body-2 text-medium-emphasis mb-3">
+        You did {{ shownLb(m.weight_lb) }} {{ unit }} × {{ m.reps }} on {{ dateLabel(m.date) }}. That puts your
+        one-rep max near {{ shownLb(m.max_lb) }} {{ unit }}.
+        <template v-if="m.was_lb">Your plan now uses {{ shownLb(m.was_lb) }} {{ unit }}.</template>
+        <template v-else>Your plan has no max for this lift yet.</template>
+      </p>
+      <v-btn block size="large" variant="tonal" color="primary" class="mb-2" :disabled="busy" @click="decideMax(m, true)">
+        Plan from {{ shownLb(m.max_lb) }} {{ unit }}
+      </v-btn>
+      <v-btn block size="large" variant="text" :disabled="busy" @click="decideMax(m, false)">No, leave it</v-btn>
+    </v-card>
+
     <h2 v-if="page" class="text-subtitle-1 mb-2">Planned lifting</h2>
     <p v-if="page && !page.planned.length" class="text-body-2 text-medium-emphasis mb-3">
       Nothing planned in the next week.
@@ -327,6 +365,17 @@ const today = computed(() => page.value?.today || isoDate(new Date()))
         <span class="text-body-2 text-medium-emphasis text-no-wrap ml-3">
           {{ dateLabel(isoDate(new Date(l.started_at))) }} · {{ setsDone(l) }} {{ setsDone(l) === 1 ? 'set' : 'sets' }}
         </span>
+      </div>
+    </template>
+
+    <template v-if="page?.swaps?.length">
+      <h2 class="text-subtitle-1 mt-6 mb-1">Swaps the plan has learned</h2>
+      <p class="text-body-2 text-medium-emphasis mb-1">
+        You replaced these each time, so new weeks use your choice.
+      </p>
+      <div v-for="s in page.swaps" :key="s.from" class="d-flex align-center justify-space-between recent">
+        <span class="text-body-2">{{ s.to }} instead of {{ s.from }}</span>
+        <v-btn variant="text" size="large" :disabled="busy" :aria-label="`Undo: plan ${s.from} again`" @click="undoSwap(s)">Undo</v-btn>
       </div>
     </template>
   </div>

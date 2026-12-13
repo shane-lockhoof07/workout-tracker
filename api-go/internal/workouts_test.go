@@ -249,3 +249,88 @@ func TestTheScreenOffersLastTimesWeight(t *testing.T) {
 		t.Errorf("plank: %+v", s)
 	}
 }
+
+// Logging on the phone changes the weights ahead, offers a better max for a
+// yes, and remembers what is always swapped.
+func TestTrainingAdaptsToTheLog(t *testing.T) {
+	g := newGym(t)
+	ahead := internal.PlannedSession{ID: 502, UserID: 1, Date: internal.LocalDate(g.start.AddDate(0, 0, 4)), Sport: "strength",
+		DurationMin: 60, Intensity: "hard", Title: "Heavy back squat", Status: "planned",
+		Description: "- main movements, 30 min: Back squat, 5 sets of 3 at 200 lb (80% of your max), 3 min rest. Drive up hard",
+		Blocks: []internal.StrengthBlock{{ID: 1, Label: "A", Rounds: 5, Exercises: []internal.BlockExercise{
+			{Name: "Back squat", Reps: "3", WeightLb: 200, Share: 0.8}, {Name: "Back squat", Reps: "3", WeightLb: 111}}}}}
+	g.st.SetSessions(1, append(g.st.Sessions(1), ahead))
+	ss := g.st.Sessions(1)
+	for i := range ss {
+		if ss[i].ID == 501 {
+			ss[i].Blocks = []internal.StrengthBlock{{ID: 1, Label: "A", Rounds: 3, Exercises: []internal.BlockExercise{
+				{Name: "Back squat", Reps: "3", WeightLb: 300, Share: 0.8}}}, {ID: 2, Label: "B", Rounds: 1, Exercises: []internal.BlockExercise{
+				{Name: "Step-up", Reps: "8"}}}, {ID: 3, Label: "C", Rounds: 1, Exercises: []internal.BlockExercise{{Name: "Plank", Reps: "40s"}}}}
+		}
+	}
+	g.st.SetSessions(1, ss)
+	next := func() internal.PlannedSession {
+		for _, s := range g.st.Sessions(1) {
+			if s.ID == 502 {
+				return s
+			}
+		}
+		t.Fatal("session gone")
+		return internal.PlannedSession{}
+	}
+	l := g.log(9, true)
+	if l.Exercises[0].Sets[0].TargetReps != 3 || l.Exercises[2].Sets[0].TargetSeconds != 40 {
+		t.Fatalf("no targets: %+v", l.Exercises)
+	}
+	for i := range l.Exercises[0].Sets {
+		l.Exercises[0].Sets[i].Reps = 8
+	}
+	l.Exercises[1].SwappedFrom, l.Exercises[1].Name = "Step-up", "Lunge"
+	g.save(l, 200)
+
+	s := next()
+	e := s.Blocks[0].Exercises
+	if e[0].WeightLb <= 200 || e[1].WeightLb != 111 || !strings.Contains(s.Description, "working max") ||
+		!strings.Contains(s.Description, "Drive up hard") || !strings.Contains(s.Description, fmt.Sprintf("%g lb", e[0].WeightLb)) {
+		t.Fatalf("%+v\n%s", e, s.Description)
+	}
+	logged := e[0].WeightLb
+
+	var page struct {
+		Maxes []internal.MaxSuggestion `json:"maxes"`
+		Swaps []internal.LearnedSwap   `json:"swaps"`
+	}
+	read := func() {
+		page.Maxes, page.Swaps = nil, nil
+		json.Unmarshal(g.call(g.a.WorkoutsPage, "GET", "", "", nil).Body.Bytes(), &page)
+	}
+	read()
+	if len(page.Maxes) != 1 || page.Maxes[0].Reps != 8 || len(page.Swaps) != 0 {
+		t.Fatalf("%+v", page)
+	}
+	answer := map[string]any{"lift": page.Maxes[0].Lift, "accept": true}
+	if w := g.call(g.a.DecideMax, "POST", l.ID, "", answer); w.Code != 200 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	read()
+	s = next()
+	if len(page.Maxes) != 0 || s.Blocks[0].Exercises[0].WeightLb <= logged || !strings.Contains(s.Description, "% of your max)") {
+		t.Errorf("after yes: %+v %s", page.Maxes, s.Description)
+	}
+	if w := g.call(g.a.DecideMax, "POST", l.ID, "", answer); w.Code != http.StatusConflict {
+		t.Errorf("taken twice: %d", w.Code)
+	}
+
+	// A second time, and the swap is learned; undone, it is forgotten.
+	again := l
+	end := again.StartedAt.AddDate(0, 0, -3).Add(time.Hour)
+	again.ID, again.StartedAt, again.FinishedAt, again.SessionID = "phone-0002", l.StartedAt.AddDate(0, 0, -3), &end, 0
+	g.save(again, 200)
+	if read(); len(page.Swaps) != 1 || page.Swaps[0].To != "Lunge" {
+		t.Fatalf("%+v", page.Swaps)
+	}
+	g.call(g.a.UndoSwap, "POST", "", "", map[string]string{"from": "Step-up"})
+	if read(); len(page.Swaps) != 0 {
+		t.Errorf("%+v", page.Swaps)
+	}
+}

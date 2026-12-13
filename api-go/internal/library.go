@@ -163,6 +163,24 @@ func normaliseWorkout(w LibraryWorkout) (LibraryWorkout, error) {
 // athlete's goals ranks higher, and so does one written for this exact
 // phase. At most two per sport, so one discipline cannot crowd out the rest.
 func pickReferenceWorkouts(lib []LibraryWorkout, b *WeekBrief, ev *Event) []map[string]any {
+	perSport := map[string]int{}
+	var out []map[string]any
+	for _, w := range suitableWorkouts(lib, b, ev) {
+		if len(out) >= referenceWorkoutsPerWeek {
+			break
+		}
+		if perSport[w.Sport] >= referenceWorkoutsPerSport {
+			continue
+		}
+		perSport[w.Sport]++
+		out = append(out, referenceWorkoutFacts(w))
+	}
+	return out
+}
+
+// suitableWorkouts are the active entries for this athlete's sports, phase
+// and goals, best match first.
+func suitableWorkouts(lib []LibraryWorkout, b *WeekBrief, ev *Event) []LibraryWorkout {
 	if len(lib) == 0 {
 		return nil
 	}
@@ -230,17 +248,9 @@ func pickReferenceWorkouts(lib []LibraryWorkout, b *WeekBrief, ev *Event) []map[
 		return cands[i].w.ID < cands[j].w.ID
 	})
 
-	perSport := map[string]int{}
-	var out []map[string]any
-	for _, c := range cands {
-		if len(out) >= referenceWorkoutsPerWeek {
-			break
-		}
-		if perSport[c.w.Sport] >= referenceWorkoutsPerSport {
-			continue
-		}
-		perSport[c.w.Sport]++
-		out = append(out, referenceWorkoutFacts(c.w))
+	out := make([]LibraryWorkout, len(cands))
+	for i, c := range cands {
+		out[i] = c.w
 	}
 	return out
 }
@@ -365,18 +375,19 @@ func hasString(xs []string, x string) bool {
 	return false
 }
 
-// referenceWorkouts loads the library and picks for one brief. A library
-// that cannot be read leaves the brief without examples rather than
-// failing the week.
-func (a *API) referenceWorkouts(b *WeekBrief, ev *Event) []map[string]any {
+// attachLibrary gives the brief the workouts that suit it, and the few shown
+// as examples. A library that cannot be read leaves the brief without them
+// rather than failing the week.
+func (a *API) attachLibrary(b *WeekBrief, ev *Event) {
 	if a.Library == nil {
-		return nil
+		return
 	}
 	lib, err := a.Library.ListWorkouts(context.Background())
 	if err != nil {
-		return nil
+		return
 	}
-	return pickReferenceWorkouts(lib, b, ev)
+	b.Library = suitableWorkouts(lib, b, ev)
+	b.ReferenceWorkouts = pickReferenceWorkouts(lib, b, ev)
 }
 
 // --- in-memory store ---------------------------------------------------------

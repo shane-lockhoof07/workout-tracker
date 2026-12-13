@@ -334,6 +334,15 @@ func (p *PlannerClient) WriteWeek(req WriteRequest, background bool) (*WriteResu
 	return &out, nil
 }
 
+// ChooseWorkouts asks the model to pick from each session's menu.
+func (p *PlannerClient) ChooseWorkouts(req ChooseRequest, background bool) (*ChooseResult, error) {
+	var out ChooseResult
+	if err := p.postAs("/choose", weekRoute(background), map[string]any{"brief": req}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // ReadRequest asks the model to read a message as changes to a week.
 func (p *PlannerClient) ReadRequest(req AdjustRequest) (*WeekAdjust, error) {
 	var out WeekAdjust

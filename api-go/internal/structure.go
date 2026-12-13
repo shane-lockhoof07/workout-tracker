@@ -553,6 +553,9 @@ func (p *placer) best(slots []slotSession, at []int, i int) int {
 }
 
 func (p *placer) sessions(slots []slotSession, at []int) []PlannedSession {
+	// What one session uses, the week's others leave alone while there is
+	// something else.
+	b := withRecent(p.b)
 	var out []PlannedSession
 	for i, s := range slots {
 		if at[i] < 0 {
@@ -566,7 +569,10 @@ func (p *placer) sessions(slots []slotSession, at []int) []PlannedSession {
 			ps.DurationMin = room / 5 * 5
 		}
 		if ps.Title == "" {
-			writeTemplate(p.b, s.purpose, &ps)
+			writeTemplate(b, s.purpose, &ps)
+			for _, pick := range strings.Split(ps.Recipe, ";") {
+				b.Training.Recent[pick] = pick != ""
+			}
 		}
 		out = append(out, ps)
 	}
@@ -714,6 +720,7 @@ func (p *placer) cost(slots []slotSession, at []int) float64 {
 // still writing.
 func writeTemplate(b WeekBrief, purpose string, s *PlannedSession) {
 	brick := isBrick(*s)
+	fillRecipe(b, s)
 	parts := sessionParts(b, *s)
 	name := map[string]string{"run": "run", "bike": "ride", "swim": "swim", "ruck": "ruck",
 		"hike": "hike"}[s.Sport]
@@ -726,12 +733,14 @@ func writeTemplate(b WeekBrief, purpose string, s *PlannedSession) {
 	switch {
 	case s.Sport == "strength" && purpose == purposeMain:
 		s.Title = "Main lift"
-		if ls := mainLifts(b, abs0(dayTurn(b, s.Date))); len(ls) > 0 {
-			s.Title = "Heavy " + strings.ToLower(ls[0].name)
+		if n := mainLiftName(b, *s); n != "" {
+			s.Title = "Heavy " + strings.ToLower(n)
 		}
 	case s.Sport == "strength":
 		s.Title = "Full-body strength"
-	case purpose == purposeQuality && strings.Contains(mainSet, "×"):
+	case libraryPick(b, *s) != nil && !brick:
+		s.Title = libraryPick(b, *s).Title
+	case purpose == purposeQuality && (strings.Contains(mainSet, "×") || strings.Contains(mainSet, "ladder")):
 		s.Title = strings.ToUpper(name[:1]) + name[1:] + ": " + mainSet[:strings.Index(mainSet, " (")]
 	case purpose == purposeQuality:
 		s.Title = fmt.Sprintf("Tempo %s", name)

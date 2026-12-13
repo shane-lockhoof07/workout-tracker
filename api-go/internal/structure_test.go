@@ -118,9 +118,10 @@ func TestWrittenSessionMustFillEveryPart(t *testing.T) {
 	if applyWritten(b, &s, WrittenSession{Title: "Long", Parts: []string{"warm up"}}) {
 		t.Error("a session with parts missing was accepted")
 	}
-	if s.Description != "template" {
-		t.Error("the template was lost")
+	if want := partsText(sessionParts(b, s), nil); s.Description != want || s.Title != "Long" {
+		t.Errorf("cues for the wrong parts, or the work lost: %s", s.Description)
 	}
+	// Then one that answers for all of them.
 	if !applyWritten(b, &s, WrittenSession{Title: "Easy hour", Parts: []string{"jog", "steady", "walk"}}) {
 		t.Error("a complete session was refused")
 	}

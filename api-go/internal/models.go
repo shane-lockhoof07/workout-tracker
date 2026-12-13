@@ -155,6 +155,9 @@ type BlockExercise struct {
 	RPE      float64 `json:"rpe,omitempty"`
 	Tempo    string  `json:"tempo,omitempty"`
 	Note     string  `json:"note,omitempty"`
+	// Share is the share of the lift's max the weight came from. A weight the
+	// athlete typed has none, and is never changed for them (progress.go).
+	Share float64 `json:"share,omitempty"`
 }
 
 type DailyMetric struct {
@@ -237,6 +240,9 @@ type PlannedSession struct {
 	// TestKind marks a benchmark test session with the protocol it runs
 	// (benchmarks.go). Empty for ordinary training.
 	TestKind string `json:"test_kind,omitempty"`
+	// Recipe is what the session was made of: the interval set, the way an
+	// easy hour is run, the strength movements, as "slot=id" (menu.go).
+	Recipe string `json:"recipe,omitempty"`
 	// Blocks holds strength work grouped the way it is actually performed.
 	// Most lifting here is supersets, so the grouping is structural rather
 	// than cosmetic: it changes the time the session takes and how it reads.
