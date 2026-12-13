@@ -236,6 +236,7 @@ person judging session quality) is not built.
 | 5f | Multi-week evaluation: weeks written in a row, done as written, graded together (recovery, ramp, load, taper, race-day form) | Done |
 | 5g | Nightly upkeep: next week written on Friday, checked and if need be rewritten on Saturday, its hours eased after a bad week | Done |
 | 5i | Split planner: Go fixes the week and its sets, the model coaches it and reads changes, which the athlete confirms; on in the app and for block filling | Done |
+| 5j | Adaptive training: weights follow the logged sets, the model picks each session's content from a menu, repeated swaps are learned | Done; four test weeks with gemma4:26b, about 15 s of choosing each |
 | 5h | Fit the benchmark rates to each athlete from their predictions and results | Done; load model left as it is (below) |
 | 6 | Blocks driven by the timeline instead of one event (hours and phases from the timeline) | Done |
 | 7 | Specialist per-sport calls plus coordinator, behind a setting, compared on the evaluation set | Dropped: replaced by 5i |

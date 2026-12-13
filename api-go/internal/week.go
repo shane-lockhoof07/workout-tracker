@@ -112,6 +112,12 @@ type WeekBrief struct {
 	// this athlete and this week, as models of how a session should be
 	// written. See library.go.
 	ReferenceWorkouts []map[string]any `json:"reference_workouts,omitempty"`
+	// Library is every workout in it that suits this athlete and week, for a
+	// session to use whole (menu.go). Not sent to the planner as it is.
+	Library []LibraryWorkout `json:"-"`
+	// Training is what the logged workouts say about the next ones
+	// (progress.go). Nil when there is nothing to go on.
+	Training *TrainingState `json:"-"`
 	// Priorities is how this week divides between the athlete's objectives —
 	// which leads, each one's phase and share of the hours, the hours by
 	// sport, and the rules for how they coexist. Computed in Go from dates
@@ -731,7 +737,8 @@ func (a *API) GenerateOneWeek(in GenerateWeekInput) (*WeekResult, []string) {
 	brief.Goals = goalsForBrief(goals, events)
 	a.attachFocus(in.User.ID, &brief)
 	a.attachBenchmarks(in.User.ID, &brief, in.BlockWeek)
-	brief.ReferenceWorkouts = a.referenceWorkouts(&brief, in.Event)
+	a.attachLibrary(&brief, in.Event)
+	brief.Training = a.trainingState(in.User.ID, in.User, in.Block, in.WeekStart, in.LastWeek)
 
 	// A week already under way is planned from today, around what is done.
 	today, weekEnd := in.Now.Format("2006-01-02"), addDays(in.WeekStart, 6)
@@ -1141,6 +1148,11 @@ func redactWeekFreeText(red *Redactor, b *WeekBrief) {
 	}
 	for i := range b.ReferenceWorkouts {
 		b.ReferenceWorkouts[i] = red.RedactMap(b.ReferenceWorkouts[i])
+	}
+	b.Library = append([]LibraryWorkout(nil), b.Library...)
+	for i := range b.Library {
+		w := &b.Library[i]
+		w.Title, w.Description, w.Notes = red.Text(w.Title), red.Text(w.Description), red.Text(w.Notes)
 	}
 	redactFocus(red, b)
 	b.Preferences = red.Preferences(b.Preferences)

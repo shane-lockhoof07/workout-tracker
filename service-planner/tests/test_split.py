@@ -14,3 +14,13 @@ def test_dates_are_limited_to_the_week():
 def test_the_shared_schema_is_not_changed():
     split.adjust_schema({"days": ["2026-12-13 Sunday"]})
     assert "enum" not in split.ADJUST_SCHEMA["properties"]["free_days"]["items"]
+
+
+def test_picks_are_limited_to_the_menu():
+    s = split.choose_schema({"sessions": [
+        {"n": 1, "choices": [{"slot": "lower", "options": [{"id": "lower=goblet-squat"}, {"id": "lower=leg-press"}]}]},
+        {"n": 2, "choices": [{"slot": "lower", "options": [{"id": "lower=leg-press"}]}]},
+    ]})
+    picks = s["properties"]["sessions"]["items"]["properties"]["picks"]
+    assert picks["items"]["enum"] == ["lower=goblet-squat", "lower=leg-press"]
+    assert "enum" not in split.CHOOSE_SCHEMA["properties"]["sessions"]["items"]["properties"]["picks"]["items"]

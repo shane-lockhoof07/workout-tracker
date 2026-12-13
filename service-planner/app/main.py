@@ -335,6 +335,14 @@ class BriefRequest(BaseModel):
     brief: dict[str, Any]
 
 
+@app.post("/choose")
+def choose(req: BriefRequest) -> dict[str, Any]:
+    """Pick what each session is made of, from the options that fit it."""
+    n = len(req.brief.get("sessions") or [])
+    return _split_call("week", split.CHOOSE_SYSTEM, split.choose_schema(req.brief),
+                       "Choose for these sessions.", req, 300 + 120 * n)
+
+
 @app.post("/write")
 def write(req: BriefRequest) -> dict[str, Any]:
     """Write up sessions whose day, sport, length and intensity are fixed."""

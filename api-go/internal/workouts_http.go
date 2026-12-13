@@ -70,8 +70,9 @@ func plannedSet(reps string) LogSet {
 }
 
 // planExercises lays a session's blocks out as sets to count off. A planned
-// weight is used as it is; where the plan has none, last time's is offered.
-func planExercises(blocks []StrengthBlock, last map[string]*LastTime) []LogExercise {
+// weight is used as it is; where the plan has none, the next one up is offered
+// when it has been earned, else last time's.
+func planExercises(blocks []StrengthBlock, last map[string]*LastTime, moves map[string]MoveState) []LogExercise {
 	out := []LogExercise{}
 	for bi, b := range blocks {
 		tags := strings.Split(b.Label, "/")
@@ -92,11 +93,18 @@ func planExercises(blocks []StrengthBlock, last map[string]*LastTime) []LogExerc
 			}
 			set := plannedSet(e.Reps)
 			set.Planned, set.WeightKg = true, PoundsToKg(e.WeightLb)
+			set.TargetReps, set.TargetSeconds = set.Reps, set.Seconds
+			mv := moves[exerciseKey(e.Name)]
+			if e.WeightLb == 0 && mv.Note != "" {
+				set.WeightKg = mv.WeightKg
+				le.Note = strings.TrimPrefix(le.Note+"; weight "+mv.Note, "; ")
+			}
 			for n := 0; n < max(1, b.Rounds); n++ {
 				s := set
-				if e.WeightLb == 0 && le.Last != nil {
+				if set.WeightKg == 0 && le.Last != nil {
 					s.WeightKg = le.Last.Sets[min(n, len(le.Last.Sets)-1)].WeightKg
 				}
+				s.TargetKg = s.WeightKg
 				le.Sets = append(le.Sets, s)
 			}
 			out = append(out, le)
@@ -149,7 +157,8 @@ func (a *API) workouts(w http.ResponseWriter, r *http.Request) {
 	}
 	SortSessions(planned)
 	writeJSON(w, http.StatusOK, map[string]any{"today": now.Format("2006-01-02"), "active": active,
-		"planned": planned, "recent": recent, "unmatched": a.unmatched(uid, logs)})
+		"planned": planned, "recent": recent, "unmatched": a.unmatched(uid, logs),
+		"maxes": a.maxSuggestionsFor(uid, logs), "swaps": swapList(learnSwaps(finishedLogs(logs)))})
 }
 
 // workoutPlan is a session laid out to log, or an empty workout, with the
@@ -166,7 +175,9 @@ func (a *API) workoutPlan(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		out["title"], out["description"], out["session_id"] = s.Title, s.Description, s.ID
-		out["exercises"] = planExercises(s.Blocks, last)
+		user, logs := a.userByID(uid), finishedLogs(a.workoutLogs(uid))
+		moves := nextMoves(logs, testedLifts(a.performanceFor(uid, user), logs), user.Units)
+		out["exercises"] = planExercises(s.Blocks, last, moves)
 	}
 	known, seen := []LogExercise{}, map[string]bool{}
 	for k, v := range last {
@@ -210,7 +221,7 @@ func checkLog(l *WorkoutLog, now time.Time) error {
 	for i := range l.Exercises {
 		e := &l.Exercises[i]
 		e.Name, e.Last = strings.TrimSpace(e.Name), nil
-		if e.Name == "" || len(e.Name) > 100 || len(e.Note) > 500 || len(e.Sets) > 50 {
+		if e.Name == "" || len(e.Name) > 100 || len(e.SwappedFrom) > 100 || len(e.Note) > 500 || len(e.Sets) > 50 {
 			return errors.New("each exercise needs a name, and at most 50 sets")
 		}
 		for _, s := range e.Sets {
@@ -246,7 +257,7 @@ func (a *API) saveWorkout(w http.ResponseWriter, r *http.Request) {
 		workoutsFailed(w, err)
 		return
 	}
-	in.ActivityID, in.Separate = 0, false
+	in.ActivityID, in.Separate, in.MaxDismissed = 0, false, nil
 	for _, old := range logs {
 		if old.ID != in.ID {
 			continue
@@ -270,6 +281,9 @@ func (a *API) saveWorkout(w http.ResponseWriter, r *http.Request) {
 	if err := a.Workouts.SaveWorkoutLog(uid, in); err != nil {
 		workoutsFailed(w, err)
 		return
+	}
+	if in.FinishedAt != nil {
+		a.refreshWeights(uid)
 	}
 	writeJSON(w, http.StatusOK, in)
 }

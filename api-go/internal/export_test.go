@@ -15,6 +15,9 @@ func (a *API) WorkoutsPage(w http.ResponseWriter, r *http.Request) { a.workouts(
 func (a *API) WorkoutPlan(w http.ResponseWriter, r *http.Request)  { a.workoutPlan(w, r) }
 func (a *API) SaveWorkout(w http.ResponseWriter, r *http.Request)  { a.saveWorkout(w, r) }
 func (a *API) MatchWorkout(w http.ResponseWriter, r *http.Request) { a.matchWorkout(w, r) }
+func (a *API) DecideMax(w http.ResponseWriter, r *http.Request)    { a.decideMax(w, r) }
+func (a *API) UndoSwap(w http.ResponseWriter, r *http.Request)     { a.undoSwap(w, r) }
+func (a *API) RefreshWeights(uid int)                              { a.refreshWeights(uid) }
 func (a *API) SyncGarmin(uid, days int) (int, int, int, int, error) {
 	return a.syncGarmin(uid, days)
 }

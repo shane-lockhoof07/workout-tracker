@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -24,24 +25,6 @@ type WritePart struct {
 	// min easy after each".
 	Set string `json:"set"`
 }
-
-// interval is one way to fill a main set.
-type interval struct {
-	work, rest int // minutes
-	zone       string
-}
-
-// hardSets are each sport's hard main sets, taken in turn week by week.
-var hardSets = map[string][]interval{
-	"run":  {{5, 2, "threshold"}, {3, 2, "intervals"}, {8, 2, "threshold"}, {4, 2, "threshold"}},
-	"bike": {{8, 3, "threshold"}, {4, 3, "vo2max"}, {10, 4, "threshold"}, {5, 2, "threshold"}},
-	"swim": {{3, 1, "threshold"}, {2, 1, "fast"}, {4, 1, "threshold"}},
-	"ruck": {{4, 2, "climb"}, {6, 3, "climb"}, {3, 2, "climb"}},
-	"hike": {{4, 2, "climb"}, {6, 3, "climb"}},
-}
-
-// tempoSets break up a moderate main set too long to hold in one piece.
-var tempoSets = []interval{{10, 2, "tempo"}, {15, 3, "tempo"}, {8, 2, "tempo"}}
 
 // mostHard is the most minutes of hard work in one main set, by zone.
 var mostHard = map[string]int{"intervals": 21, "vo2max": 24, "fast": 20, "threshold": 40, "climb": 32}
@@ -98,22 +81,6 @@ func abs0(n int) int {
 	return n
 }
 
-// fitIntervals picks an interval set that fits in the minutes, and says how
-// many repeats and how many minutes it takes.
-func fitIntervals(options []interval, turn, minutes int) (interval, int, int) {
-	for i := range options {
-		o := options[(abs0(turn)+i)%len(options)]
-		n := minutes / (o.work + o.rest)
-		if most := mostHard[o.zone]; most > 0 {
-			n = min(n, most/o.work)
-		}
-		if n >= 2 {
-			return o, n, n * (o.work + o.rest)
-		}
-	}
-	return interval{}, 0, 0
-}
-
 // hilly is a week led by an objective on foot under load, whose hard work
 // belongs on climbs.
 func hilly(b WeekBrief) bool {
@@ -126,6 +93,19 @@ func hilly(b WeekBrief) bool {
 func brickMinutes(total int) int { return min(25, max(10, round5(float64(total)*0.2))) }
 
 func warmMinutes(total int) int { return min(15, max(5, round5(float64(total)/5))) }
+
+// splitTime divides a session into warm-up, main part and cool-down.
+func splitTime(d int) (warm, room, cool int) {
+	warm, cool = warmMinutes(d), min(10, max(5, round5(float64(d)/10)))
+	return warm, d - warm - cool, cool
+}
+
+// steadyTempo is the longest tempo held in one piece, and shortEasy the
+// longest easy session with nothing to vary.
+const (
+	steadyTempo = 20
+	shortEasy   = 25
+)
 
 // sessionParts divides a session's time and fills each part. The parts
 // always add up to the session.
@@ -140,85 +120,99 @@ func sessionParts(b WeekBrief, s PlannedSession) []WritePart {
 			"straight into an easy run, " + zoneText(b, "run", "easy")})
 	}
 	d := s.DurationMin
-	warm := warmMinutes(d)
-	cool := min(10, max(5, round5(float64(d)/10)))
+	warm, room, cool := splitTime(d)
 	purpose := sessionPurpose(s, false)
 	easy := zoneText(b, s.Sport, "easy")
 	switch {
 	case s.Sport == "strength":
-		return strengthParts(b, s, purpose, warm)
+		parts, _ := strengthWork(b, s)
+		return parts
+	case libraryPick(b, s) != nil:
+		return libraryParts(*libraryPick(b, s), d, easy)
 	case purpose == purposeQuality:
-		return qualityParts(b, s, warm, cool, easy)
-	case d <= 25:
+		return qualityParts(b, s, warm, room, cool, easy)
+	case d <= shortEasy:
 		return []WritePart{{"whole session", d, "easy throughout, " + easy}}
 	default:
 		finish := "ease off to the end"
 		if purpose == purposeLong {
 			finish = "easy to the end"
 		}
-		return []WritePart{{"settle in", warm, "very easy"}, {"steady part", d - warm - cool, "easy, " + easy},
+		return []WritePart{{"settle in", warm, "very easy"}, {"steady part", room, "easy, " + easy + styleText(b, s)},
 			{"finish", cool, finish}}
 	}
 }
 
-func qualityParts(b WeekBrief, s PlannedSession, warm, cool int, easy string) []WritePart {
-	d := s.DurationMin
-	room := d - warm - cool
-	turn := weekTurn(b)
-	options := hardSets[s.Sport]
-	climb := hilly(b) && s.Sport == "run"
-	if s.Intensity == "moderate" {
+func qualityParts(b WeekBrief, s PlannedSession, warm, room, cool int, easy string) []WritePart {
+	options := setsFor(b, s)
+	if len(options) == 0 { // a sport with no interval sets of its own
 		options = tempoSets
-	} else if climb {
-		options = []interval{{3, 2, "climb"}, {4, 2, "climb"}, {2, 2, "climb"}}
 	}
-	if s.Intensity == "moderate" && room <= 20 {
+	if s.Intensity == "moderate" && room <= steadyTempo {
 		return []WritePart{{"warm-up", warm, "easy, building a little"},
 			{"main set", room, "steady at tempo, " + zoneText(b, s.Sport, "tempo")},
 			{"cool-down", cool, "easy"}}
 	}
-	o, n, used := fitIntervals(options, turn, room)
+	var o interval
+	n, used := 0, 0
+	id := choice(b, s, "session")
+	for _, x := range options {
+		if x.id() == id {
+			o = x
+			n, used = x.fit(room)
+		}
+	}
 	if n == 0 { // a short session: one or two bites of something hard
-		o, n = interval{max(2, room/3), max(1, room/6), options[0].zone}, 2
+		o, n = interval{max(2, room/3), max(1, room/6), options[0].zone, nil}, 2
 		used = n * (o.work + o.rest)
 		if used > room {
-			o, n, used = interval{room, 0, options[0].zone}, 1, room
+			o, n, used = interval{room, 0, options[0].zone, nil}, 1, room
 		}
 	}
 	// What the set does not need is easy time around it.
 	spare := room - used
 	warm += spare / 2
 	cool += spare - spare/2
-	rest := fmt.Sprintf(", %d min easy after each", o.rest)
-	if o.zone == "climb" {
-		rest = fmt.Sprintf(", %d min easy back down after each", o.rest)
-	}
-	set := fmt.Sprintf("%d × %d min at %s", n, o.work, zoneWords[o.zone])
-	if n == 1 {
-		set, rest = fmt.Sprintf("%d min at %s", o.work, zoneWords[o.zone]), ""
-	}
-	set += " (" + zoneText(b, s.Sport, o.zone) + ")" + rest
-	return []WritePart{{"warm-up", warm, "easy, " + easy + ", building at the end"}, {"main set", used, set},
+	return []WritePart{{"warm-up", warm, "easy, " + easy + ", building at the end"}, {"main set", used, o.text(b, s.Sport, n)},
 		{"cool-down", cool, "easy"}}
 }
 
 // --- strength ----------------------------------------------------------------
 
-// lift is a lift with a tested max.
+// accessoryMinutes is the shortest strength session with accessories.
+const accessoryMinutes = 35
+
+// maxWords and workingWords say which max a share is of: the tested one, or
+// the one the logged sets have moved it to (progress.go).
+const (
+	maxWords     = "your max"
+	workingWords = "your working max"
+)
+
+// lift is a lift and the max its weights come from, in pounds. A max of 0 is
+// a lift done by feel.
 type lift struct {
-	name string
-	max  float64 // pounds
+	name  string
+	max   float64
+	state LiftState
 }
 
-// lifts reads the athlete's tested maxes.
+// lifts reads the athlete's maxes: the tested ones, moved by what the logs say.
 func lifts(b WeekBrief) []lift {
 	var out []lift
 	add := func(m map[string]any) {
 		n, _ := m["lift"].(string)
 		v, _ := m["one_rm_lb"].(float64)
-		if n != "" && n != "unspecified lift" && v > 0 {
-			out = append(out, lift{n, v})
+		if n == "" || n == "unspecified lift" || v <= 0 {
+			return
 		}
+		l := lift{name: n, max: v}
+		if b.Training != nil {
+			if st, ok := b.Training.Lifts[exerciseKey(n)]; ok {
+				l.max, l.state = st.Working, st
+			}
+		}
+		out = append(out, l)
 	}
 	switch l := b.Performance["strength_1rm"].(type) {
 	case []map[string]any:
@@ -237,26 +231,62 @@ func lifts(b WeekBrief) []lift {
 
 // pounds is a share of a max as a weight that can be put on the bar: a
 // multiple of 5 lb, or of 2.5 kg.
-func (l lift) pounds(b WeekBrief, share float64) float64 {
-	if b.Units == "metric" {
+func (l lift) pounds(units string, share float64) float64 {
+	if units == "metric" {
 		return KgToPounds(math.Round(PoundsToKg(l.max*share)/2.5) * 2.5)
 	}
 	return float64(round5(l.max * share))
 }
 
-// load is that weight in the athlete's units.
-func (l lift) load(b WeekBrief, share float64) string {
-	if b.Units == "metric" {
-		return fmt.Sprintf("%g kg", math.Round(PoundsToKg(l.pounds(b, share))*10)/10)
+// loadText is a weight in the athlete's units.
+func loadText(units string, lb float64) string {
+	if units == "metric" {
+		return fmt.Sprintf("%g kg", math.Round(PoundsToKg(lb)*10)/10)
 	}
-	return fmt.Sprintf("%.0f lb", l.pounds(b, share))
+	return fmt.Sprintf("%g lb", round1(lb))
 }
 
+func (l lift) ofWords() string {
+	if l.state.Working != l.state.Tested {
+		return workingWords
+	}
+	return maxWords
+}
+
+// at is a share of the max as the description says it: "225 lb (75% of your
+// max)".
+func (l lift) at(units string, share float64) string {
+	return fmt.Sprintf("%s (%.0f%% of %s)", loadText(units, l.pounds(units, share)), share*100, l.ofWords())
+}
+
+// note is the same for the workout screen, with why the weight moved.
+func (l lift) note(share float64) string {
+	n := fmt.Sprintf("%.0f%% of %s", share*100, l.ofWords())
+	if l.state.Note != "" && share >= heavyShare {
+		n += "; " + l.state.Note
+	}
+	return n
+}
+
+// exercise is the lift at a share of its max, as data.
+func (l lift) exercise(units, reps string, share float64) BlockExercise {
+	return BlockExercise{Name: l.name, Reps: reps, WeightLb: round1(l.pounds(units, share)), Share: share, Note: l.note(share)}
+}
+
+// goalWordsForLifts are what a goal may call a lift by.
+var goalWordsForLifts = []string{"squat", "deadlift", "bench", "overhead"}
+
 // mainLifts orders the lifts for a heavy day: one a goal names first, then
-// the others in turn.
+// the others in turn. One the athlete keeps swapping gives way to what they
+// swap it for.
 func mainLifts(b WeekBrief, turn int) []lift {
 	all := lifts(b)
 	if len(all) == 0 {
+		if b.Training != nil {
+			if sw, ok := b.Training.Swaps[exerciseKey(anyLift)]; ok {
+				return []lift{{name: sw.To}}
+			}
+		}
 		return nil
 	}
 	named := ""
@@ -268,10 +298,32 @@ func mainLifts(b WeekBrief, turn int) []lift {
 	if l := leadObjective(b); l != nil {
 		named += " " + strings.ToLower(l.Name+" "+strings.Join(l.Supporting, " "))
 	}
+	whole := slices.ContainsFunc(all, func(l lift) bool { return strings.Contains(named, strings.ToLower(l.name)) })
+	known := map[string]lift{}
+	for _, l := range all {
+		known[exerciseKey(l.name)] = l
+	}
 	var first, rest []lift
+	seen := map[string]bool{}
 	for i := range all {
 		l := all[(abs0(turn)+i)%len(all)]
-		if strings.Contains(named, strings.ToLower(l.name)) {
+		goal := strings.Contains(named, strings.ToLower(l.name))
+		for _, w := range goalWordsForLifts { // "Squat 405" is the back squat
+			goal = goal || !whole && strings.Contains(named, w) && strings.Contains(strings.ToLower(l.name), w)
+		}
+		if b.Training != nil {
+			if sw, ok := b.Training.Swaps[exerciseKey(l.name)]; ok {
+				if l, ok = known[exerciseKey(sw.To)]; !ok {
+					l = lift{name: sw.To}
+				}
+			}
+		}
+		if k := exerciseKey(l.name); seen[k] {
+			continue
+		} else {
+			seen[k] = true
+		}
+		if goal {
 			first = append(first, l)
 		} else {
 			rest = append(rest, l)
@@ -280,69 +332,101 @@ func mainLifts(b WeekBrief, turn int) []lift {
 	return append(first, rest...)
 }
 
-// move is a strength movement: how a sentence says it, and the same thing as
-// data for the workout screen to count off.
-type move struct {
-	text string
-	name string
-	reps string // "12", "10 ea", "30s ea"; empty where the set decides
+// mainLiftName is the heavy day's lift, or "" on any other day.
+func mainLiftName(b WeekBrief, s PlannedSession) string {
+	if s.Sport != "strength" || sessionPurpose(s, false) != purposeMain {
+		return ""
+	}
+	if l := mainLift(b, s); l.name != anyLift {
+		return l.name
+	}
+	return ""
 }
 
-var (
-	lowerMoves = []move{{"goblet squat", "Goblet squat", ""}, {"Romanian deadlift", "Romanian deadlift", ""},
-		{"split squat (each leg)", "Split squat", "8 ea"}}
-	pushMoves = []move{{"push-up", "Push-up", ""}, {"dumbbell bench press", "Dumbbell bench press", ""},
-		{"overhead press", "Overhead press", ""}}
-	pullMoves = []move{{"dumbbell row", "Dumbbell row", ""}, {"lat pulldown", "Lat pulldown", ""},
-		{"pull-up or band pull", "Pull-up", ""}}
-	legExtras = []move{{"12 calf raises", "Calf raise", "12"}, {"10 step-ups a leg", "Step-up", "10 ea"},
-		{"12 glute bridges", "Glute bridge", "12"}}
-	coreMoves = []move{{"a 30-second side plank each side", "Side plank", "30s ea"},
-		{"10 dead bugs a side", "Dead bug", "10 ea"}, {"a 40-second plank", "Plank", "40s"}}
-)
+// mainOptions are what a heavy day can be built on: the turn's lift first,
+// then movements that need no barbell, then the other lifts.
+func mainOptions(b WeekBrief, s PlannedSession) []lift {
+	ls := mainLifts(b, dayTurn(b, s.Date))
+	if len(ls) == 0 {
+		ls = []lift{{name: anyLift}}
+	}
+	out := []lift{ls[0]}
+	for _, m := range mainMoves {
+		if _, swapped := swapFor(b, m.name); !swapped {
+			out = append(out, lift{name: m.name})
+		}
+	}
+	for _, l := range ls[1:] {
+		if !slices.ContainsFunc(out, func(x lift) bool { return exerciseKey(x.name) == exerciseKey(l.name) }) {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// mainLift is the one picked, or the turn's.
+func mainLift(b WeekBrief, s PlannedSession) lift {
+	options := mainOptions(b, s)
+	id := picked(s.Recipe, "main")
+	for _, l := range options {
+		if (move{name: l.name}).id() == id {
+			return l
+		}
+	}
+	return options[0]
+}
+
+func swapFor(b WeekBrief, name string) (LearnedSwap, bool) {
+	if b.Training == nil {
+		return LearnedSwap{}, false
+	}
+	sw, ok := b.Training.Swaps[exerciseKey(name)]
+	return sw, ok
+}
+
+// anyLift stands for the main lift of an athlete with none tested.
+const anyLift = "Main lift"
 
 // supportLifts are the words that put a tested lift in a support day's slot.
-// Pull-ups and dips are left out: their max is often the weight added to the
-// body's own, and a share of that means nothing.
 var supportLifts = map[string][]string{
 	"lower": {"squat", "deadlift", "leg press", "lunge", "hip thrust"},
 	"push":  {"bench", "overhead", "shoulder press", "military", "push press"},
 	"pull":  {"row", "pulldown"},
 }
 
-// supportMove fills one slot of a support day: a lift the athlete has tested,
-// at a share of its max, else an untested movement done by feel.
-func supportMove(b WeekBrief, slot string, options []move, turn int) (string, BlockExercise) {
-	share := 0.6
-	switch {
-	case b.Recovery || tapering(b):
-		share = 0.5
-	case slot == "lower": // the legs have other work to do this week
-		share = 0.55
-	}
-	var tested []lift
-	for _, l := range lifts(b) {
-		for _, w := range supportLifts[slot] {
-			if strings.Contains(strings.ToLower(l.name), w) {
-				tested = append(tested, l)
-				break
-			}
+// bodyLifts are tested as weight added to the body's own, and a light share
+// of that means nothing.
+var bodyLifts = []string{"pull-up", "pull up", "pullup", "chin", "dip"}
+
+// slotMove is what fills a slot: a lift with a max at a share of it, or a
+// movement done by feel, with no weight.
+func slotMove(b WeekBrief, s PlannedSession, slot string, share float64) (string, BlockExercise) {
+	id := choice(b, s, slot)
+	for _, m := range slotOptions(b, slot, mainLiftName(b, s)) {
+		if m.id() != id {
+			continue
 		}
+		if l, ok := testedLift(b, m.name); ok {
+			return move{name: l.name}.text() + " at " + l.at(b.Units, share), l.exercise(b.Units, "8", share)
+		}
+		return m.text(), BlockExercise{Name: m.name, Reps: or(m.reps, "8")}
 	}
-	if len(tested) > 0 {
-		l := tested[turn%len(tested)]
-		return fmt.Sprintf("%s at %s (%.0f%% of your max)", strings.ToLower(l.name), l.load(b, share), share*100),
-			BlockExercise{Name: l.name, Reps: "8", WeightLb: round1(l.pounds(b, share)), Note: shareNote(share)}
-	}
-	m := options[turn%len(options)]
-	return m.text, BlockExercise{Name: m.name, Reps: or(m.reps, "8")}
+	return "", BlockExercise{}
 }
 
-func shareNote(share float64) string { return fmt.Sprintf("%.0f%% of your max", share*100) }
-
-func strengthParts(b WeekBrief, s PlannedSession, purpose string, warm int) []WritePart {
-	parts, _ := strengthWork(b, s, purpose, warm)
-	return parts
+// testedLift finds a lift that can be loaded by a share of its max.
+func testedLift(b WeekBrief, name string) (lift, bool) {
+	for _, w := range bodyLifts {
+		if strings.Contains(strings.ToLower(name), w) {
+			return lift{}, false
+		}
+	}
+	for _, l := range lifts(b) {
+		if exerciseKey(l.name) == exerciseKey(name) {
+			return l, true
+		}
+	}
+	return lift{}, false
 }
 
 // strengthBlocks is a strength session's work as data, the same sets its
@@ -352,30 +436,37 @@ func strengthBlocks(b WeekBrief, s PlannedSession) []StrengthBlock {
 	if s.Sport != "strength" || s.TestKind != "" {
 		return nil
 	}
-	_, blocks := strengthWork(b, s, sessionPurpose(s, false), warmMinutes(s.DurationMin))
+	_, blocks := strengthWork(b, s)
 	return blocks
+}
+
+// strengthTime divides a strength session's minutes.
+func strengthTime(d int) (warm, work, access int) {
+	warm = warmMinutes(d)
+	if d >= accessoryMinutes {
+		access = round5(float64(d-warm) * 0.4)
+	}
+	return warm, d - warm - access, access
 }
 
 // strengthWork decides a strength session once, and gives it both ways: as
 // text for each part, and as blocks.
-func strengthWork(b WeekBrief, s PlannedSession, purpose string, warm int) ([]WritePart, []StrengthBlock) {
-	d := s.DurationMin
-	turn := abs0(dayTurn(b, s.Date))
-	rest := d - warm
-	access := 0
-	if d >= 35 {
-		access = round5(float64(rest) * 0.4)
-	}
-	work := rest - access
+func strengthWork(b WeekBrief, s PlannedSession) ([]WritePart, []StrengthBlock) {
+	warm, work, access := strengthTime(s.DurationMin)
+	purpose := sessionPurpose(s, false)
 	var main string
 	var blocks []StrengthBlock
-	if purpose == purposeMain || purpose == purposeLong {
-		main, blocks = mainLiftSet(b, s, work, turn)
+	if purpose == purposeMain {
+		main, blocks = mainLiftSet(b, s, work)
 	} else {
+		share, legs := 0.6, 0.55 // the legs have other work to do this week
+		if b.Recovery || tapering(b) {
+			share, legs = 0.5, 0.5
+		}
 		sets := min(5, max(2, work/8))
-		lower, e1 := supportMove(b, "lower", lowerMoves, turn)
-		push, e2 := supportMove(b, "push", pushMoves, turn+1)
-		pull, e3 := supportMove(b, "pull", pullMoves, turn)
+		lower, e1 := slotMove(b, s, "lower", legs)
+		push, e2 := slotMove(b, s, "push", share)
+		pull, e3 := slotMove(b, s, "pull", share)
 		main = fmt.Sprintf("%d rounds of 8 reps each: %s, %s and %s; stop 3 reps short of failure, 60 to 90 s between rounds",
 			sets, lower, push, pull)
 		blocks = []StrengthBlock{{Kind: "circuit", Rounds: sets, RestS: 90, Exercises: []BlockExercise{e1, e2, e3},
@@ -387,11 +478,11 @@ func strengthWork(b WeekBrief, s PlannedSession, purpose string, warm int) ([]Wr
 	}
 	out := []WritePart{{"warm-up", warm, warmText}, {"main movements", work, main}}
 	if access > 0 {
-		rounds, leg, core := min(4, max(1, access/6)), legExtras[turn%3], coreMoves[(turn+1)%3]
-		out = append(out, WritePart{"accessories and core", access,
-			fmt.Sprintf("%d rounds of %s and %s", rounds, leg.text, core.text)})
-		blocks = append(blocks, StrengthBlock{Kind: "superset", Rounds: rounds, RestS: 60,
-			Exercises: []BlockExercise{{Name: leg.name, Reps: leg.reps}, {Name: core.name, Reps: core.reps}}})
+		rounds := min(4, max(1, access/6))
+		leg, e1 := slotMove(b, s, "leg", 0.5)
+		core, e2 := slotMove(b, s, "core", 0.5)
+		out = append(out, WritePart{"accessories and core", access, fmt.Sprintf("%d rounds of %s and %s", rounds, leg, core)})
+		blocks = append(blocks, StrengthBlock{Kind: "superset", Rounds: rounds, RestS: 60, Exercises: []BlockExercise{e1, e2}})
 	}
 	for i := range blocks {
 		blocks[i].ID = i + 1
@@ -408,10 +499,15 @@ func strengthWork(b WeekBrief, s PlannedSession, purpose string, warm int) ([]Wr
 	return out, blocks
 }
 
-// mainLiftSet is the heavy work: about four minutes a set with its rest,
-// and a second lift when there is time left.
-func mainLiftSet(b WeekBrief, s PlannedSession, minutes, turn int) (string, []StrengthBlock) {
-	sets, reps, share := 5, 3, 0.8
+// phaseStep is what each loading week of a phase adds to the main lift's
+// share, for up to two weeks, until the logs have their own say.
+const phaseStep = 0.02
+
+// mainScheme is the heavy day's sets, reps and share of the max: about four
+// minutes a set with its rest. second is the sets of a second lift there is
+// time for.
+func mainScheme(b WeekBrief, s PlannedSession) (sets, reps int, share float64, second int) {
+	sets, reps, share = 5, 3, 0.8
 	switch {
 	case b.Recovery || tapering(b) || s.Intensity == "easy":
 		sets, reps, share = 3, 3, 0.65
@@ -422,38 +518,53 @@ func mainLiftSet(b WeekBrief, s PlannedSession, minutes, turn int) (string, []St
 	case b.Phase == string(PhaseBase):
 		sets, reps, share = 4, 5, 0.75
 	}
+	_, minutes, _ := strengthTime(s.DurationMin)
 	sets = max(2, min(sets, minutes/4))
-	left := minutes - sets*4
-	block := func(rounds, reps, rest int, e BlockExercise, note string) StrengthBlock {
-		e.Reps = or(e.Reps, fmt.Sprint(reps))
+	if left := minutes - sets*4; left >= 9 {
+		second = min(3, left/3)
+	}
+	return sets, reps, share, second
+}
+
+// mainLiftSet is the heavy work, and a second lift when there is time left.
+func mainLiftSet(b WeekBrief, s PlannedSession, minutes int) (string, []StrengthBlock) {
+	sets, reps, share, second := mainScheme(b, s)
+	block := func(rounds, rest int, e BlockExercise, note string) StrengthBlock {
 		return StrengthBlock{Kind: "straight", Rounds: rounds, RestS: rest, Exercises: []BlockExercise{e}, Note: note}
 	}
 	const inReserve = "Stop 3 reps short of failure."
-	ls := mainLifts(b, turn)
-	if len(ls) == 0 {
-		out := fmt.Sprintf("%d sets of %d of your main lift at about %.0f%% of your max, 3 min rest", sets, reps, share*100)
-		blocks := []StrengthBlock{block(sets, reps, 180, BlockExercise{Name: "Main lift", Note: shareNote(share)}, "")}
-		if left >= 9 {
-			out += fmt.Sprintf("; then %d sets of 8 of a second lift, stopping 3 reps short of failure", min(3, left/3))
-			blocks = append(blocks, block(min(3, left/3), 8, 120, BlockExercise{Name: "Second lift"}, inReserve))
+	l := mainLift(b, s)
+	var out string
+	var blocks []StrengthBlock
+	switch {
+	case l.name == anyLift:
+		out = fmt.Sprintf("%d sets of %d of your main lift at about %.0f%% of your max, 3 min rest", sets, reps, share*100)
+		blocks = append(blocks, block(sets, 180, BlockExercise{Name: anyLift, Reps: fmt.Sprint(reps),
+			Note: fmt.Sprintf("%.0f%% of your max", share*100)}, ""))
+	case l.max == 0:
+		reps = max(reps, 6) // nothing to say how heavy, so not too heavy
+		out = fmt.Sprintf("%s, %d sets of %d, as heavy as leaves 2 reps in reserve, 3 min rest", l.name, sets, reps)
+		blocks = append(blocks, block(sets, 180, BlockExercise{Name: l.name, Reps: fmt.Sprint(reps)},
+			"Keep 2 reps in reserve."))
+	default:
+		if b.Training != nil && s.Intensity == "hard" && share >= 0.75 && share <= 0.8 && l.state.Note == "" {
+			share += phaseStep * float64(min(2, max(0, b.Training.PhaseWeek-1)))
 		}
-		return out, blocks
+		out = fmt.Sprintf("%s, %d sets of %d at %s, 3 min rest", l.name, sets, reps, l.at(b.Units, share))
+		blocks = append(blocks, block(sets, 180, l.exercise(b.Units, fmt.Sprint(reps), share), ""))
 	}
-	out := fmt.Sprintf("%s, %d sets of %d at %s (%.0f%% of your max), 3 min rest", ls[0].name, sets, reps,
-		ls[0].load(b, share), share*100)
-	blocks := []StrengthBlock{block(sets, reps, 180, BlockExercise{Name: ls[0].name,
-		WeightLb: round1(ls[0].pounds(b, share)), Note: shareNote(share)}, "")}
-	if left >= 9 {
-		n := min(3, left/3)
-		if len(ls) > 1 {
-			out += fmt.Sprintf("; then %s, %d sets of 8 at %s (60%%), 2 min rest", strings.ToLower(ls[1].name),
-				n, ls[1].load(b, 0.6))
-			blocks = append(blocks, block(n, 8, 120, BlockExercise{Name: ls[1].name,
-				WeightLb: round1(ls[1].pounds(b, 0.6)), Note: shareNote(0.6)}, ""))
+	if second > 0 {
+		text, e := slotMove(b, s, "second", 0.6)
+		if e.Share > 0 {
+			out += fmt.Sprintf("; then %s, %d sets of 8, 2 min rest", text, second)
+			blocks = append(blocks, block(second, 120, e, ""))
 		} else {
-			m := lowerMoves[turn%3]
-			out += fmt.Sprintf("; then %s, %d sets of 8, stopping 3 reps short of failure", m.text, n)
-			blocks = append(blocks, block(n, 8, 120, BlockExercise{Name: m.name, Reps: m.reps}, inReserve))
+			of := " of 8"
+			if strings.Contains(text, "(") {
+				of = ""
+			}
+			out += fmt.Sprintf("; then %s, %d sets%s, stopping 3 reps short of failure", text, second, of)
+			blocks = append(blocks, block(second, 120, e, inReserve))
 		}
 	}
 	return out, blocks

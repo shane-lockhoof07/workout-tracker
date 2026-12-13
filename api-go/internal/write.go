@@ -7,8 +7,8 @@ import (
 )
 
 // The writing half of the split planner (structure.go is the other): a
-// model fills in what each session is, inside a day, sport, length and
-// intensity it cannot change.
+// model picks what each session is made of from what fits it (menu.go), then
+// writes it up, inside a day, sport, length and intensity it cannot change.
 //
 // The prompt is a small fraction of the whole-week one, because the rules
 // about hours, splits and spacing have already been applied. That is what
@@ -106,18 +106,22 @@ func (a *API) WriteSessions(b WeekBrief, sessions []PlannedSession, idx []int) (
 // answered for every part.
 func applyWritten(b WeekBrief, s *PlannedSession, w WrittenSession) bool {
 	parts := sessionParts(b, *s)
-	if len(w.Parts) != len(parts) || strings.TrimSpace(w.Title) == "" {
-		log.Printf("written session %q has %d parts, not %d: keeping the template", w.Title, len(w.Parts), len(parts))
+	if strings.TrimSpace(w.Title) == "" {
 		return false
 	}
-	brick, before := isBrick(*s), *s
+	whole := len(w.Parts) == len(parts)
+	if !whole { // the cues cannot be told apart, but the title and reason are good
+		log.Printf("written session %q has %d parts, not %d: leaving out its cues", w.Title, len(w.Parts), len(parts))
+		w.Parts = nil
+	}
+	brick, coach, before := isBrick(*s), libraryPick(b, *s) != nil, *s
 	cues := make([]string, len(parts))
 	for i, text := range w.Parts {
 		if text = strings.Join(strings.Fields(text), " "); onlyKnownNumbers(text, *s, parts) {
 			cues[i] = text
 		}
 	}
-	if title := strings.TrimSpace(w.Title); onlyKnownNumbers(title, *s, parts) &&
+	if title := strings.TrimSpace(w.Title); !coach && onlyKnownNumbers(title, *s, parts) &&
 		(!brick || strings.Contains(strings.ToLower(title), "brick")) {
 		s.Title = title
 	}
@@ -128,7 +132,7 @@ func applyWritten(b WeekBrief, s *PlannedSession, w WrittenSession) bool {
 	if why := strings.TrimSpace(w.Why); why != "" {
 		s.Rationale = why
 	}
-	return true
+	return whole
 }
 
 func writeRequest(b WeekBrief, sessions []PlannedSession, idx []int) WriteRequest {
@@ -195,6 +199,85 @@ func writeRequest(b WeekBrief, sessions []PlannedSession, idx []int) WriteReques
 	return r
 }
 
+// ChooseRequest asks the model what each session should be made of.
+type ChooseRequest struct {
+	Goal       string           `json:"goal,omitempty"`
+	Phase      string           `json:"phase,omitempty"`
+	Focus      string           `json:"focus,omitempty"`
+	Recovery   bool             `json:"recovery_week,omitempty"`
+	Experience string           `json:"experience,omitempty"`
+	Goals      []map[string]any `json:"goals,omitempty"`
+	Notes      string           `json:"athlete_notes,omitempty"`
+	Request    string           `json:"athlete_request,omitempty"`
+	LastWeek   []string         `json:"last_week,omitempty"`
+	// Lifts is how each lift is going, from the logged sets.
+	Lifts    []string     `json:"lifts,omitempty"`
+	Sessions []ChooseSlot `json:"sessions"`
+}
+
+// ChooseSlot is one session and its menu.
+type ChooseSlot struct {
+	N         int        `json:"n"`
+	Day       string     `json:"day"`
+	Sport     string     `json:"sport"`
+	Minutes   int        `json:"minutes"`
+	Intensity string     `json:"intensity"`
+	Purpose   string     `json:"purpose"`
+	Choices   []MenuSlot `json:"choices"`
+}
+
+// ChooseResult is the model's picks, as option ids.
+type ChooseResult struct {
+	Sessions []struct {
+		N     int      `json:"n"`
+		Picks []string `json:"picks"`
+	} `json:"sessions"`
+	CostUSD float64 `json:"cost_usd"`
+}
+
+// ChooseWorkouts has the model pick what the sessions at idx are made of, from
+// a menu of what fits each (menu.go), and rewrites their templates to match.
+// It asks before the writing rather than with it, so that the cues are
+// written for the work that was picked. A session it passes over, or picks
+// badly for, keeps its turn's.
+func (a *API) ChooseWorkouts(b WeekBrief, sessions []PlannedSession, idx []int) (float64, error) {
+	wr := writeRequest(b, sessions, idx)
+	req := ChooseRequest{Goal: wr.Goal, Phase: wr.Phase, Focus: wr.Focus, Recovery: wr.Recovery,
+		Experience: wr.Experience, Goals: wr.Goals, Notes: wr.Notes, Request: wr.Request, LastWeek: wr.LastWeek}
+	for _, sl := range wr.Sessions {
+		if menu := menuFor(b, sessions[sl.N-1]); len(menu) > 0 {
+			req.Sessions = append(req.Sessions, ChooseSlot{N: sl.N, Day: sl.Day, Sport: sl.Sport, Minutes: sl.Minutes,
+				Intensity: sl.Intensity, Purpose: sl.Purpose, Choices: menu})
+		}
+	}
+	if len(req.Sessions) == 0 {
+		return 0, nil
+	}
+	for _, l := range lifts(b) {
+		if l.state.Note != "" {
+			req.Lifts = append(req.Lifts, l.name+": weight "+l.state.Note)
+		}
+	}
+	res, err := a.Planner.ChooseWorkouts(req, b.Background)
+	if err != nil {
+		return 0, err
+	}
+	asked := map[int]bool{}
+	for _, sl := range req.Sessions {
+		asked[sl.N] = true
+	}
+	for _, p := range res.Sessions {
+		if !asked[p.N] {
+			continue
+		}
+		asked[p.N] = false // the first answer for a session stands
+		if s := &sessions[p.N-1]; applyPicks(b, s, p.Picks) {
+			writeTemplate(b, sessionPurpose(*s, strings.HasPrefix(s.Title, "Long ")), s)
+		}
+	}
+	return res.CostUSD, nil
+}
+
 // startingWeek is the week a request is read against: the proposal being
 // refined, or a fresh layout. Reading and applying must start from the same
 // one, because the changes name sessions by number.
@@ -257,6 +340,11 @@ func (a *API) splitWeek(setup *weekPlanSetup, brief WeekBrief) *WeekResult {
 		for i := range sessions {
 			idx = append(idx, i)
 		}
+	}
+	if cost, err := a.ChooseWorkouts(brief, sessions, idx); err != nil {
+		log.Printf("choosing the workouts failed, keeping the rotation: %v", err)
+	} else {
+		out.CostUSD += cost
 	}
 	res, missed, err := a.WriteSessions(brief, sessions, idx)
 	out.Templated = missed

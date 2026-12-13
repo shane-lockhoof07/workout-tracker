@@ -259,12 +259,12 @@ func TestSessionsAndSupersets(t *testing.T) {
 	s.SetSessions(1, []internal.PlannedSession{{
 		ID: 10, UserID: 1, PlanID: 3, Date: "2026-09-07", StartTime: "06:00",
 		Sport: "strength", DurationMin: 60, Intensity: "hard",
-		Title: "Lower A", Key: true, Status: "planned", Venue: "gym", TestKind: "one_rm",
+		Title: "Lower A", Key: true, Status: "planned", Venue: "gym", TestKind: "one_rm", Recipe: "lower=goblet-squat",
 		Vectors: internal.Vectors{StructuralLower: 40},
 		Blocks: []internal.StrengthBlock{{
 			ID: 1, Label: "B1/B2", Kind: "superset", Rounds: 3, RestS: 120,
 			Exercises: []internal.BlockExercise{
-				{Name: "Back squat", Reps: "5", WeightLb: 225, RPE: 8},
+				{Name: "Back squat", Reps: "5", WeightLb: 225, RPE: 8, Share: 0.75},
 				{Name: "Pull-up", Reps: "AMRAP"},
 			},
 		}},
@@ -275,7 +275,7 @@ func TestSessionsAndSupersets(t *testing.T) {
 		t.Fatalf("got %d sessions", len(got))
 	}
 	p := got[0]
-	if !p.Key || p.Venue != "gym" || p.TestKind != "one_rm" {
+	if !p.Key || p.Venue != "gym" || p.TestKind != "one_rm" || p.Recipe != "lower=goblet-squat" {
 		t.Errorf("session flags lost: key=%v venue=%q test=%q", p.Key, p.Venue, p.TestKind)
 	}
 	if len(p.Blocks) != 1 {
@@ -285,7 +285,7 @@ func TestSessionsAndSupersets(t *testing.T) {
 	if blk.Kind != "superset" || blk.Rounds != 3 {
 		t.Errorf("block = %+v", blk)
 	}
-	if len(blk.Exercises) != 2 || blk.Exercises[0].WeightLb != 225 {
+	if len(blk.Exercises) != 2 || blk.Exercises[0].WeightLb != 225 || blk.Exercises[0].Share != 0.75 {
 		t.Errorf("exercises lost: %+v", blk.Exercises)
 	}
 	if blk.Exercises[1].Reps != "AMRAP" {

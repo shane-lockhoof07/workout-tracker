@@ -17,7 +17,7 @@ SELECT user_id, id, COALESCE(plan_id,0), date, COALESCE(start_time,''), sport,
        COALESCE(venue,''), blocks, planned_strength,
        shared_with_user_id, linked_activity_id, COALESCE(status_note,''),
        COALESCE(planned_date,''), COALESCE(link_note,''), distance_m, archived,
-       COALESCE(test_kind,'')
+       COALESCE(test_kind,''), COALESCE(recipe,'')
   FROM planned_sessions WHERE user_id=$1`
 
 func (s *Store) Sessions(uid int) []internal.PlannedSession {
@@ -49,7 +49,7 @@ func scanSession(rows *sql.Rows) (internal.PlannedSession, error) {
 		&p.Sport, &p.DurationMin, &p.Intensity, &p.Title, &p.Description,
 		&p.Rationale, &vectors, &p.Key, &p.Status, &p.Venue, &blocks,
 		&strength, &shared, &linked, &p.StatusNote,
-		&p.PlannedDate, &p.LinkNote, &p.DistanceM, &p.Archived, &p.TestKind); err != nil {
+		&p.PlannedDate, &p.LinkNote, &p.DistanceM, &p.Archived, &p.TestKind, &p.Recipe); err != nil {
 		return p, err
 	}
 	unjson(vectors, &p.Vectors)
@@ -67,7 +67,7 @@ func sessionArgs(uid int, p internal.PlannedSession) []any {
 		p.Status, ns(p.Venue), jsonb(p.Blocks), jsonb(p.PlannedStrength),
 		pv(p.SharedWithUser), pv(p.LinkedActivity),
 		ns(p.StatusNote), ns(p.PlannedDate),
-		ns(p.LinkNote), p.DistanceM, p.Archived, ns(p.TestKind)}
+		ns(p.LinkNote), p.DistanceM, p.Archived, ns(p.TestKind), ns(p.Recipe)}
 }
 
 // SetSessions makes the stored sessions equal to ss, writing only what
@@ -107,8 +107,8 @@ INSERT INTO planned_sessions (user_id, id, plan_id, date, start_time, sport,
     duration_min, intensity, title, description, rationale, vectors, key,
     status, venue, blocks, planned_strength, shared_with_user_id,
     linked_activity_id, status_note, planned_date, link_note, distance_m,
-    archived, test_kind)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25)
+    archived, test_kind, recipe)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26)
 ON CONFLICT (user_id, id) DO UPDATE SET
     plan_id=EXCLUDED.plan_id, date=EXCLUDED.date, start_time=EXCLUDED.start_time,
     sport=EXCLUDED.sport, duration_min=EXCLUDED.duration_min,
@@ -121,7 +121,8 @@ ON CONFLICT (user_id, id) DO UPDATE SET
     linked_activity_id=EXCLUDED.linked_activity_id,
     status_note=EXCLUDED.status_note, planned_date=EXCLUDED.planned_date,
     link_note=EXCLUDED.link_note, distance_m=EXCLUDED.distance_m,
-    archived=EXCLUDED.archived, test_kind=EXCLUDED.test_kind`)
+    archived=EXCLUDED.archived, test_kind=EXCLUDED.test_kind,
+    recipe=EXCLUDED.recipe`)
 }
 
 // --- plans ------------------------------------------------------------------
