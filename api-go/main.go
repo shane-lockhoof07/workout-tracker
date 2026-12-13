@@ -267,7 +267,8 @@ func serve() {
 		storage = "postgres"
 	}
 	log.Printf("listening on :%s (%s)", port, storage)
-	// The intake port: device posts (the coaster) only. Never routed by the
+	// The intake port: device posts (the coaster) and the connected apps'
+	// feed, each with its own tokens. Never routed by the
 	// ingress; INTAKE_ADDR=off turns it off.
 	if addr := envOr("INTAKE_ADDR", ":8081"); addr != "off" {
 		if !api.Persistent {

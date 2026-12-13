@@ -61,6 +61,13 @@ the same rules as a manual edit and never executed.
 - Per-device tokens (stored hashed, shown once, revocable). A device writes
   for its owner only; a payload naming someone else is refused.
 
+### Connected apps
+- The feed is on that port too. Its tokens (stored hashed, shown once,
+  revocable) are separate from device tokens and from sessions: one reads its
+  owner's plan for today, and can neither write nor open any other route.
+- Only you can create or revoke yours, administrators included. A
+  deactivated account's tokens stop working.
+
 ### Garmin
 - The password passes through to Garmin once and is never stored; tokens
   are files in a per-user directory (0700) selected by the guard's user id.

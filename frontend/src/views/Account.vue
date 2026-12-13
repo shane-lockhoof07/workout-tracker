@@ -63,6 +63,30 @@ async function removeDevice(d) {
   try { await api.deleteDevice(me.value.id, d.id); loadDevices() } catch (e) { devMsg.value = errorText(e) }
 }
 
+// Other apps that may read today's plan.
+const apps = ref([])
+const appName = ref('')
+const newAppToken = ref('')
+const appMsg = ref('')
+
+async function loadApps() {
+  try { apps.value = await api.appTokens(me.value.id) } catch (e) { appMsg.value = errorText(e) }
+}
+async function addApp() {
+  appMsg.value = ''
+  newAppToken.value = ''
+  try {
+    const t = await api.createAppToken(me.value.id, appName.value.trim())
+    newAppToken.value = t.token
+    appName.value = ''
+    loadApps()
+  } catch (e) { appMsg.value = errorText(e) }
+}
+async function removeApp(t) {
+  if (!confirm(`Disconnect "${t.name}"? It will stop being able to read your plan.`)) return
+  try { await api.deleteAppToken(me.value.id, t.id); loadApps() } catch (e) { appMsg.value = errorText(e) }
+}
+
 // The scale. Connecting leaves for Withings' own page and comes back here with
 // a code in the address, which works once and for seconds.
 const route = useRoute()
@@ -110,6 +134,7 @@ const usage = ref(null)
 onMounted(async () => {
   finishScale()
   loadDevices()
+  loadApps()
   try { usage.value = await api.aiUsage(me.value.id) } catch { /* optional */ }
 })
 
@@ -196,6 +221,36 @@ const fmt = (d) => d ? new Date(d).toLocaleString() : 'never'
         Device token (shown once): <code class="token">{{ newToken }}</code>
       </v-alert>
       <v-alert v-if="devMsg" type="error" variant="tonal" density="compact" class="mt-3">{{ devMsg }}</v-alert>
+    </v-card>
+
+    <v-card class="mb-6 pa-4" color="surface" border>
+      <h2 class="text-subtitle-1 mb-2">Connected apps</h2>
+      <p class="text-body-2 text-medium-emphasis mb-3">
+        Lets another app, such as your morning newspaper, read the sessions planned for you today.
+        It can't change anything or see the rest of your training. The token is shown once; paste it into that app.
+      </p>
+      <v-table v-if="apps.length" density="compact" class="mb-3">
+        <thead><tr><th>Name</th><th>Added</th><th>Last used</th><th /></tr></thead>
+        <tbody>
+          <tr v-for="t in apps" :key="t.id">
+            <td>{{ t.name }}</td>
+            <td>{{ fmt(t.created_at) }}</td>
+            <td>{{ fmt(t.last_used) }}</td>
+            <td class="text-right">
+              <v-btn size="small" variant="text" color="error" @click="removeApp(t)">Disconnect</v-btn>
+            </td>
+          </tr>
+        </tbody>
+      </v-table>
+      <div class="d-flex ga-2 align-center">
+        <v-text-field v-model="appName" label="App name" variant="outlined"
+          density="compact" hide-details style="max-width: 260px" />
+        <v-btn variant="tonal" :disabled="!appName.trim()" @click="addApp">Connect app</v-btn>
+      </div>
+      <v-alert v-if="newAppToken" type="success" variant="tonal" density="compact" class="mt-3">
+        App token (shown once): <code class="token">{{ newAppToken }}</code>
+      </v-alert>
+      <v-alert v-if="appMsg" type="error" variant="tonal" density="compact" class="mt-3">{{ appMsg }}</v-alert>
     </v-card>
 
     <v-card v-if="usage && usage.enabled !== false" class="pa-4" color="surface" border>

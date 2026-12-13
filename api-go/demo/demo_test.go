@@ -56,6 +56,7 @@ func TestPublicDemo(t *testing.T) {
 		{"POST", "/api/garmin/login"},
 		{"POST", "/api/garmin/sync"},
 		{"POST", "/api/devices"},
+		{"POST", "/api/app-tokens"},
 	} {
 		if w := do(c.method, c.path, `{}`, tok); w.Code != 403 || !strings.Contains(w.Body.String(), internal.MsgDemo) {
 			t.Errorf("%s %s in the demo: %d %s", c.method, c.path, w.Code, w.Body)

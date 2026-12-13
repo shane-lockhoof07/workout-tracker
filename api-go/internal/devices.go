@@ -2,6 +2,9 @@ package internal
 
 // Devices and the intake port.
 //
+// The port also serves the connected apps' feed (feed.go), which has tokens
+// of its own: a device token cannot read it, nor an app token log a drink.
+//
 // The smart coaster posts drinks to /api/intake. That endpoint is served on a
 // port of its own (INTAKE_ADDR, :8081 by default) that the ingress never
 // routes, so it is not reachable from the internet side of the proxy at all,
@@ -101,21 +104,26 @@ func (a *API) deviceUser(r *http.Request) (uid int, ok bool) {
 	return uid, true
 }
 
-// IntakeHandler serves the intake port: POST /api/intake and nothing else.
+// IntakeHandler serves the intake port: POST /api/intake, GET
+// /api/feed/today and nothing else.
 func (a *API) IntakeHandler() http.Handler {
 	perIP := &auth.Window{Limit: 120, Span: time.Minute}
 	mux := http.NewServeMux()
-	mux.HandleFunc("POST /api/intake", func(w http.ResponseWriter, r *http.Request) {
-		ip := auth.ClientIP(r, 0)
-		if wait := perIP.RetryAfter(ip); wait > 0 {
-			w.Header().Set("Retry-After", strconv.Itoa(wait))
-			writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "slow down"})
-			return
+	limited := func(h http.HandlerFunc) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			ip := auth.ClientIP(r, 0)
+			if wait := perIP.RetryAfter(ip); wait > 0 {
+				w.Header().Set("Retry-After", strconv.Itoa(wait))
+				writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "slow down"})
+				return
+			}
+			perIP.Hit(ip)
+			r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
+			h(w, r.WithContext(context.WithValue(r.Context(), ipKey, ip)))
 		}
-		perIP.Hit(ip)
-		r.Body = http.MaxBytesReader(w, r.Body, 64<<10)
-		a.coasterIntake(w, r.WithContext(context.WithValue(r.Context(), ipKey, ip)))
-	})
+	}
+	mux.HandleFunc("POST /api/intake", limited(a.coasterIntake))
+	mux.HandleFunc("GET /api/feed/today", limited(a.feedToday))
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "Not found"})
 	})

@@ -180,6 +180,11 @@ export const api = {
   createDevice: (user, name) => http.post('/devices', { name }, { params: { user } }).then(r => r.data),
   deleteDevice: (user, id) => http.delete(`/devices/${id}`, { params: { user } }).then(r => r.data),
 
+  // --- connected apps (the morning newspaper) -------------------------------
+  appTokens: (user) => http.get('/app-tokens', { params: { user } }).then(r => r.data),
+  createAppToken: (user, name) => http.post('/app-tokens', { name }, { params: { user } }).then(r => r.data),
+  deleteAppToken: (user, id) => http.delete(`/app-tokens/${id}`, { params: { user } }).then(r => r.data),
+
   aiUsage: (user) => http.get('/ai/usage', { params: { user } }).then(r => r.data),
 
   // --- administration -----------------------------------------------------
