@@ -278,5 +278,5 @@ func (a *API) BuildBlockFor(uid, eventID int) (TrainingBlock, error) {
 	saved := a.Planner
 	a.Planner = nil
 	defer func() { a.Planner = saved }()
-	return a.buildBlockFor(uid, strconv.Itoa(eventID), "")
+	return a.buildBlockFor(NewCall(uid), strconv.Itoa(eventID), "")
 }

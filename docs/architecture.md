@@ -100,6 +100,21 @@ call as a job. The athlete's routes (week, chat, onboard, block) queue as
 minutes is withdrawn and the app uses its built-in planner. An `interactive`
 call to a model held for its nightly window is withdrawn at once.
 
+**Call log.** Every attempt at a model call is kept in `model_calls`
+(`internal/call_log.go`): the prompt as sent (names already removed), the raw
+reply, the error if it failed, the model and its settings, tokens and time.
+System prompts are stored once each in `model_prompts`; the hash tells one
+version from the next. `trace_id` ties together the calls one request made, and
+is the job's id (`ai_jobs.id`) when it ran as a job. Rows are deleted after 180
+days unless pinned. Admins read it through the API; there is no page for it yet:
+
+- `GET /api/admin/ai/calls?user=&route=&status=&trace=&before=&limit=` lists
+  calls, without prompts or replies
+- `GET /api/admin/ai/calls/{id}` is one call in full
+- `PUT /api/admin/ai/calls/{id}/pin` with `{"pinned": true}` keeps it
+
+`model_usage` remains the accounting that spend limits use.
+
 **Who does what in a week.** Go lays out the week and the model coaches it
 (the split planner, on unless `PLANNER_MODE=full`):
 

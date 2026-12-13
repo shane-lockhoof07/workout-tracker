@@ -136,6 +136,9 @@ func (a *API) routeTable() []Route {
 		{"DELETE", "/api/admin/ai/providers/{id}", Admin, a.aiDeleteProvider},
 		{"POST", "/api/admin/ai/providers/{id}/test", Admin, a.aiTestProvider},
 		{"PUT", "/api/admin/ai/routes/{route}", Admin, a.aiSaveRoute},
+		{"GET", "/api/admin/ai/calls", Admin, a.listCalls},
+		{"GET", "/api/admin/ai/calls/{id}", Admin, a.getCall},
+		{"PUT", "/api/admin/ai/calls/{id}/pin", Admin, a.pinCall},
 		{"PUT", "/api/admin/ai/limits/default", Admin, a.aiSetDefaultLimit},
 		{"PUT", "/api/admin/ai/limits/users/{id}", Admin, a.aiSetUserLimit},
 
@@ -321,12 +324,6 @@ func (a *API) guard(rt Route) http.Handler {
 			}
 			writeJSON(w, d.status, map[string]string{"error": d.msg})
 			return
-		}
-		// Attribute model spend to the athlete the request is for. Job
-		// polling makes no model calls and often comes from the other
-		// athlete, so it must not move the attribution.
-		if t, ok := ctx.Value(targetKey).(int); ok && !strings.HasPrefix(rt.Pattern, "/api/jobs") {
-			a.Usage.set(t)
 		}
 		rt.h(w, r.WithContext(ctx))
 	})

@@ -193,7 +193,7 @@ func (a *API) correctWeek(uid int, setup *weekPlanSetup, brief WeekBrief, res *W
 	rb.PreviousProposal = res.Sessions
 	rb.Corrections = issues
 	rb.CanAsk = false
-	rev, err := a.Planner.GenerateWeek(rb)
+	rev, err := a.Planner.For(rb.Call).GenerateWeek(rb)
 	if err != nil || rev == nil || len(rev.Sessions) == 0 {
 		if err != nil {
 			log.Printf("week correction failed, keeping the first week: %v", err)
@@ -229,7 +229,7 @@ func (a *API) refillWeek(brief WeekBrief, res *WeekResult) *WeekResult {
 	rb := brief
 	rb.Corrections = []string{issue}
 	rb.CanAsk = false
-	rev, err := a.Planner.GenerateWeek(rb)
+	rev, err := a.Planner.For(rb.Call).GenerateWeek(rb)
 	if err != nil || rev == nil || len(rev.Sessions) == 0 {
 		if err != nil {
 			log.Printf("empty week: asking again failed: %v", err)

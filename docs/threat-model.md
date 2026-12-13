@@ -93,6 +93,10 @@ the same rules as a manual edit and never executed.
   cluster, and they are never logged.
 - Names and contact details are replaced before a brief is sent to a model
   provider, and restored in the reply.
+- Prompts and replies are kept for 180 days (longer if an admin pins one) so a
+  bad plan can be looked into. They hold health detail, so only administrators
+  can open them, and each opening is in the audit log. Keys are never part of
+  what is logged. Deleting a user deletes theirs.
 - Monthly spend limits per user, checked before every call, priced by the
   API from token counts.
 - CI runs gitleaks and a direct check for Anthropic-style keys over the full
@@ -110,7 +114,4 @@ the same rules as a manual edit and never executed.
 - The household-reads-everything rule is a product decision; a deployment
   for people who should not see each other's data would need per-user read
   policies.
-- Model-usage attribution follows the request that started a call; two
-  athletes running model calls at the same instant could be billed to each
-  other's limit for that call.
 - There is no second factor for the app's own sign-in.

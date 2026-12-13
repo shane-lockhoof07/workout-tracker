@@ -23,11 +23,23 @@ type PlannerClient struct {
 	HTTP    *http.Client
 	// OnUsage records what each call cost. See UsageRecorder.
 	OnUsage UsageRecorder
+	// OnCall receives every attempt, failed ones included (call_log.go).
+	OnCall func([]ModelCall)
 	// Resolve returns the "ai" block for a route: the attempts (provider,
 	// model, key) the stateless worker should make. An error (no provider,
 	// limit reached) means no call is made and the caller falls back to the
 	// deterministic planner. Nil sends no block, and the worker refuses.
-	Resolve func(route string) (any, error)
+	Resolve func(c Call, route string) (any, error)
+
+	// call is who this client's calls are for. Set by For.
+	call Call
+}
+
+// For is the same client making its calls on c's account.
+func (p *PlannerClient) For(c Call) *PlannerClient {
+	cp := *p
+	cp.call = c
+	return &cp
 }
 
 func NewPlannerClient(baseURL string) *PlannerClient {
@@ -53,7 +65,7 @@ func NewPlannerClient(baseURL string) *PlannerClient {
 // recorded nothing anywhere while dominating the bill.
 //
 // Set by the API at construction. Nil is fine and means no accounting.
-type UsageRecorder func(route string, raw map[string]any)
+type UsageRecorder func(c Call, route string, raw map[string]any)
 
 func (p *PlannerClient) post(path string, body, out any) error {
 	return p.postAs(path, strings.TrimPrefix(path, "/"), body, out)
@@ -65,17 +77,46 @@ func (p *PlannerClient) postAs(path, route string, body, out any) error {
 	var ai any
 	if p.Resolve != nil {
 		var err error
-		if ai, err = p.Resolve(route); err != nil {
+		if ai, err = p.Resolve(p.call, route); err != nil {
+			p.record(strings.TrimPrefix(path, "/"), ModelCall{Status: CallSkipped, Error: err.Error()})
 			return err
 		}
 	}
 	return p.send(path, body, ai, out)
 }
 
+// record logs an outcome the planner service sent no log for.
+func (p *PlannerClient) record(route string, m ModelCall) {
+	if p.OnCall != nil {
+		m.UserID, m.Trace, m.Route = p.call.UserID, p.call.Trace, route
+		p.OnCall([]ModelCall{m})
+	}
+}
+
+// recordLog logs the attempts a reply reports, and says whether it had any.
+func (p *PlannerClient) recordLog(route string, raw json.RawMessage) bool {
+	var l workerLog
+	if len(raw) == 0 || json.Unmarshal(raw, &l) != nil || len(l.Attempts) == 0 {
+		return false
+	}
+	if p.OnCall != nil {
+		p.OnCall(l.calls(p.call, route))
+	}
+	return true
+}
+
 // send posts body with the "ai" block added.
 func (p *PlannerClient) send(path string, body, ai, out any) error {
 	b, err := json.Marshal(body)
 	if err != nil {
+		return err
+	}
+	// What to log when the service sends no log of its own. Taken before the
+	// "ai" block goes in, which holds the keys.
+	route, asked, started := strings.TrimPrefix(path, "/"), string(b), time.Now()
+	fail := func(err error) error {
+		p.record(route, ModelCall{Status: CallFailed, Error: err.Error(), Prompt: asked,
+			LatencyMs: int(time.Since(started).Milliseconds())})
 		return err
 	}
 	if ai != nil {
@@ -90,35 +131,55 @@ func (p *PlannerClient) send(path string, body, ai, out any) error {
 	}
 	resp, err := p.HTTP.Post(p.BaseURL+path, "application/json", bytes.NewReader(b))
 	if err != nil {
-		return fmt.Errorf("reaching planner: %w", err)
+		return fail(fmt.Errorf("reaching planner: %w", err))
 	}
 	defer resp.Body.Close()
 
 	if resp.StatusCode >= 400 {
-		var e map[string]any
-		json.NewDecoder(resp.Body).Decode(&e)
-		if d, ok := e["detail"]; ok {
-			return fmt.Errorf("%v", d)
+		var e struct {
+			Detail any             `json:"detail"`
+			Log    json.RawMessage `json:"call_log"`
 		}
-		return fmt.Errorf("planner returned %d", resp.StatusCode)
+		json.NewDecoder(resp.Body).Decode(&e)
+		err := fmt.Errorf("planner returned %d", resp.StatusCode)
+		if e.Detail != nil {
+			err = fmt.Errorf("%v", e.Detail)
+		}
+		if !p.recordLog(route, e.Log) {
+			return fail(err)
+		}
+		return err
 	}
 
-	// Decode once into a map so the usage hook can see provider, model and
-	// cost whatever the route's own response shape is, then re-encode into
-	// the caller's type. The extra round trip is trivial beside a model call.
-	if p.OnUsage != nil {
-		var raw map[string]any
-		if err := json.NewDecoder(resp.Body).Decode(&raw); err != nil {
-			return err
-		}
-		p.OnUsage(strings.TrimPrefix(path, "/"), raw)
-		rb, err := json.Marshal(raw)
-		if err != nil {
-			return err
-		}
-		return json.Unmarshal(rb, out)
+	// Decode into a map first, so the log comes off and the usage hook can see
+	// provider, model and cost whatever the route's own response shape is,
+	// then into the caller's type. The extra round trip is trivial beside a
+	// model call.
+	var fields map[string]json.RawMessage
+	if err := json.NewDecoder(resp.Body).Decode(&fields); err != nil {
+		return fail(fmt.Errorf("reading the planner's reply: %w", err))
 	}
-	return json.NewDecoder(resp.Body).Decode(out)
+	callLog := fields["call_log"]
+	delete(fields, "call_log")
+	rb, err := json.Marshal(fields)
+	if err != nil {
+		return err
+	}
+	var raw map[string]any
+	if err := json.Unmarshal(rb, &raw); err != nil {
+		return err
+	}
+	if !p.recordLog(route, callLog) {
+		m := ModelCall{Status: CallOK, Prompt: asked, Response: string(rb),
+			LatencyMs: int(time.Since(started).Milliseconds())}
+		m.Provider, _ = raw["provider"].(string)
+		m.Model, _ = raw["model"].(string)
+		p.record(route, m)
+	}
+	if p.OnUsage != nil {
+		p.OnUsage(p.call, route, raw)
+	}
+	return json.Unmarshal(rb, out)
 }
 
 // Test makes a tiny call with exactly these attempts ("test this provider").

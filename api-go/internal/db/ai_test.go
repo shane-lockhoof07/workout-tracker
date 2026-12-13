@@ -123,8 +123,7 @@ func TestSpendLimitStopsCalls(t *testing.T) {
 		t.Fatal(err)
 	}
 	// One call: 100k in at $4 + 50k out at $20 = $1.40, priced in Go.
-	a.Usage.Set(2)
-	if _, err := a.Planner.DesignBlock(map[string]any{}); err != nil {
+	if _, err := a.Planner.For(internal.NewCall(2)).DesignBlock(map[string]any{}); err != nil {
 		t.Fatalf("first call: %v", err)
 	}
 	spent, _ := a.AI.SpentUSD(ctx, 2)
@@ -132,20 +131,19 @@ func TestSpendLimitStopsCalls(t *testing.T) {
 		t.Errorf("spent %.4f, want 1.40", spent)
 	}
 	// Over the limit now: the next call never reaches the worker.
-	if _, err := a.Planner.DesignBlock(map[string]any{}); !errors.Is(err, ai.ErrOverLimit) {
+	if _, err := a.Planner.For(internal.NewCall(2)).DesignBlock(map[string]any{}); !errors.Is(err, ai.ErrOverLimit) {
 		t.Fatalf("over the limit: %v", err)
 	}
 	// A local model is free, so the limit does not stop it.
 	a.AI.Hub = &ai.Hub{URL: "http://hub:8080", Token: "mh_test"}
-	if got, err := a.ResolveAI("week"); err != nil {
+	if got, err := a.ResolveAI(internal.Call{UserID: 2}, "week"); err != nil {
 		t.Errorf("local over the limit: %v", err)
 	} else if specs := got.(map[string]any)["attempts"].([]ai.Spec); len(specs) != 1 || specs[0].Kind != ai.KindOllama {
 		t.Errorf("local over the limit: %+v", specs)
 	}
 	a.AI.Hub = nil
 	// Another user is unaffected.
-	a.Usage.Set(1)
-	if _, err := a.Planner.DesignBlock(map[string]any{}); err != nil {
+	if _, err := a.Planner.For(internal.NewCall(1)).DesignBlock(map[string]any{}); err != nil {
 		t.Fatalf("user 1: %v", err)
 	}
 	if calls != 2 {
@@ -175,8 +173,7 @@ func TestWorkerReceivesTheAttempts(t *testing.T) {
 	defer worker.Close()
 	a.Planner = internal.NewPlannerClient(worker.URL)
 	a.Planner.Resolve = a.ResolveAI
-	a.Usage.Set(1)
-	a.Planner.GenerateWeek(internal.WeekBrief{})
+	a.Planner.For(internal.NewCall(1)).GenerateWeek(internal.WeekBrief{})
 
 	attempts := got["ai"].(map[string]any)["attempts"].([]any)
 	first := attempts[0].(map[string]any)

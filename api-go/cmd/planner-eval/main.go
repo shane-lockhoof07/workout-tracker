@@ -466,9 +466,9 @@ func setUp(sc scenario, model *modelConfig) (*internal.API, *demo.MemStore, int,
 	}
 	if model != nil {
 		api.Planner = internal.NewPlannerClient(model.url)
-		api.Planner.Resolve = func(string) (any, error) { return model.ai, nil }
+		api.Planner.Resolve = func(internal.Call, string) (any, error) { return model.ai, nil }
 		api.NoWeekCorrections = model.noCorrect
-		api.Planner.OnUsage = func(_ string, raw map[string]any) {
+		api.Planner.OnUsage = func(_ internal.Call, _ string, raw map[string]any) {
 			in, _ := raw["input_tokens"].(float64)
 			out, _ := raw["output_tokens"].(float64)
 			model.in, model.out, model.calls = model.in+int(in), model.out+int(out), model.calls+1

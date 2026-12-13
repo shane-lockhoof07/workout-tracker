@@ -12,7 +12,8 @@ import logging
 import os
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from . import prompts, providers, split
@@ -89,6 +90,15 @@ BUDGET_REVISION = _budget("REVISION", 6000)
 BUDGET_PREDICTION = _budget("PREDICTION", 3000)
 
 app = FastAPI(title="service-planner")
+
+
+@app.exception_handler(HTTPException)
+def failed(_: Request, exc: HTTPException) -> JSONResponse:
+    """An error, with the record of the attempts behind it for the API to log."""
+    body: dict[str, Any] = {"detail": exc.detail}
+    if isinstance(exc.__cause__, providers.CallFailed):
+        body["call_log"] = exc.__cause__.log
+    return JSONResponse(body, status_code=exc.status_code, headers=exc.headers)
 
 
 @app.get("/health")
