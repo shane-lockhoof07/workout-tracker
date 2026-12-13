@@ -115,6 +115,9 @@ func applyWritten(b WeekBrief, s *PlannedSession, w WrittenSession) bool {
 	if strings.TrimSpace(w.Title) == "" {
 		return false
 	}
+	for len(w.Parts) > len(parts) && strings.TrimSpace(w.Parts[len(w.Parts)-1]) == "" {
+		w.Parts = w.Parts[:len(w.Parts)-1] // an empty cue too many at the end says nothing
+	}
 	whole := len(w.Parts) == len(parts)
 	if !whole { // the cues cannot be told apart, but the title and reason are good
 		log.Printf("written session %q has %d parts, not %d: leaving out its cues", w.Title, len(w.Parts), len(parts))
@@ -387,13 +390,19 @@ func (a *API) splitWeek(setup *weekPlanSetup, brief WeekBrief) *WeekResult {
 	return out
 }
 
+// venueOf is the session's venue, or the one it will be given.
+func venueOf(b WeekBrief, s PlannedSession) (Venue, bool) {
+	return VenueByID(or(s.Venue, sessionVenue(b, s)))
+}
+
+func isIndoor(b WeekBrief, s PlannedSession) bool {
+	v, ok := venueOf(b, s)
+	return ok && v.Indoor
+}
+
 // whereText names the session's venue and what it is good for.
 func whereText(b WeekBrief, s PlannedSession) string {
-	id := s.Venue
-	if id == "" {
-		id = sessionVenue(b, s)
-	}
-	v, ok := VenueByID(id)
+	v, ok := venueOf(b, s)
 	if !ok {
 		return ""
 	}

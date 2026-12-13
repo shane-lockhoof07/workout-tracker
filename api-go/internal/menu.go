@@ -105,13 +105,14 @@ type style struct {
 	phases           string // "" is any
 	needs            int    // least minutes of steady work
 	legs             bool   // asks a little of the legs: not for a beginner, or a rest week
+	outdoors         bool   // needs real ground: not for a trainer or a treadmill
 }
 
 var styles = []style{
 	{id: "steady", sports: "run bike swim ruck hike"},
 	{id: "strides", sports: "run", needs: 20, legs: true,
 		text: ", with 6 relaxed strides of 20 s spread over the last 10 min, walking back after each"},
-	{id: "rolling", sports: "run ruck hike bike", text: ", over rolling ground: hold the effort, not the pace"},
+	{id: "rolling", sports: "run ruck hike bike", outdoors: true, text: ", over rolling ground: hold the effort, not the pace"},
 	{id: "soft-ground", sports: "run ruck hike", text: ", on grass, gravel or trail if you can, with quick short steps"},
 	{id: "cadence", sports: "bike", needs: 20, text: ", with five 1 min spells of quick, light pedalling"},
 	{id: "single-leg", sports: "bike", needs: 20, text: ", with four 30 s turns of pedalling mostly with one leg, each side"},
@@ -119,7 +120,7 @@ var styles = []style{
 	{id: "pull", sports: "swim", text: ", about half of it with a pull buoy and long strokes"},
 	{id: "mixed", sports: "swim", text: ", with a length of backstroke after every fourth"},
 	{id: "steady", sports: "run bike swim ruck hike", long: true},
-	{id: "rolling", sports: "run bike ruck hike", long: true, text: ", over rolling ground: hold the effort, not the pace"},
+	{id: "rolling", sports: "run bike ruck hike", long: true, outdoors: true, text: ", over rolling ground: hold the effort, not the pace"},
 	{id: "steady-finish", sports: "run bike ruck hike", long: true, phases: "build peak", needs: 45, legs: true,
 		text: ", the last 15 min a little stronger, effort 5 out of 10"},
 	{id: "fuelling", sports: "run bike ruck hike", long: true, phases: "build peak", needs: 60,
@@ -129,17 +130,17 @@ var styles = []style{
 	{id: "long-strokes", sports: "swim", long: true, text: ", counting strokes for one length in four"},
 }
 
-func (st style) suits(b WeekBrief, sport, purpose string, steady int) bool {
-	return st.long == (purpose == purposeLong) && hasWord(st.sports, sport) && steady >= st.needs &&
+func (st style) suits(b WeekBrief, sport, purpose string, steady int, indoor bool) bool {
+	return !(st.outdoors && indoor) && st.long == (purpose == purposeLong) && hasWord(st.sports, sport) && steady >= st.needs &&
 		(st.phases == "" || hasWord(st.phases, b.Phase)) && !(st.legs && (beginner(b) || b.Recovery || tapering(b)))
 }
 
 func hasWord(list, w string) bool { return slices.Contains(strings.Fields(list), w) }
 
-func stylesFor(b WeekBrief, sport, purpose string, steady int) []style {
+func stylesFor(b WeekBrief, sport, purpose string, steady int, indoor bool) []style {
 	var out []style
 	for _, st := range styles {
-		if st.suits(b, sport, purpose, steady) {
+		if st.suits(b, sport, purpose, steady, indoor) {
 			out = append(out, st)
 		}
 	}
@@ -381,7 +382,7 @@ func optionsFor(b WeekBrief, s PlannedSession, slot string) []MenuOption {
 	if s.Sport == "strength" {
 		out = append(out, MenuOption{ownWorkout, "built from the other choices"})
 	}
-	brick := isBrick(s)
+	brick, indoor := isBrick(s), isIndoor(b, s)
 	if brick { // the options are for its ride
 		s.DurationMin -= brickMinutes(s.DurationMin)
 		s.Title, s.Description = "", ""
@@ -400,7 +401,7 @@ func optionsFor(b WeekBrief, s PlannedSession, slot string) []MenuOption {
 			}
 		}
 	case s.DurationMin > shortEasy:
-		for _, st := range stylesFor(b, s.Sport, p, room) {
+		for _, st := range stylesFor(b, s.Sport, p, room, indoor) {
 			out = append(out, MenuOption{st.id, "easy" + or(st.text, ", steady throughout")})
 		}
 	}
@@ -496,7 +497,7 @@ func fillRecipe(b WeekBrief, s *PlannedSession) {
 func styleText(b WeekBrief, s PlannedSession) string {
 	id := choice(b, s, "session")
 	_, room, _ := splitTime(s.DurationMin)
-	for _, st := range stylesFor(b, s.Sport, sessionPurpose(s, false), room) {
+	for _, st := range stylesFor(b, s.Sport, sessionPurpose(s, false), room, isIndoor(b, s)) {
 		if st.id == id {
 			return st.text
 		}

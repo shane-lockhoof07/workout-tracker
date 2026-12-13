@@ -125,6 +125,16 @@ func TestWrittenSessionMustFillEveryPart(t *testing.T) {
 	if !applyWritten(b, &s, WrittenSession{Title: "Easy hour", Parts: []string{"jog", "steady", "walk"}}) {
 		t.Error("a complete session was refused")
 	}
+	// An empty cue too many at the end is harmless; one with words is not.
+	short := PlannedSession{Sport: "bike", Intensity: "easy", Title: "Easy ride", DurationMin: 25}
+	if !applyWritten(b, &short, WrittenSession{Title: "Recovery spin", Parts: []string{"Keep the legs light.", " "}}) ||
+		!strings.Contains(short.Description, "Keep the legs light.") {
+		t.Errorf("the cue was lost: %s", short.Description)
+	}
+	if applyWritten(b, &short, WrittenSession{Title: "Recovery spin", Parts: []string{"Keep the legs light.", "Then stop."}}) ||
+		strings.Contains(short.Description, "legs light") {
+		t.Errorf("cues that cannot be told apart were kept: %s", short.Description)
+	}
 	for _, d := range []int{20, 25, 30, 45, 60, 100} {
 		for _, sport := range []string{"run", "strength"} {
 			sum := 0

@@ -114,6 +114,7 @@ func sessionParts(b WeekBrief, s PlannedSession) []WritePart {
 		run := brickMinutes(s.DurationMin)
 		ride := s
 		ride.DurationMin -= run
+		ride.Venue = or(s.Venue, sessionVenue(b, s)) // on its own it could pass for a trainer ride
 		ride.Title, ride.Description = "", ""
 		parts := sessionParts(b, ride)
 		return append(parts, WritePart{"run off the bike", run,

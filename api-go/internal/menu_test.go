@@ -130,3 +130,27 @@ func TestTheHeavyDayCanChangeItsLift(t *testing.T) {
 		}
 	}
 }
+
+// A trainer has no rolling ground, whether the style is picked or comes up in
+// turn. The road does.
+func TestNoRollingGroundIndoors(t *testing.T) {
+	b := structureBrief()
+	for _, venue := range []string{"", "trainer", "road"} {
+		for _, key := range []bool{false, true} {
+			for day := 0; day < 7; day++ {
+				s := PlannedSession{Sport: "bike", DurationMin: 45, Intensity: "easy", Key: key, Venue: venue,
+					Date: addDays(b.WeekStart, day)}
+				purpose := sessionPurpose(s, false)
+				writeTemplate(b, purpose, &s)
+				if venue != "road" && strings.Contains(s.Description, "rolling ground") {
+					t.Errorf("venue %q, key %v: %s", venue, key, s.Description)
+				}
+				picked := applyPicks(b, &s, []string{"session=rolling"})
+				writeTemplate(b, purpose, &s)
+				if got := strings.Contains(s.Description, "rolling ground"); got != (venue == "road") {
+					t.Errorf("venue %q, key %v, picked %v: %s", venue, key, picked, s.Description)
+				}
+			}
+		}
+	}
+}
