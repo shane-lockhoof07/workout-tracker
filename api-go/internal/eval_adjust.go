@@ -3,6 +3,7 @@ package internal
 import (
 	"fmt"
 	"math"
+	"strings"
 	"time"
 )
 
@@ -10,15 +11,20 @@ import (
 
 // AdjustExpect is what a message should do to the week.
 type AdjustExpect struct {
-	Free      []string            `json:"free,omitempty"`   // dates left empty
-	Absent    []string            `json:"absent,omitempty"` // sports gone
-	Less      []string            `json:"less,omitempty"`   // fewer minutes
-	More      []string            `json:"more,omitempty"`   // more minutes
-	NoHard    bool                `json:"no_hard,omitempty"`
-	Hours     []float64           `json:"hours,omitempty"`     // low and high, as a share of before
-	DayMax    map[string]int      `json:"day_max,omitempty"`   // date to minutes
-	On        map[string][]string `json:"on,omitempty"`        // date to sports that must be there
-	Unchanged bool                `json:"unchanged,omitempty"` // nothing may move
+	Free   []string            `json:"free,omitempty"`   // dates left empty
+	Absent []string            `json:"absent,omitempty"` // sports gone
+	Less   []string            `json:"less,omitempty"`   // fewer minutes
+	More   []string            `json:"more,omitempty"`   // more minutes
+	NoHard bool                `json:"no_hard,omitempty"`
+	Hours  []float64           `json:"hours,omitempty"`   // low and high, as a share of before
+	DayMax map[string]int      `json:"day_max,omitempty"` // date to minutes
+	On     map[string][]string `json:"on,omitempty"`      // date to sports that must be there
+	// Has is words that must be in the week's titles, exercises and recipes
+	// more often than before, and Lacks ones that must be gone. A word that was
+	// never there fails: it would prove nothing.
+	Has       []string `json:"has,omitempty"`
+	Lacks     []string `json:"lacks,omitempty"`
+	Unchanged bool     `json:"unchanged,omitempty"` // nothing may move
 }
 
 // AdjustEval is one graded change.
@@ -56,7 +62,7 @@ func (a *API) EvalAdjust(uid int, weekStart, msg string, want AdjustExpect, full
 		out.ReadSeconds = secs(started)
 		out.After = r.Sessions
 	} else {
-		adj, err := a.Planner.ReadRequest(adjustRequest(setup.brief, before, msg))
+		adj, err := a.readRequest(setup.brief, before, msg)
 		if err != nil {
 			return nil, err
 		}
@@ -75,6 +81,20 @@ func (a *API) EvalAdjust(uid int, weekStart, msg string, want AdjustExpect, full
 	}
 	out.TotalSeconds = secs(started)
 	out.Missed = gradeAdjust(out.Before, out.After, want)
+	if out.Adjust != nil && out.Adjust.keepsLayout() {
+		at := map[string]bool{}
+		for _, s := range out.Before {
+			at[s.Date+s.StartTime+s.Sport] = true
+		}
+		for _, s := range out.After {
+			if !at[s.Date+s.StartTime+s.Sport] {
+				out.Missed = append(out.Missed, fmt.Sprintf("%q moved, unasked", s.Title))
+			}
+		}
+	}
+	if out.Templated > 0 {
+		out.Missed = append(out.Missed, fmt.Sprintf("%d changed sessions not written up in full", out.Templated))
+	}
 	return out, nil
 }
 
@@ -143,6 +163,25 @@ func gradeAdjust(before, after []PlannedSession, want AdjustExpect) []string {
 			if !found {
 				fail("no %s on %s", sp, d)
 			}
+		}
+	}
+	content := func(week []PlannedSession) (out string) {
+		for _, s := range week {
+			out += strings.ToLower(s.Title+" "+strings.Join(exerciseNames(s), ", ")+" "+s.Recipe) + "\n"
+		}
+		return
+	}
+	was, is := content(before), content(after)
+	for _, w := range want.Has {
+		if strings.Count(is, w) <= strings.Count(was, w) {
+			fail("no more %s than before", w)
+		}
+	}
+	for _, w := range want.Lacks {
+		if !strings.Contains(was, w) {
+			fail("the week never had %s", w)
+		} else if strings.Contains(is, w) {
+			fail("still %s", w)
 		}
 	}
 	if want.Unchanged {

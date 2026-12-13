@@ -259,7 +259,9 @@ func supports(l lift, slot string) bool {
 
 // MenuSlot is one choice a session leaves open.
 type MenuSlot struct {
-	Slot    string       `json:"slot"`
+	Slot string `json:"slot"`
+	// Now is the option in place, where a change to it is being asked for.
+	Now     string       `json:"now,omitempty"`
 	Options []MenuOption `json:"options"`
 }
 
@@ -289,13 +291,19 @@ func slotsOf(b WeekBrief, s PlannedSession) []string {
 		return []string{"session"}
 	}
 	var out []string
+	if slices.ContainsFunc(b.Library, func(w LibraryWorkout) bool { return suitsSession(w, s) }) {
+		out = append(out, "session") // the coach's, or built from the rest
+		if libraryPick(b, s) != nil {
+			return out
+		}
+	}
 	if sessionPurpose(s, false) == purposeMain {
-		out = []string{"main"}
+		out = append(out, "main")
 		if _, _, _, second := mainScheme(b, s); second > 0 {
 			out = append(out, "second")
 		}
 	} else {
-		out = []string{"lower", "push", "pull"}
+		out = append(out, "lower", "push", "pull")
 	}
 	if s.DurationMin >= accessoryMinutes {
 		out = append(out, "leg", "core")
@@ -306,7 +314,19 @@ func slotsOf(b WeekBrief, s PlannedSession) []string {
 // menuFor lists what could go in each of a session's slots, the current
 // choice first. What the last two weeks used is left off while there is
 // something else.
-func menuFor(b WeekBrief, s PlannedSession) []MenuSlot {
+func menuFor(b WeekBrief, s PlannedSession) []MenuSlot { return menu(b, s, mostOptions) }
+
+// fullMenu is everything that could, for when the athlete asks for something
+// by name.
+func fullMenu(b WeekBrief, s PlannedSession) []MenuSlot {
+	out := menu(b, s, 1000)
+	for i := range out {
+		out[i].Now = out[i].Options[0].ID
+	}
+	return out
+}
+
+func menu(b WeekBrief, s PlannedSession, most int) []MenuSlot {
 	if s.TestKind != "" {
 		return nil
 	}
@@ -330,13 +350,13 @@ func menuFor(b WeekBrief, s PlannedSession) []MenuSlot {
 			}
 		}
 		// Start from a different place each week, so a long list is seen whole.
-		if n := len(fresh); n > mostOptions && slot != "main" {
-			at := abs0(dayTurn(b, s.Date)) * (mostOptions - 1) % n
+		if n := len(fresh); n > most && slot != "main" {
+			at := abs0(dayTurn(b, s.Date)) * (most - 1) % n
 			fresh = append(slices.Clone(fresh[at:]), fresh[:at]...)
 		}
 		all := slices.Concat(first, coach, fresh, stale)
 		if len(all) > 1 {
-			out = append(out, MenuSlot{slot, all[:min(len(all), mostOptions)]})
+			out = append(out, MenuSlot{Slot: slot, Options: all[:min(len(all), most)]})
 		}
 	}
 	return out
@@ -358,6 +378,9 @@ func optionsFor(b WeekBrief, s PlannedSession, slot string) []MenuOption {
 		}
 		return out
 	}
+	if s.Sport == "strength" {
+		out = append(out, MenuOption{ownWorkout, "built from the other choices"})
+	}
 	brick := isBrick(s)
 	if brick { // the options are for its ride
 		s.DurationMin -= brickMinutes(s.DurationMin)
@@ -365,6 +388,7 @@ func optionsFor(b WeekBrief, s PlannedSession, slot string) []MenuOption {
 	}
 	_, room, _ := splitTime(s.DurationMin)
 	switch p := sessionPurpose(s, false); {
+	case s.Sport == "strength":
 	case p == purposeQuality:
 		for _, o := range setsFor(b, s) {
 			if s.Intensity == "moderate" && room <= steadyTempo {
@@ -480,13 +504,17 @@ func styleText(b WeekBrief, s PlannedSession) string {
 	return ""
 }
 
-// applyPicks puts the model's picks on a session, keeping only ones that were
-// on its menu. It reports whether anything changed.
+// applyPicks puts picks on a session, keeping only ones that fit it. A model
+// sometimes lists several for one slot, best first, so the first counts. It
+// reports whether anything changed.
 func applyPicks(b WeekBrief, s *PlannedSession, picks []string) bool {
+	if s.TestKind != "" {
+		return false
+	}
 	chosen := map[string]string{}
-	for _, m := range menuFor(b, *s) {
+	for _, m := range fullMenu(b, *s) {
 		for _, p := range picks {
-			if slices.ContainsFunc(m.Options, func(o MenuOption) bool { return o.ID == strings.TrimSpace(p) }) {
+			if chosen[m.Slot] == "" && slices.ContainsFunc(m.Options, func(o MenuOption) bool { return o.ID == strings.TrimSpace(p) }) {
 				chosen[m.Slot] = strings.TrimSpace(p)
 			}
 		}
@@ -506,12 +534,16 @@ func applyPicks(b WeekBrief, s *PlannedSession, picks []string) bool {
 		}
 	}
 	s.Recipe = strings.Join(parts, ";")
+	fillRecipe(b, s) // a whole workout from the library leaves nothing else to fill
 	return s.Recipe != was
 }
 
 // --- the coach's library -----------------------------------------------------------
 
 const libraryPrefix = "library-"
+
+// ownWorkout is a strength session that is not from the library.
+const ownWorkout = "own"
 
 func libraryID(w LibraryWorkout) string { return libraryPrefix + strconv.Itoa(w.ID) }
 
@@ -520,7 +552,7 @@ func libraryID(w LibraryWorkout) string { return libraryPrefix + strconv.Itoa(w.
 // coach wrote its numbers, so they are used as they stand.
 func suitsSession(w LibraryWorkout, s PlannedSession) bool {
 	// The plan's own bricks are laid out apart, and s is never one here.
-	if w.Sport != s.Sport || s.Sport == "strength" || w.DurationMin == 0 || slices.Contains(w.Tags, "brick") ||
+	if w.Sport != s.Sport || s.Sport == "strength" && len(w.Blocks) == 0 || w.DurationMin == 0 || slices.Contains(w.Tags, "brick") ||
 		isBrick(PlannedSession{Sport: w.Sport, Title: w.Title, Description: w.Description}) {
 		return false
 	}
@@ -542,17 +574,22 @@ func libraryPick(b WeekBrief, s PlannedSession) *LibraryWorkout {
 
 // libraryParts is the coach's workout, and easy time for what it leaves.
 func libraryParts(w LibraryWorkout, minutes int, easy string) []WritePart {
+	out := []WritePart{{"workout", w.DurationMin, libraryLines(w)}}
+	if spare := minutes - w.DurationMin; spare > 0 {
+		out = append(out, WritePart{"extra", spare, "easy, " + easy})
+	}
+	return out
+}
+
+// libraryLines is the coach's description on one line.
+func libraryLines(w LibraryWorkout) string {
 	var lines []string
 	for _, l := range strings.Split(w.Description, "\n") {
 		if l = strings.TrimRight(oneLine(strings.TrimLeft(l, " \t-*•")), ".;"); l != "" {
 			lines = append(lines, l)
 		}
 	}
-	out := []WritePart{{"workout", w.DurationMin, strings.Join(lines, "; ")}}
-	if spare := minutes - w.DurationMin; spare > 0 {
-		out = append(out, WritePart{"extra", spare, "easy, " + easy})
-	}
-	return out
+	return strings.Join(lines, "; ")
 }
 
 var spaceRe = regexp.MustCompile(`\s+`)

@@ -1,6 +1,6 @@
 """The split planner's replies can only name the week's own dates."""
 
-from app import split
+from app import main, split
 
 
 def test_dates_are_limited_to_the_week():
@@ -24,3 +24,9 @@ def test_picks_are_limited_to_the_menu():
     picks = s["properties"]["sessions"]["items"]["properties"]["picks"]
     assert picks["items"]["enum"] == ["lower=goblet-squat", "lower=leg-press"]
     assert "enum" not in split.CHOOSE_SCHEMA["properties"]["sessions"]["items"]["properties"]["picks"]["items"]
+
+
+def test_a_change_inside_a_workout_is_read_then_picked():
+    assert "change_workouts" in split.ADJUST_SCHEMA["required"]
+    assert set(split.ADJUST_SCHEMA["required"]) == set(split.ADJUST_SCHEMA["properties"])
+    assert any(getattr(r, "path", "") == "/repick" for r in main.app.routes)

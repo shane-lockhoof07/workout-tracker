@@ -343,6 +343,15 @@ func (p *PlannerClient) ChooseWorkouts(req ChooseRequest, background bool) (*Cho
 	return &out, nil
 }
 
+// Repick asks the model what a message changes inside some sessions.
+func (p *PlannerClient) Repick(req RepickRequest) (*ChooseResult, error) {
+	var out ChooseResult
+	if err := p.postAs("/repick", "chat", map[string]any{"brief": req}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
 // ReadRequest asks the model to read a message as changes to a week.
 func (p *PlannerClient) ReadRequest(req AdjustRequest) (*WeekAdjust, error) {
 	var out WeekAdjust

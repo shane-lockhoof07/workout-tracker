@@ -52,7 +52,7 @@ watch(() => props.modelValue, (open) => {
     messages.value = [{
       role: 'assistant',
       text: "What's on your mind about this week? I can shift the emphasis between " +
-        "disciplines, take the volume up or down, or build in recovery — just say it " +
+        "disciplines, take the volume up or down, build in recovery, or swap what is in a workout — just say it " +
         "in your own words.",
     }]
     suggestions.value = [
@@ -181,6 +181,7 @@ const changeIcon = {
   moved: 'mdi-arrow-right', swapped: 'mdi-swap-horizontal',
   shortened: 'mdi-arrow-collapse-horizontal', lengthened: 'mdi-arrow-expand-horizontal',
   dropped: 'mdi-close', added: 'mdi-plus', scaled: 'mdi-resize', eased: 'mdi-trending-down',
+  changed: 'mdi-swap-horizontal',
 }
 </script>
 

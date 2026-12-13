@@ -23,10 +23,20 @@ type WeekAdjust struct {
 	DayLimits   []DayLimit    `json:"day_limits"`
 	Moves       []SessionMove `json:"moves"`
 	Remove      []int         `json:"remove"` // session numbers
-	Question    string        `json:"question,omitempty"`
+	// Workouts are the sessions whose content is to change, and Picks what
+	// changes in them, from each one's menu (a second, short call).
+	Workouts []int          `json:"change_workouts,omitempty"`
+	Picks    []SessionPicks `json:"picks,omitempty"`
+	Question string         `json:"question,omitempty"`
 	// Reply answers a message that asks something instead of for a change.
 	Reply   string  `json:"reply,omitempty"`
 	CostUSD float64 `json:"cost_usd"`
+}
+
+// SessionPicks is menu options for one session, numbered as in the request.
+type SessionPicks struct {
+	Session int      `json:"n"`
+	Picks   []string `json:"picks"`
 }
 
 type SportChange struct {
@@ -59,8 +69,12 @@ func adjustRequest(b WeekBrief, sessions []PlannedSession, msg string) AdjustReq
 		r.Days = append(r.Days, d.Date+" "+d.Weekday)
 	}
 	for i, s := range sessions {
-		r.Sessions = append(r.Sessions, map[string]any{"n": i + 1, "date": s.Date, "day": days[s.Date],
-			"sport": s.Sport, "minutes": s.DurationMin, "intensity": s.Intensity, "title": s.Title})
+		m := map[string]any{"n": i + 1, "date": s.Date, "day": days[s.Date],
+			"sport": s.Sport, "minutes": s.DurationMin, "intensity": s.Intensity, "title": s.Title}
+		if names := exerciseNames(s); len(names) > 0 {
+			m["exercises"] = strings.Join(names, ", ")
+		}
+		r.Sessions = append(r.Sessions, m)
 	}
 	return r
 }
@@ -70,7 +84,9 @@ type AdjustedWeek struct {
 	Sessions []PlannedSession
 	// Rewrite is the sessions whose work changed, so their text must too.
 	Rewrite []int
-	Notes   []string
+	// Picked is the ones whose content was asked for.
+	Picked []int
+	Notes  []string
 }
 
 // substitutes are what takes the place of a sport that is out, kindest to a
@@ -86,6 +102,7 @@ func ApplyAdjust(b WeekBrief, sessions []PlannedSession, adj WeekAdjust, kept []
 		slotSession
 		stay, pin string
 		dirty     bool
+		picks     []string
 	}
 	inWeek := map[string]bool{}
 	for _, d := range b.Availability {
@@ -105,6 +122,11 @@ func ApplyAdjust(b WeekBrief, sessions []PlannedSession, adj WeekAdjust, kept []
 	var notes []string
 	note := func(f string, args ...any) { notes = append(notes, fmt.Sprintf(f, args...)) }
 
+	for _, p := range adj.Picks {
+		if p.Session >= 1 && p.Session <= len(items) {
+			items[p.Session-1].picks = append(items[p.Session-1].picks, p.Picks...)
+		}
+	}
 	for _, m := range adj.Moves {
 		if m.Session >= 1 && m.Session <= len(items) && inWeek[m.To] {
 			items[m.Session-1].pin, items[m.Session-1].stay = m.To, ""
@@ -284,7 +306,14 @@ func ApplyAdjust(b WeekBrief, sessions []PlannedSession, adj WeekAdjust, kept []
 		slots[i], stay[i], pin[i] = it.slotSession, it.stay, it.pin
 		slots[i].ID = i + 1 // to find it again after the layout sorts
 	}
-	out := placeSessions(nb, slots, kept, shifts, stay, pin, limit)
+	var out []PlannedSession
+	if adj.keepsLayout() {
+		for _, s := range slots {
+			out = append(out, s.PlannedSession)
+		}
+	} else {
+		out = placeSessions(nb, slots, kept, shifts, stay, pin, limit)
+	}
 	// A short day that still holds too much loses its least important work.
 	for date, m := range limit {
 		for {
@@ -306,6 +335,7 @@ func ApplyAdjust(b WeekBrief, sessions []PlannedSession, adj WeekAdjust, kept []
 			out = append(out[:least], out[least+1:]...)
 		}
 	}
+	var changed []int
 	for i := range out {
 		it := items[out[i].ID-1]
 		dirty := it.dirty || out[i].DurationMin != it.DurationMin
@@ -317,11 +347,16 @@ func ApplyAdjust(b WeekBrief, sessions []PlannedSession, adj WeekAdjust, kept []
 			note("%s cut to %d min.", out[i].Title, out[i].DurationMin)
 		}
 		out[i].ID = it.ID
+		if it.picks != nil && applyPicks(b, &out[i], it.picks) {
+			note("Changed the content of %q.", out[i].Title)
+			dirty = true
+			changed = append(changed, i)
+		}
 		if dirty {
 			writeTemplate(b, it.purpose, &out[i])
 		}
 	}
-	res := AdjustedWeek{Sessions: out, Notes: notes}
+	res := AdjustedWeek{Sessions: out, Notes: notes, Picked: changed}
 	for i := range out {
 		before := false
 		for _, s := range sessions {
@@ -336,4 +371,12 @@ func ApplyAdjust(b WeekBrief, sessions []PlannedSession, adj WeekAdjust, kept []
 	}
 	sort.Ints(res.Rewrite)
 	return res
+}
+
+// keepsLayout is whether an adjustment only drops sessions or changes what is
+// in them. The others then stay where they are: the athlete was not told that
+// anything would move.
+func (w WeekAdjust) keepsLayout() bool {
+	w.Remove, w.Picks = nil, nil
+	return w.Empty()
 }
