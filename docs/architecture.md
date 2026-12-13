@@ -278,6 +278,14 @@ The smart water coaster (a load-cell coaster that logs drinks) posts to a
 separate intake port that the ingress never routes, with a per-device token
 created in the app. A device logs for its owner only.
 
+## Connected apps
+
+Another app of the athlete's, such as a morning newspaper, can read
+`GET /api/feed/today` on that same port with a read-only token created under
+Account > Connected apps. It returns the token owner's sessions planned for
+today (title, sport, time, duration, distance, description, exercises) and
+nothing else (`internal/feed.go`).
+
 ## Deployment
 
 Kubernetes (written for k3s with Traefik): a kustomize base in

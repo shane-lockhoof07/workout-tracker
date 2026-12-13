@@ -205,4 +205,17 @@ func (m *MemAuth) DeviceByToken(context.Context, string) (int, int, error) {
 }
 func (m *MemAuth) TouchDevice(context.Context, int, time.Time) error { return nil }
 
+// Nor connected apps: the feed is on the same port.
+func (m *MemAuth) CreateAppToken(context.Context, int, string, string) (int, error) {
+	return 0, errDemo
+}
+func (m *MemAuth) AppTokens(context.Context, int) ([]internal.AppToken, error) {
+	return []internal.AppToken{}, nil
+}
+func (m *MemAuth) DeleteAppToken(context.Context, int, int) error { return internal.ErrNotFound }
+func (m *MemAuth) AppByToken(context.Context, string) (int, int, error) {
+	return 0, 0, internal.ErrNotFound
+}
+func (m *MemAuth) TouchAppToken(context.Context, int, time.Time) error { return nil }
+
 var errDemo = errors.New("not available in the demo")

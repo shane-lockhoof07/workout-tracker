@@ -81,6 +81,13 @@ policy for where your devices connect from (for example a NodePort and your
 LAN's address range), then create a token for each device under Account >
 Devices.
 
+## Connected apps
+
+Another app in the cluster can read today's plan from
+`http://api.workout-tracker.svc.cluster.local:8081/api/feed/today`. Add an
+overlay NetworkPolicy that admits its pods to the `api` pods on 8081, then
+create a token for it under Account > Connected apps.
+
 ## Backups and restore
 
 The `db-backup` CronJob writes `workout_tracker-<date>.dump` to the storage

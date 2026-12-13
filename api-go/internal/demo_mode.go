@@ -39,6 +39,7 @@ var demoBlocked = map[string]bool{
 	"PATCH /api/admin/users/{id}":         true,
 	"POST /api/admin/users/{id}/password": true,
 	"POST /api/devices":                   true,
+	"POST /api/app-tokens":                true,
 	"/api/garmin/login":                   true,
 	"/api/garmin/logout":                  true,
 	"/api/garmin/mfa":                     true,

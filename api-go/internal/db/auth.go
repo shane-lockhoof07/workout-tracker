@@ -260,3 +260,48 @@ func (a *AuthStore) TouchDevice(ctx context.Context, id int, at time.Time) error
 	_, err := a.s.conn.ExecContext(ctx, `UPDATE devices SET last_seen_at = $2 WHERE id = $1`, id, at)
 	return err
 }
+
+func (a *AuthStore) CreateAppToken(ctx context.Context, uid int, name, tokenHash string) (int, error) {
+	var id int
+	err := a.s.conn.QueryRowContext(ctx, `INSERT INTO app_tokens (user_id, name, token_hash)
+		VALUES ($1, $2, $3) RETURNING id`, uid, name, tokenHash).Scan(&id)
+	return id, err
+}
+
+func (a *AuthStore) AppTokens(ctx context.Context, uid int) ([]internal.AppToken, error) {
+	rows, err := a.s.conn.QueryContext(ctx, `SELECT id, name, created_at, last_used_at
+		FROM app_tokens WHERE user_id = $1 ORDER BY id`, uid)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []internal.AppToken{}
+	for rows.Next() {
+		var t internal.AppToken
+		var used sql.NullTime
+		if err := rows.Scan(&t.ID, &t.Name, &t.CreatedAt, &used); err != nil {
+			return nil, err
+		}
+		if used.Valid {
+			t.LastUsed = &used.Time
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+func (a *AuthStore) DeleteAppToken(ctx context.Context, uid, id int) error {
+	return a.exec(ctx, `DELETE FROM app_tokens WHERE id = $1 AND user_id = $2`, id, uid)
+}
+
+func (a *AuthStore) AppByToken(ctx context.Context, tokenHash string) (int, int, error) {
+	var uid, id int
+	err := a.s.conn.QueryRowContext(ctx, `SELECT t.user_id, t.id FROM app_tokens t
+		JOIN users u ON u.id = t.user_id WHERE t.token_hash = $1 AND u.is_active`, tokenHash).Scan(&uid, &id)
+	return uid, id, notFound(err)
+}
+
+func (a *AuthStore) TouchAppToken(ctx context.Context, id int, at time.Time) error {
+	_, err := a.s.conn.ExecContext(ctx, `UPDATE app_tokens SET last_used_at = $2 WHERE id = $1`, id, at)
+	return err
+}

@@ -149,6 +149,12 @@ func (a *API) routeTable() []Route {
 		{"POST", "/api/devices", Data, a.createDevice},
 		{"DELETE", "/api/devices/{id}", Data, a.deleteDevice},
 
+		// Self, unlike devices: handing out access to your plan is your own
+		// decision, not an administrator's.
+		{"GET", "/api/app-tokens", Self, a.listAppTokens},
+		{"POST", "/api/app-tokens", Self, a.createAppToken},
+		{"DELETE", "/api/app-tokens/{id}", Self, a.deleteAppToken},
+
 		{"GET", "/api/users", AnyUser, a.users},
 		{"", "/api/dashboard", Data, a.dashboard},
 		{"", "/api/activities", Data, a.activities},

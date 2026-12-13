@@ -27,6 +27,14 @@ type Device struct {
 	LastSeen  *time.Time `json:"last_seen,omitempty"`
 }
 
+// AppToken lets another app of the athlete's read the feed (feed.go).
+type AppToken struct {
+	ID        int        `json:"id"`
+	Name      string     `json:"name"`
+	CreatedAt time.Time  `json:"created_at"`
+	LastUsed  *time.Time `json:"last_used,omitempty"`
+}
+
 // AuditEntry is one line of the append-only audit log.
 type AuditEntry struct {
 	ID         int64          `json:"id"`
@@ -79,6 +87,14 @@ type AuthStore interface {
 	// ErrNotFound.
 	DeviceByToken(ctx context.Context, tokenHash string) (uid, id int, err error)
 	TouchDevice(ctx context.Context, id int, at time.Time) error
+
+	// Connected apps (feed.go): a read-only token per app. The same rules as
+	// for devices.
+	CreateAppToken(ctx context.Context, uid int, name, tokenHash string) (int, error)
+	AppTokens(ctx context.Context, uid int) ([]AppToken, error)
+	DeleteAppToken(ctx context.Context, uid, id int) error
+	AppByToken(ctx context.Context, tokenHash string) (uid, id int, err error)
+	TouchAppToken(ctx context.Context, id int, at time.Time) error
 
 	Audit(ctx context.Context, e AuditEntry) error
 	AuditLog(ctx context.Context, limit int) ([]AuditEntry, error)
