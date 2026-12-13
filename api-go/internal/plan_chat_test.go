@@ -30,10 +30,36 @@ func splitApp(t *testing.T, adj internal.WeekAdjust) (*internal.API, *demo.MemSt
 			}
 			json.NewDecoder(r.Body).Decode(&body)
 			out := []map[string]any{}
-			for _, s := range body.Brief.Sessions {
+			for i, s := range body.Brief.Sessions {
+				if s.N != i+1 { // a small model would renumber its answers
+					t.Errorf("%s: session %d of the request is numbered %d", r.URL.Path, i+1, s.N)
+				}
 				picks := []string{"session=sprints-to-failure"}
 				for _, c := range s.Choices {
 					picks = append(picks, c.Options[len(c.Options)-1].ID)
+				}
+				out = append(out, map[string]any{"n": s.N, "picks": picks})
+			}
+			json.NewEncoder(w).Encode(map[string]any{"sessions": out})
+		case "/repick": // the second option for what the message names
+			var body struct {
+				Brief internal.RepickRequest `json:"brief"`
+			}
+			json.NewDecoder(r.Body).Decode(&body)
+			out := []map[string]any{}
+			for i, s := range body.Brief.Sessions {
+				if s.N != i+1 { // a small model would renumber its answers
+					t.Errorf("%s: session %d of the request is numbered %d", r.URL.Path, i+1, s.N)
+				}
+				picks := []string{"lower=made-up"}
+				for _, c := range s.Choices {
+					if c.Now != c.Options[0].ID {
+						http.Error(w, "now is not marked", 500)
+						return
+					}
+					if strings.Contains(body.Brief.Message, c.Slot) {
+						picks = append(picks, c.Options[1].ID)
+					}
 				}
 				out = append(out, map[string]any{"n": s.N, "picks": picks})
 			}
@@ -44,7 +70,10 @@ func splitApp(t *testing.T, adj internal.WeekAdjust) (*internal.API, *demo.MemSt
 			}
 			json.NewDecoder(r.Body).Decode(&body)
 			var res internal.WriteResult
-			for _, s := range body.Brief.Sessions {
+			for i, s := range body.Brief.Sessions {
+				if s.N != i+1 { // a small model would renumber its answers
+					t.Errorf("%s: session %d of the request is numbered %d", r.URL.Path, i+1, s.N)
+				}
 				out := internal.WrittenSession{N: s.N, Title: "Written " + s.Sport, Why: "Because."}
 				for range s.Parts {
 					out.Parts = append(out.Parts, "Stay relaxed")
@@ -247,5 +276,74 @@ func TestTheModelChoosesTheWorkouts(t *testing.T) {
 	}
 	if changed == 0 {
 		t.Error("no pick was used")
+	}
+}
+
+// "Swap the squats for lunges": one part of one session changes, after the
+// athlete has seen what into, and nothing else does.
+func TestChatChangesWhatIsInAWorkout(t *testing.T) {
+	a, store, calls := splitApp(t, internal.WeekAdjust{Volume: "same", Workouts: []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 99}})
+	savedWeek(t, a)
+	_ = store
+	var read internal.ChatResponse
+	post(t, a.ChatForTest, internal.ChatRequest{WeekStart: week, Message: "something else for lower"}, &read)
+	if len(read.Understood) == 0 || read.Adjust == nil || len(read.Adjust.Picks) != len(read.Understood) {
+		t.Fatalf("understood %v, picks %+v", read.Understood, read.Adjust)
+	}
+	for _, u := range read.Understood {
+		if !strings.Contains(u, " instead of ") || strings.Contains(u, "needs:") {
+			t.Errorf("%s", u)
+		}
+	}
+	*calls = nil
+	var done internal.ChatResponse
+	post(t, a.ChatForTest, internal.ChatRequest{WeekStart: week, Message: "something else for lower",
+		Sessions: read.Sessions, Adjust: read.Adjust}, &done)
+	if len(*calls) != 0 || done.Reply.Proposal == nil {
+		t.Fatalf("calls %v, %+v", *calls, done.Reply)
+	}
+	if n := len(done.Reply.Proposal.Changes); n != len(read.Understood) || len(done.Write) != n {
+		t.Errorf("%d changes and %d to write, for %v", n, len(done.Write), read.Understood)
+	}
+	for _, c := range done.Reply.Proposal.Changes {
+		if c.Kind != "changed" || c.From == "" || c.To == "" || strings.Contains(c.From, ",") {
+			t.Errorf("%+v", c)
+		}
+	}
+	for i, s := range done.Sessions {
+		if o := read.Sessions[i]; o.Date != s.Date || o.StartTime != s.StartTime || o.DurationMin != s.DurationMin {
+			t.Errorf("%s moved or changed length", s.Title)
+		}
+	}
+	// With nothing on offer, it says so and changes nothing.
+	var none internal.ChatResponse
+	post(t, a.ChatForTest, internal.ChatRequest{WeekStart: week, Message: "more yoga"}, &none)
+	if none.Adjust != nil || !strings.Contains(none.Reply.Text, "couldn't find") {
+		t.Errorf("%+v", none)
+	}
+}
+
+// Dropping a session says nothing about the others, so they stay put.
+func TestDroppingASessionMovesNothingElse(t *testing.T) {
+	a, _, _ := splitApp(t, internal.WeekAdjust{})
+	savedWeek(t, a)
+	var start internal.ChatResponse
+	post(t, a.ChatForTest, internal.ChatRequest{WeekStart: week, Message: "hello"}, &start)
+	if len(start.Sessions) < 4 {
+		t.Fatalf("only %d sessions", len(start.Sessions))
+	}
+	for n := 1; n <= len(start.Sessions); n++ {
+		var done internal.ChatResponse
+		post(t, a.ChatForTest, internal.ChatRequest{WeekStart: week, Message: "drop it", Sessions: start.Sessions,
+			Adjust: &internal.WeekAdjust{Remove: []int{n}}}, &done)
+		want := append(append([]internal.PlannedSession{}, start.Sessions[:n-1]...), start.Sessions[n:]...)
+		if len(done.Sessions) != len(want) || len(done.Write) != 0 {
+			t.Fatalf("dropping %d left %d sessions, %d to write", n, len(done.Sessions), len(done.Write))
+		}
+		for i, s := range done.Sessions {
+			if w := want[i]; s.Date != w.Date || s.StartTime != w.StartTime || s.Title != w.Title || s.Description != w.Description {
+				t.Errorf("dropping %d: %s %s is now %s %s", n, w.Date, w.Title, s.Date, s.Title)
+			}
+		}
 	}
 }

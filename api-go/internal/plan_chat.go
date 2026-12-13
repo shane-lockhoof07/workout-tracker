@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 )
@@ -24,7 +25,7 @@ import (
 func (w WeekAdjust) Empty() bool {
 	return len(w.FreeDays) == 0 && len(w.AvoidSports) == 0 && len(w.Sports) == 0 &&
 		(w.Volume == "" || w.Volume == "same") && !w.NoHard && len(w.DayLimits) == 0 &&
-		len(w.Moves) == 0 && len(w.Remove) == 0
+		len(w.Moves) == 0 && len(w.Remove) == 0 && len(w.Picks) == 0
 }
 
 var sportNouns = map[string]string{"run": "running", "bike": "cycling", "swim": "swimming",
@@ -87,6 +88,129 @@ func (w WeekAdjust) Describe(sessions []PlannedSession) []string {
 	return out
 }
 
+// readRequest reads a message about a week: the changes to its shape, then,
+// if it asks for other content in some sessions, which.
+func (a *API) readRequest(b WeekBrief, sessions []PlannedSession, msg string) (*WeekAdjust, error) {
+	adj, err := a.Planner.ReadRequest(adjustRequest(b, sessions, msg))
+	if err != nil {
+		return nil, err
+	}
+	adj.Picks = nil // only from the menu below
+	req := RepickRequest{Message: msg}
+	seen := map[int]bool{}
+	var at []int // week numbers: the request counts from 1, as in WriteSessions
+	for _, n := range adj.Workouts {
+		if n < 1 || n > len(sessions) || seen[n] || slices.Contains(adj.Remove, n) {
+			continue
+		}
+		seen[n] = true
+		s := sessions[n-1]
+		if menu := fullMenu(b, s); len(menu) > 0 {
+			at = append(at, n)
+			req.Sessions = append(req.Sessions, ChooseSlot{N: len(at), Sport: s.Sport, Minutes: s.DurationMin,
+				Intensity: s.Intensity, Purpose: purposeText[sessionPurpose(s, false)], Choices: menu})
+		}
+	}
+	if len(req.Sessions) == 0 {
+		return adj, nil
+	}
+	res, err := a.Planner.Repick(req)
+	if err != nil { // the rest of what they asked still stands
+		log.Printf("choosing what to change in a workout failed: %v", err)
+		return adj, nil
+	}
+	adj.CostUSD += res.CostUSD
+	for _, p := range res.Sessions {
+		if p.N < 1 || p.N > len(at) || !seen[at[p.N-1]] {
+			continue
+		}
+		n := at[p.N-1]
+		seen[n] = false
+		// Only what makes a difference.
+		if s := sessions[n-1]; len(pickChanges(b, s, p.Picks)) > 0 {
+			adj.Picks = append(adj.Picks, SessionPicks{n, p.Picks})
+		}
+	}
+	return adj, nil
+}
+
+// understood is what an adjustment will do, in words, its picks included.
+func understood(b WeekBrief, sessions []PlannedSession, adj *WeekAdjust) []string {
+	out := adj.Describe(sessions)
+	for _, p := range adj.Picks {
+		if p.Session < 1 || p.Session > len(sessions) {
+			continue
+		}
+		s := sessions[p.Session-1]
+		day := s.Date
+		if t, err := time.Parse("2006-01-02", s.Date); err == nil {
+			day = t.Format("Monday")
+		}
+		changes := strings.Join(pickChanges(b, s, p.Picks), ", ")
+		if changes == "" {
+			continue
+		}
+		if asPlanned(b, s) {
+			out = append(out, fmt.Sprintf("In “%s” on %s: %s", s.Title, day, changes))
+		} else { // written by hand, or before workouts were built from parts
+			out = append(out, fmt.Sprintf("Write “%s” on %s afresh, with %s", s.Title, day, changes))
+		}
+	}
+	return out
+}
+
+// asPlanned is whether a session is still what its recipe makes.
+func asPlanned(b WeekBrief, s PlannedSession) bool {
+	return s.Recipe != "" && (s.Sport != "strength" ||
+		slices.Equal(exerciseNames(s), exerciseNames(PlannedSession{Blocks: strengthBlocks(b, s)})))
+}
+
+// pickChanges says what picks would change in a session: "reverse lunge
+// instead of goblet squat".
+func pickChanges(b WeekBrief, s PlannedSession, picks []string) []string {
+	after := s
+	fillRecipe(b, &s)
+	if !applyPicks(b, &after, picks) || after.Recipe == s.Recipe {
+		return nil
+	}
+	name := func(s PlannedSession, slot string) string {
+		id := choice(b, s, slot)
+		for _, o := range optionsFor(b, s, slot) {
+			if o.ID == id {
+				what, _, _ := strings.Cut(o.What, ", needs: ")
+				return what
+			}
+		}
+		return ""
+	}
+	var out []string
+	same := asPlanned(b, s)
+	for _, slot := range slotsOf(b, after) {
+		was, now := picked(s.Recipe, slot), picked(after.Recipe, slot)
+		switch {
+		case now == was || now == "" || now == ownWorkout && was == "":
+		case now == ownWorkout:
+			out = append(out, "the app's own workout instead of the library's")
+		case slot == "session" || was == "" || !same:
+			out = append(out, name(after, slot))
+		default:
+			out = append(out, name(after, slot)+" instead of "+name(s, slot))
+		}
+	}
+	return out
+}
+
+// exerciseNames are a strength session's exercises, in order.
+func exerciseNames(s PlannedSession) []string {
+	var out []string
+	for _, b := range s.Blocks {
+		for _, e := range b.Exercises {
+			out = append(out, e.Name)
+		}
+	}
+	return out
+}
+
 // readMessage is a brief's request, with any answers given to questions.
 func readMessage(b WeekBrief) string {
 	msg := strings.TrimSpace(b.AthleteRequest)
@@ -103,11 +227,11 @@ func (a *API) ReadWeekRequest(uid int, setup *weekPlanSetup, brief WeekBrief) (*
 	redactWeekFreeText(red, &brief)
 	brief.PreviousProposal = red.RedactSessions(brief.PreviousProposal)
 	sessions := startingWeek(setup, brief)
-	adj, err := a.Planner.ReadRequest(adjustRequest(brief, sessions, readMessage(brief)))
+	adj, err := a.readRequest(brief, sessions, readMessage(brief))
 	if err != nil {
 		return nil, nil, err
 	}
-	said := adj.Describe(sessions)
+	said := understood(brief, sessions, adj)
 	for i := range said {
 		said[i] = red.Restore(said[i])
 	}
@@ -212,13 +336,40 @@ func (a *API) adjustChat(w http.ResponseWriter, uid int, req ChatRequest) bool {
 		if text == "" {
 			text = strings.TrimSpace(adj.Reply)
 		}
+		if text == "" && len(adj.Workouts) > 0 {
+			text = "I couldn't find anything in the app's exercises and workouts that does that. " +
+				"You can edit the session by hand from the calendar."
+		}
 		if text == "" {
 			text = "I didn't find a change to make in that. You can ask for a lighter or bigger week, days off, " +
-				"more or less of a sport, or to move or drop a session."
+				"more or less of a sport, to move or drop a session, or to swap what is in one."
 		}
 		reply(ChatMessage{Text: text}, req.Sessions, ChatResponse{CostUSD: adj.CostUSD})
 	}
 	return true
+}
+
+// contentChange says what is different inside a session.
+func contentChange(old, now PlannedSession) PlanChange {
+	out := PlanChange{Kind: "changed", Session: old.Title}
+	was, is := exerciseNames(old), exerciseNames(now)
+	without := func(list, other []string) string {
+		var left []string
+		for _, n := range list {
+			if !slices.Contains(other, n) {
+				left = append(left, n)
+			}
+		}
+		return strings.Join(left, ", ")
+	}
+	out.From, out.To = without(was, is), without(is, was)
+	if out.From == "" || out.To == "" {
+		out.From, out.To = "", ""
+		if old.Title != now.Title {
+			out.From, out.To = old.Title, now.Title
+		}
+	}
+	return out
 }
 
 // diffWeek lists what changed between two versions of a week's sessions.
@@ -259,6 +410,9 @@ func diffWeek(before, after []PlannedSession) []PlanChange {
 		}
 		if old.Intensity != s.Intensity {
 			out = append(out, PlanChange{Kind: "eased", Session: s.Title, From: old.Intensity, To: s.Intensity})
+		}
+		if old.Sport == s.Sport && old.DurationMin == s.DurationMin && old.Intensity == s.Intensity && old.Recipe != s.Recipe {
+			out = append(out, contentChange(old, s))
 		}
 	}
 	for _, s := range before {

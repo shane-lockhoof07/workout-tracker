@@ -731,6 +731,8 @@ func writeTemplate(b WeekBrief, purpose string, s *PlannedSession) {
 		}
 	}
 	switch {
+	case libraryPick(b, *s) != nil && !brick:
+		s.Title = libraryPick(b, *s).Title
 	case s.Sport == "strength" && purpose == purposeMain:
 		s.Title = "Main lift"
 		if n := mainLiftName(b, *s); n != "" {
@@ -738,8 +740,6 @@ func writeTemplate(b WeekBrief, purpose string, s *PlannedSession) {
 		}
 	case s.Sport == "strength":
 		s.Title = "Full-body strength"
-	case libraryPick(b, *s) != nil && !brick:
-		s.Title = libraryPick(b, *s).Title
 	case purpose == purposeQuality && (strings.Contains(mainSet, "×") || strings.Contains(mainSet, "ladder")):
 		s.Title = strings.ToUpper(name[:1]) + name[1:] + ": " + mainSet[:strings.Index(mainSet, " (")]
 	case purpose == purposeQuality:

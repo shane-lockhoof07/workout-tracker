@@ -59,6 +59,27 @@ CHOOSE_SCHEMA = {
 }
 
 
+REPICK_SYSTEM = """\
+An athlete wants something changed inside their planned sessions. Each entry \
+in `sessions` has `choices`: its parts, with what is there `now` and the \
+`options` that could take its place. You pick replacements; you do not write \
+workouts.
+
+For every session return its `n` and `picks`: the `id` of each option that \
+should replace what is there now, copied exactly. One option for each part \
+that changes: the best one, not a list.
+
+- Pick only for the parts `message` is about. Leave every other part out, so \
+that it stays as it is.
+- Pick what they name. If it is not among the options, pick the one closest to \
+it in what it trains.
+- If equipment is missing, replace every part whose option says it needs that \
+equipment with one that does not.
+- If they dislike or cannot do something, replace it with another option that \
+trains the same thing.
+- If nothing on offer does what they ask, return no picks for that session."""
+
+
 def choose_schema(brief: dict) -> dict:
     """The reply's shape, with picks limited to the ids on offer."""
     ids: dict[str, None] = {}
@@ -155,11 +176,17 @@ they ask for an easy week.
 - `moves`: a named session to another date. Use the session's `n`.
 - `remove`: the `n` of sessions to drop. Only when they ask to drop a \
 particular session.
+- `change_workouts`: the `n` of sessions where what is done should change, with \
+the day and length left alone: another exercise, another kind of interval or \
+ride, a workout from the library, or no access to some equipment. "Swap the \
+squats for lunges" is every session whose `exercises` include squats; "no \
+barbell this week" is every strength session that uses one.
 - `question`: only when the message cannot be acted on without an answer. \
 Otherwise "".
 - `reply`: when the message asks something rather than for a change, the \
 answer in one or two plain sentences, from what you know of training and the \
-week shown. Otherwise "".
+week shown. If they name an exercise or a session that the week does not \
+have, change nothing for it and say here that it is not in the week. Otherwise "".
 
 `volume` follows what they want, not why: extra time, or feeling strong, is \
 `more`; being busy, tired or ill is less.
@@ -207,10 +234,11 @@ ADJUST_SCHEMA = {
             "properties": {"session": {"type": "integer"}, "to": {"type": "string"}},
             "required": ["session", "to"], "additionalProperties": False}},
         "remove": {"type": "array", "items": {"type": "integer"}},
+        "change_workouts": {"type": "array", "items": {"type": "integer"}},
         "question": {"type": "string"},
         "reply": {"type": "string"},
     },
     "required": ["free_days", "day_limits", "avoid_sports", "sport_changes", "volume",
-                 "no_hard", "moves", "remove", "question", "reply"],
+                 "no_hard", "moves", "remove", "change_workouts", "question", "reply"],
     "additionalProperties": False,
 }

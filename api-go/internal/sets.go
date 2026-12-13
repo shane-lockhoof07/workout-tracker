@@ -440,6 +440,104 @@ func strengthBlocks(b WeekBrief, s PlannedSession) []StrengthBlock {
 	return blocks
 }
 
+// labelBlocks numbers blocks and tags their exercises: "A", "B1/B2".
+func labelBlocks(blocks []StrengthBlock) {
+	for i := range blocks {
+		blocks[i].ID = i + 1
+		letter := string(rune('A' + i))
+		blocks[i].Label = letter
+		if n := len(blocks[i].Exercises); n > 1 {
+			var tags []string
+			for j := range blocks[i].Exercises {
+				tags = append(tags, fmt.Sprintf("%s%d", letter, j+1))
+			}
+			blocks[i].Label = strings.Join(tags, "/")
+		}
+	}
+}
+
+// blockText says one block in words. weight gives what follows an exercise,
+// and is nil where nobody's max is at hand.
+func blockText(b StrengthBlock, weight func(BlockExercise) string) string {
+	var items []string
+	for _, e := range b.Exercises {
+		t := move{e.Name, e.Reps}.text()
+		if weight != nil {
+			t += weight(e)
+		} else if e.Share > 0 {
+			t += fmt.Sprintf(" at %.0f%% of max", e.Share*100)
+		}
+		items = append(items, t)
+	}
+	list := items[len(items)-1]
+	if n := len(items); n > 1 {
+		list = strings.Join(items[:n-1], ", ") + " and " + list
+	}
+	out := fmt.Sprintf("%d sets of %s", b.Rounds, list)
+	if len(items) > 1 {
+		out = fmt.Sprintf("%d rounds of %s", b.Rounds, list)
+	}
+	if b.RestS > 0 {
+		out += fmt.Sprintf(", %d s rest", b.RestS)
+	}
+	if b.Note != "" {
+		out += ". " + b.Note
+	}
+	return out
+}
+
+// libraryStrength is the coach's strength workout for this athlete: the
+// weights are shares of their own maxes, and an exercise they always swap is
+// swapped. The time is shared out by how long each block takes.
+func libraryStrength(b WeekBrief, s PlannedSession, w LibraryWorkout) ([]WritePart, []StrengthBlock) {
+	blocks := make([]StrengthBlock, len(w.Blocks))
+	takes, total := make([]int, len(w.Blocks)), 0
+	weight := func(e BlockExercise) string {
+		if e.WeightLb > 0 {
+			l, _ := testedLift(b, e.Name)
+			return " at " + l.at(b.Units, e.Share)
+		}
+		return ""
+	}
+	for i, lb := range w.Blocks {
+		blocks[i] = lb
+		blocks[i].Exercises = nil
+		for _, e := range lb.Exercises {
+			if sw, ok := swapFor(b, e.Name); ok {
+				e.Name = sw.To
+			}
+			if l, ok := testedLift(b, e.Name); ok && e.Share > 0 {
+				x := l.exercise(b.Units, e.Reps, e.Share)
+				if e.Note != "" {
+					x.Note += "; " + e.Note
+				}
+				e = x
+			} else if e.Share > 0 { // no max to take it of
+				e.Note = strings.TrimPrefix(e.Note+fmt.Sprintf("; about %.0f%% of your max", e.Share*100), "; ")
+				e.Share = 0
+			}
+			blocks[i].Exercises = append(blocks[i].Exercises, e)
+		}
+		takes[i] = max(3, EstimateBlockMinutes(w.Blocks[i:i+1])-10)
+		total += takes[i]
+	}
+	labelBlocks(blocks)
+	warm := min(15, max(5, s.DurationMin-total))
+	warmText := "easy movement, then lighter sets of the first exercise"
+	if note := libraryLines(w); note != "" {
+		warmText += ". " + note
+	}
+	out := []WritePart{{"warm-up", warm, warmText}}
+	room, used, sum := s.DurationMin-warm, 0, 0
+	for i := range blocks {
+		sum += takes[i]
+		end := room * sum / total
+		out = append(out, WritePart{"block " + string(rune('A'+i)), end - used, blockText(blocks[i], weight)})
+		used = end
+	}
+	return out, blocks
+}
+
 // strengthTime divides a strength session's minutes.
 func strengthTime(d int) (warm, work, access int) {
 	warm = warmMinutes(d)
@@ -452,6 +550,9 @@ func strengthTime(d int) (warm, work, access int) {
 // strengthWork decides a strength session once, and gives it both ways: as
 // text for each part, and as blocks.
 func strengthWork(b WeekBrief, s PlannedSession) ([]WritePart, []StrengthBlock) {
+	if w := libraryPick(b, s); w != nil {
+		return libraryStrength(b, s, *w)
+	}
 	warm, work, access := strengthTime(s.DurationMin)
 	purpose := sessionPurpose(s, false)
 	var main string
@@ -484,18 +585,7 @@ func strengthWork(b WeekBrief, s PlannedSession) ([]WritePart, []StrengthBlock) 
 		out = append(out, WritePart{"accessories and core", access, fmt.Sprintf("%d rounds of %s and %s", rounds, leg, core)})
 		blocks = append(blocks, StrengthBlock{Kind: "superset", Rounds: rounds, RestS: 60, Exercises: []BlockExercise{e1, e2}})
 	}
-	for i := range blocks {
-		blocks[i].ID = i + 1
-		letter := string(rune('A' + i))
-		blocks[i].Label = letter
-		if n := len(blocks[i].Exercises); n > 1 {
-			var tags []string
-			for j := range blocks[i].Exercises {
-				tags = append(tags, fmt.Sprintf("%s%d", letter, j+1))
-			}
-			blocks[i].Label = strings.Join(tags, "/")
-		}
-	}
+	labelBlocks(blocks)
 	return out, blocks
 }
 

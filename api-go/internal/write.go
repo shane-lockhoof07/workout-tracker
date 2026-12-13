@@ -81,6 +81,12 @@ func (a *API) WriteSessions(b WeekBrief, sessions []PlannedSession, idx []int) (
 	if len(req.Sessions) == 0 {
 		return &WriteResult{}, 0, nil
 	}
+	// Numbered from 1 whatever part of the week is sent: a small model counts
+	// its answers that way, and the text would land on another session.
+	at := make([]int, len(req.Sessions))
+	for i := range req.Sessions {
+		at[i], req.Sessions[i].N = req.Sessions[i].N-1, i+1
+	}
 	res, err := a.Planner.WriteWeek(req, b.Background)
 	if err != nil {
 		return nil, len(req.Sessions), err
@@ -90,9 +96,9 @@ func (a *API) WriteSessions(b WeekBrief, sessions []PlannedSession, idx []int) (
 		got[w.N] = w
 	}
 	missed := 0
-	for _, sl := range req.Sessions {
+	for i, sl := range req.Sessions {
 		w, ok := got[sl.N]
-		s := &sessions[sl.N-1]
+		s := &sessions[at[i]]
 		if !ok || !applyWritten(b, s, w) {
 			missed++
 		}
@@ -218,7 +224,7 @@ type ChooseRequest struct {
 // ChooseSlot is one session and its menu.
 type ChooseSlot struct {
 	N         int        `json:"n"`
-	Day       string     `json:"day"`
+	Day       string     `json:"day,omitempty"`
 	Sport     string     `json:"sport"`
 	Minutes   int        `json:"minutes"`
 	Intensity string     `json:"intensity"`
@@ -235,6 +241,12 @@ type ChooseResult struct {
 	CostUSD float64 `json:"cost_usd"`
 }
 
+// RepickRequest asks the model what a message changes inside some sessions.
+type RepickRequest struct {
+	Message  string       `json:"message"`
+	Sessions []ChooseSlot `json:"sessions"`
+}
+
 // ChooseWorkouts has the model pick what the sessions at idx are made of, from
 // a menu of what fits each (menu.go), and rewrites their templates to match.
 // It asks before the writing rather than with it, so that the cues are
@@ -244,9 +256,11 @@ func (a *API) ChooseWorkouts(b WeekBrief, sessions []PlannedSession, idx []int) 
 	wr := writeRequest(b, sessions, idx)
 	req := ChooseRequest{Goal: wr.Goal, Phase: wr.Phase, Focus: wr.Focus, Recovery: wr.Recovery,
 		Experience: wr.Experience, Goals: wr.Goals, Notes: wr.Notes, Request: wr.Request, LastWeek: wr.LastWeek}
+	var at []int // numbered from 1, as in WriteSessions
 	for _, sl := range wr.Sessions {
 		if menu := menuFor(b, sessions[sl.N-1]); len(menu) > 0 {
-			req.Sessions = append(req.Sessions, ChooseSlot{N: sl.N, Day: sl.Day, Sport: sl.Sport, Minutes: sl.Minutes,
+			at = append(at, sl.N-1)
+			req.Sessions = append(req.Sessions, ChooseSlot{N: len(at), Day: sl.Day, Sport: sl.Sport, Minutes: sl.Minutes,
 				Intensity: sl.Intensity, Purpose: sl.Purpose, Choices: menu})
 		}
 	}
@@ -271,7 +285,7 @@ func (a *API) ChooseWorkouts(b WeekBrief, sessions []PlannedSession, idx []int) 
 			continue
 		}
 		asked[p.N] = false // the first answer for a session stands
-		if s := &sessions[p.N-1]; applyPicks(b, s, p.Picks) {
+		if s := &sessions[at[p.N-1]]; applyPicks(b, s, p.Picks) {
 			writeTemplate(b, sessionPurpose(*s, strings.HasPrefix(s.Title, "Long ")), s)
 		}
 	}
@@ -298,15 +312,16 @@ func (a *API) splitWeek(setup *weekPlanSetup, brief WeekBrief) *WeekResult {
 	refining := len(brief.PreviousProposal) > 0
 	out := &WeekResult{Model: "structure", Summary: structureSummary(brief, sessions)}
 	idx := make([]int, 0, len(sessions))
+	agreed := map[string]bool{} // recipes the athlete asked for
 	if msg := readMessage(brief); msg != "" {
 		// What the athlete has already been shown and agreed to is used as it
 		// is; anything else is read now.
 		adj := setup.adjust
 		var err error
 		if adj == nil && a.Planner != nil {
-			if adj, err = a.Planner.ReadRequest(adjustRequest(brief, sessions, msg)); err == nil {
+			if adj, err = a.readRequest(brief, sessions, msg); err == nil {
 				out.CostUSD += adj.CostUSD
-				for _, s := range adj.Describe(sessions) {
+				for _, s := range understood(brief, sessions, adj) {
 					out.Notes = append(out.Notes, "Understood: "+s+".")
 				}
 			}
@@ -320,6 +335,9 @@ func (a *API) splitWeek(setup *weekPlanSetup, brief WeekBrief) *WeekResult {
 		} else {
 			ch := ApplyAdjust(brief, sessions, *adj, setup.kept, setup.shifts)
 			sessions = ch.Sessions
+			for _, i := range ch.Picked {
+				agreed[sessions[i].Recipe] = true
+			}
 			out.Notes = append(out.Notes, ch.Notes...)
 			if refining {
 				idx = append(idx, ch.Rewrite...)
@@ -341,7 +359,14 @@ func (a *API) splitWeek(setup *weekPlanSetup, brief WeekBrief) *WeekResult {
 			idx = append(idx, i)
 		}
 	}
-	if cost, err := a.ChooseWorkouts(brief, sessions, idx); err != nil {
+	// What the athlete asked for by name is not up for choosing again.
+	var choose []int
+	for _, i := range idx {
+		if !agreed[sessions[i].Recipe] {
+			choose = append(choose, i)
+		}
+	}
+	if cost, err := a.ChooseWorkouts(brief, sessions, choose); err != nil {
 		log.Printf("choosing the workouts failed, keeping the rotation: %v", err)
 	} else {
 		out.CostUSD += cost

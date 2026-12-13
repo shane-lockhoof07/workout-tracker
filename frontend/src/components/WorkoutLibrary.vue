@@ -1,8 +1,10 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { api, errorText } from '../lib/api'
 import { SPORTS, sport, mins, distance } from '../lib/format'
 import { parseSteps, proseToSteps } from '../lib/steps'
+import { estimateMinutes } from '../lib/blocks'
+import StrengthBlocks from './StrengthBlocks.vue'
 
 // The coach's workout library.
 //
@@ -10,7 +12,9 @@ import { parseSteps, proseToSteps } from '../lib/steps'
 // week it picks up to four whose sport is in play for the athlete, whose
 // phases include the week's phase, and whose tags best match the athlete's
 // goals. The planner uses them as the standard to write to, and may use one
-// as written when it fits — it never schedules one just because it is here.
+// whole in place of a session of the same sport and effort that is as long or a
+// little longer. A strength workout needs its sets for that: they are what the
+// workout screen counts off.
 
 const emit = defineEmits(['error', 'notice'])
 
@@ -61,7 +65,7 @@ function blank() {
   return {
     id: 0, sport: 'run', title: '', description: '', intensity: 'moderate',
     duration_min: null, distance: null, distance_unit: 'km',
-    phases: [], tags: [], notes: '', active: true,
+    phases: [], tags: [], notes: '', active: true, blocks: [],
   }
 }
 function edit(w) {
@@ -75,6 +79,7 @@ function edit(w) {
     const d = w.distance_m ? +(w.distance_m / UNITS[unit]).toFixed(2) : null
     editing.value = {
       ...blank(), ...w, phases: [...(w.phases || [])], tags: [...(w.tags || [])],
+      blocks: JSON.parse(JSON.stringify(w.blocks || [])),
       distance: d, distance_unit: unit,
     }
   }
@@ -85,6 +90,14 @@ function duplicate(w) {
   editing.value.id = 0
   editing.value.title = `${w.title} (copy)`
 }
+
+const isStrength = computed(() => editing.value?.sport === 'strength')
+const estimated = computed(() => isStrength.value ? estimateMinutes(editing.value.blocks) : 0)
+// The length follows the sets until it is typed.
+watch(estimated, (now, before) => {
+  const f = editing.value
+  if (f && now && (!f.duration_min || f.duration_min === before)) f.duration_min = now
+})
 
 const preview = computed(() => {
   const text = editing.value?.description || ''
@@ -103,7 +116,11 @@ async function save() {
     intensity: f.intensity, duration_min: Number(f.duration_min) || 0,
     distance_m: f.distance ? Math.round(Number(f.distance) * UNITS[f.distance_unit]) : 0,
     phases: f.phases, tags: f.tags.map(t => String(t).trim().toLowerCase()).filter(Boolean),
-    notes: f.notes, active: f.active,
+    notes: f.notes, active: f.active, 
+    // A cleared number box holds '', which is not a number to the API.
+    blocks: !isStrength.value ? [] : f.blocks.map(b => ({
+      ...b, rounds: Number(b.rounds) || 0, rest_s: Number(b.rest_s) || 0,
+    })),
   }
   try {
     if (f.id) await api.libraryUpdate(f.id, body)
@@ -154,8 +171,9 @@ async function remove() {
       doing, only phases that match the week (leave phases empty for “any”),
       ranked by how well the tags match the athlete’s goals. A <em>brick</em> tag
       is only offered to multi-sport athletes, and hard sessions are never
-      offered in a recovery week. They are models, not a menu: nothing here is
-      scheduled just because it exists.
+      offered in a recovery week. The planner may also use one whole, when its sport
+      and effort match a planned session and it is as long or a little shorter.
+      A strength workout needs its sets entered for that.
     </p>
 
     <v-chip-group v-model="filterSport" mandatory selected-class="text-primary" class="mb-2">
@@ -196,6 +214,7 @@ async function remove() {
         </v-list-item-title>
         <v-list-item-subtitle class="text-caption wrap">
           <template v-if="w.duration_min">{{ mins(w.duration_min) }}</template>
+          <template v-if="w.sport === 'strength'"> · {{ w.blocks?.length ? 'with sets' : 'example only, no sets' }}</template>
           <template v-if="w.distance_m"> · {{ distance(w.distance_m, w.sport) }}</template>
           <template v-if="w.phases?.length"> · {{ w.phases.join(', ') }}</template>
           <template v-else> · any phase</template>
@@ -256,11 +275,19 @@ async function remove() {
               density="compact" variant="outlined" />
           </v-col>
 
+          <v-col v-if="isStrength" cols="12" class="mb-4">
+            <StrengthBlocks :blocks="editing.blocks" weight="share" />
+            <div class="text-caption text-medium-emphasis">
+              Weights are a share of each person's own max. Leave it empty for
+              lifts done by feel. Reps can be 8, 8-10, 10 ea or 30s.
+            </div>
+          </v-col>
           <v-col cols="12" md="7">
             <v-textarea
-              v-model="editing.description" label="Session" rows="10" auto-grow
+              v-model="editing.description" :label="isStrength ? 'Notes (optional with sets)' : 'Session'"
+              :rows="isStrength ? 4 : 10" auto-grow
               density="compact" variant="outlined" counter="3000"
-              :placeholder="'- 15 min easy warm-up\n- 5 × 4 min at threshold, 2 min easy between\n  - hold power steady, do not start hot\n- 10 min easy\n*Why: raises the ceiling for race pace.*'"
+              :placeholder="isStrength ? '- Brace before every rep\n- Stop a set if your back rounds' : '- 15 min easy warm-up\n- 5 × 4 min at threshold, 2 min easy between\n  - hold power steady, do not start hot\n- 10 min easy\n*Why: raises the ceiling for race pace.*'"
               hint="A markdown list: one '- ' line per step, details indented two spaces under the step, an optional *italic* closing line saying why."
               persistent-hint
             />
@@ -317,7 +344,7 @@ async function remove() {
         <v-spacer />
         <v-btn variant="text" size="small" @click="open = false">Cancel</v-btn>
         <v-btn color="primary" variant="flat" size="small" :loading="saving"
-          :disabled="!editing.title.trim() || !editing.description.trim()" @click="save">Save</v-btn>
+          :disabled="!editing.title.trim() || (!editing.description.trim() && !(isStrength && editing.blocks.length))" @click="save">Save</v-btn>
       </v-card-actions>
     </v-card>
   </v-dialog>

@@ -1,0 +1,13 @@
+{
+  "scenario": "lifter-ongoing-goal",
+  "cases": [
+    {"message": "Swap the step-ups for lunges please.", "expect": {"has": ["lunge"], "lacks": ["step-up"], "hours": [0.95, 1.05]}},
+    {"message": "I hate side planks, give me something else for core.", "expect": {"lacks": ["side plank"], "hours": [0.95, 1.05]}},
+    {"message": "The gym's cable machine is broken this week.", "expect": {"lacks": ["lat pulldown"], "hours": [0.95, 1.05]}},
+    {"message": "No barbell until Thursday, I only have dumbbells at home.", "expect": {"has": ["goblet squat"], "lacks": ["back squat"], "hours": [0.95, 1.05]}},
+    {"message": "Can Thursday be squats instead of deadlifts?", "expect": {"has": ["squat"], "hours": [0.95, 1.05]}},
+    {"message": "Swap the romanian deadlifts for lunges please.", "expect": {"unchanged": true}},
+    {"message": "Drop the last session.", "expect": {"free": ["2026-12-19"], "hours": [0.6, 0.95]}},
+    {"message": "Why am I doing calf raises?", "expect": {"unchanged": true}}
+  ]
+}

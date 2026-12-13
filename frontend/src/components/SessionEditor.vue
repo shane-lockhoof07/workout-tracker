@@ -2,7 +2,9 @@
 import { ref, computed, watch } from 'vue'
 import { useDisplay } from 'vuetify'
 import { api } from '../lib/api'
-import { sport, SPORTS, INTENSITIES, BLOCK_KINDS, venue, mins, weekdayName, dateLabel, distance, elevation, toYards, toMiles, fromYards, fromMiles } from '../lib/format'
+import { estimateMinutes } from '../lib/blocks'
+import StrengthBlocks from './StrengthBlocks.vue'
+import { sport, SPORTS, INTENSITIES, venue, mins, weekdayName, dateLabel, distance, elevation, toYards, toMiles, fromYards, fromMiles } from '../lib/format'
 
 // Full session editor: time, duration, sport, intensity, venue, and — for
 // strength — the block structure. Like every manual path it warns but never
@@ -82,76 +84,12 @@ const venueWarning = computed(() => {
   return v.poor_for.includes(character) ? v.note || 'Not ideal for this kind of session.' : null
 })
 
-// Supersets share their rest, so the estimate has to follow the structure —
-// that time saving is most of why people superset at all.
-const estimatedMinutes = computed(() => {
-  if (!blocks.value.length) return 0
-  let total = 0
-  for (const b of blocks.value) {
-    const rounds = b.rounds || 1
-    let work = 0
-    for (const e of b.exercises || []) {
-      const n = parseInt(String(e.reps).match(/\d+/)?.[0] ?? '8', 10)
-      work += (isNaN(n) || n > 50 ? 8 : n) * 3
-    }
-    const rest = b.rest_s || (b.kind === 'straight' ? 120 : 90)
-    total += b.kind === 'straight'
-      ? rounds * (work + rest * (b.exercises?.length || 1))
-      : rounds * (work + Math.max(0, ((b.exercises?.length || 1) - 1) * 15) + rest)
-  }
-  return Math.round((total + 600) / 60)
-})
+const estimatedMinutes = computed(() => estimateMinutes(blocks.value))
 
 watch(estimatedMinutes, (v) => {
   // Follow the structure unless the user has set a duration by hand.
   if (v > 0 && isStrength.value && !durationTouched.value) form.value.duration_min = v
 })
-
-function addBlock(kind) {
-  const n = blocks.value.length
-  const label = String.fromCharCode(65 + n)
-  blocks.value.push({
-    id: -Date.now(), kind, rounds: 3,
-    rest_s: kind === 'straight' ? 120 : 90,
-    label: kind === 'straight' ? label : `${label}1/${label}2`,
-    exercises: kind === 'straight'
-      ? [{ name: '', reps: '8', weight_lb: null }]
-      : [{ name: '', reps: '8', weight_lb: null }, { name: '', reps: '10', weight_lb: null }],
-  })
-}
-
-function addExercise(b) {
-  b.exercises.push({ name: '', reps: '10', weight_lb: null })
-  relabel(b)
-}
-function removeExercise(b, i) {
-  b.exercises.splice(i, 1)
-  if (!b.exercises.length) blocks.value.splice(blocks.value.indexOf(b), 1)
-  else relabel(b)
-}
-function removeBlock(i) { blocks.value.splice(i, 1) }
-
-// A block's label reflects how many exercises it pairs — B1/B2 becomes
-// B1/B2/B3 when a third is added.
-function relabel(b) {
-  const base = b.label.replace(/\d.*$/, '').charAt(0) || 'A'
-  b.label = b.exercises.length === 1
-    ? base
-    : b.exercises.map((_, i) => `${base}${i + 1}`).join('/')
-  if (b.exercises.length > 1 && b.kind === 'straight') b.kind = 'superset'
-  if (b.exercises.length === 1) b.kind = 'straight'
-}
-
-function changeKind(b, kind) {
-  b.kind = kind
-  if (kind === 'straight' && b.exercises.length > 1) {
-    b.exercises = b.exercises.slice(0, 1)
-  }
-  if (kind !== 'straight' && b.exercises.length === 1) {
-    b.exercises.push({ name: '', reps: '10', weight_lb: null })
-  }
-  relabel(b)
-}
 
 async function save() {
   saving.value = true
@@ -440,97 +378,7 @@ const sportOptions = Object.keys(SPORTS)
         <!-- Strength blocks -->
         <template v-if="isStrength">
           <v-divider class="my-4" />
-          <div class="d-flex align-center ga-2 mb-2">
-            <span class="text-caption font-weight-medium">Structure</span>
-            <v-chip v-if="estimatedMinutes" size="x-small" variant="tonal">
-              ~{{ estimatedMinutes }} min
-            </v-chip>
-            <v-spacer />
-            <v-btn
-              size="x-small" variant="tonal" prepend-icon="mdi-plus"
-              @click="addBlock('superset')"
-            >Superset</v-btn>
-            <v-btn
-              size="x-small" variant="text" prepend-icon="mdi-plus"
-              @click="addBlock('straight')"
-            >Straight set</v-btn>
-          </div>
-
-          <div v-for="(b, bi) in blocks" :key="b.id" class="block mb-3">
-            <div class="d-flex align-center ga-2 mb-2">
-              <v-chip
-                size="small" variant="flat"
-                :color="b.kind === 'straight' ? 'secondary' : 'primary'"
-                class="font-weight-bold"
-              >{{ b.label }}</v-chip>
-
-              <v-btn-toggle
-                :model-value="b.kind" density="compact" variant="outlined" divided mandatory
-                @update:model-value="k => changeKind(b, k)"
-              >
-                <v-btn
-                  v-for="(k, key) in BLOCK_KINDS" :key="key" :value="key"
-                  size="x-small"
-                >{{ k.short }}</v-btn>
-              </v-btn-toggle>
-
-              <v-spacer />
-              <v-text-field
-                v-model.number="b.rounds" label="rounds" type="number"
-                density="compact" variant="outlined" hide-details style="max-width: 84px"
-              />
-              <v-text-field
-                v-model.number="b.rest_s" label="rest (s)" type="number"
-                density="compact" variant="outlined" hide-details style="max-width: 92px"
-              />
-              <v-btn icon="mdi-delete-outline" size="x-small" variant="text" @click="removeBlock(bi)" />
-            </div>
-
-            <!-- Exercises. The bracket on the left is what makes a superset
-                 read as one unit rather than a list. -->
-            <div class="d-flex">
-              <div v-if="b.exercises.length > 1" class="bracket" />
-              <div class="flex-grow-1">
-                <div
-                  v-for="(e, ei) in b.exercises" :key="ei"
-                  class="d-flex align-center ga-2 mb-1"
-                >
-                  <span class="ex-label mono">
-                    {{ b.exercises.length > 1 ? `${b.label.split('/')[ei] || ''}` : b.label }}
-                  </span>
-                  <v-text-field
-                    v-model="e.name" placeholder="Exercise" density="compact"
-                    variant="outlined" hide-details
-                  />
-                  <v-text-field
-                    v-model="e.reps" label="reps" density="compact"
-                    variant="outlined" hide-details style="max-width: 84px"
-                  />
-                  <v-text-field
-                    v-model.number="e.weight_lb" label="lb" type="number"
-                    density="compact" variant="outlined" hide-details style="max-width: 84px"
-                  />
-                  <v-btn
-                    icon="mdi-close" size="x-small" variant="text"
-                    @click="removeExercise(b, ei)"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div class="d-flex align-center ga-2 mt-1">
-              <v-btn size="x-small" variant="text" prepend-icon="mdi-plus" @click="addExercise(b)">
-                Add exercise
-              </v-btn>
-              <span v-if="b.kind !== 'straight'" class="text-caption text-disabled">
-                No rest between exercises · {{ b.rest_s }}s after each round
-              </span>
-            </div>
-          </div>
-
-          <div v-if="!blocks.length" class="text-caption text-medium-emphasis py-2">
-            No structure yet. Add a superset or a straight set.
-          </div>
+          <StrengthBlocks :blocks="blocks" />
         </template>
 
         <!-- Result of the last save -->
@@ -669,27 +517,6 @@ const sportOptions = Object.keys(SPORTS)
 </template>
 
 <style scoped>
-.block {
-  background: rgba(255, 255, 255, 0.03);
-  border: 1px solid rgba(255, 255, 255, 0.07);
-  border-radius: 8px;
-  padding: 10px 12px;
-}
-/* The bracket is what visually binds a superset into one unit. */
-.bracket {
-  width: 10px;
-  margin-right: 8px;
-  border-left: 2px solid rgb(var(--v-theme-primary));
-  border-top: 2px solid rgb(var(--v-theme-primary));
-  border-bottom: 2px solid rgb(var(--v-theme-primary));
-  border-radius: 4px 0 0 4px;
-  opacity: 0.55;
-}
-.ex-label {
-  width: 26px;
-  font-size: 11px;
-  color: rgba(255, 255, 255, 0.5);
-}
 
 /* The recorded activity, set apart from the editable plan fields so it is
    obviously a record rather than something to change. */

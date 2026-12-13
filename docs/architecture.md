@@ -119,9 +119,11 @@ call to a model held for its nightly window is withdrawn at once.
    week. A pick that is not on the list is ignored. Without one, options take
    turns, and nothing from the last two weeks comes back while there is
    something else. The picks are stored on the session (`recipe`), so working it
-   out again gives the same workout. Strength workouts in the library are only
-   shown to the model as examples: their sets are free text, which the workout
-   screen cannot count off.
+   out again gives the same workout. A strength workout from the
+   library needs its sets entered (`blocks`) to be on the list, since the
+   workout screen counts them off. Its weights are shares of a max, worked out
+   for each athlete, and exercises the athlete always swaps are swapped. One
+   written as free text is only shown to the model as an example.
 4. `write.go` has the model add a title, a cue for each part and the reason
    for the session. A title or cue with a number the session does not have is
    dropped, so the model cannot change the work.
@@ -167,7 +169,10 @@ an event that is secondary for now is not judged as neglected.
 
 **Changing a week.** In the week dialog and the Replan chat, the model only
 reads the message, as a small set of changes (`adjust.go`): days off, a sport
-to avoid, more or less, a move. The athlete sees them in plain words and
+to avoid, more or less, a move. If it asks for something else inside a workout
+("swap the squats for lunges"), the model names the sessions, and a second
+short call (`/repick`) picks the replacement from each one's full menu, so only
+exercises and sets the app knows can come back. The athlete sees them in plain words and
 agrees before anything moves. Go then makes the change, and the model rewrites
 just the sessions whose work changed (`plan_chat.go`).
 
@@ -229,8 +234,8 @@ Admins keep a workout library (Admin > Workout library, table
 `workout_library`). For each week the API picks up to four entries whose
 sport is in play, whose phases include the week's, and whose tags best match
 the athlete's goals (`internal/library.go`), and sends them as
-`reference_workouts`: models of how to write a session, never a list to
-schedule.
+`reference_workouts`: models of how to write a session. The split planner can
+also use one whole, from a session's menu (above).
 
 ## Garmin
 

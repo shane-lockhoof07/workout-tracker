@@ -343,6 +343,14 @@ def choose(req: BriefRequest) -> dict[str, Any]:
                        "Choose for these sessions.", req, 300 + 120 * n)
 
 
+@app.post("/repick")
+def repick(req: BriefRequest) -> dict[str, Any]:
+    """Pick what a message changes inside some sessions."""
+    n = len(req.brief.get("sessions") or [])
+    return _split_call("chat", split.REPICK_SYSTEM, split.choose_schema(req.brief),
+                       "Pick what this message changes.", req, 200 + 80 * n)
+
+
 @app.post("/write")
 def write(req: BriefRequest) -> dict[str, Any]:
     """Write up sessions whose day, sport, length and intensity are fixed."""

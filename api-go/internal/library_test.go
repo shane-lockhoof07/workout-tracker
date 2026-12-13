@@ -196,3 +196,92 @@ func TestLibraryHandlers(t *testing.T) {
 		t.Errorf("not deleted: %+v", rows)
 	}
 }
+
+func gymWorkout() LibraryWorkout {
+	return LibraryWorkout{Sport: "strength", Title: "Squat and row", Intensity: "hard", Active: true, ID: 4, DurationMin: 55,
+		Description: "- Brace on every rep", Blocks: []StrengthBlock{
+			{Kind: "superset", Rounds: 5, RestS: 180, Exercises: []BlockExercise{{Name: " Back squat ", Reps: "5", Share: 0.75, WeightLb: 999, RPE: 9}}},
+			{Rounds: 3, RestS: 90, Exercises: []BlockExercise{{Name: "Goblet squat", Reps: "10 ea"}, {Name: "Barbell row", Reps: "8", Share: 0.6}}}}}
+}
+
+func TestLibrarySetsAreChecked(t *testing.T) {
+	in := gymWorkout()
+	in.Description, in.DurationMin = "", 0
+	w, err := normaliseWorkout(in)
+	if err != nil || w.DurationMin == 0 {
+		t.Fatalf("%v %+v", err, w)
+	}
+	if b := w.Blocks; b[0].Kind != "straight" || b[0].Label != "A" || b[1].Kind != "superset" || b[1].Label != "B1/B2" ||
+		b[0].Exercises[0].Name != "Back squat" || b[0].Exercises[0].WeightLb != 0 || b[0].Exercises[0].Share != 0.75 {
+		t.Errorf("%+v", b)
+	}
+	for name, spoil := range map[string]func(*LibraryWorkout){
+		"no name":   func(w *LibraryWorkout) { w.Blocks[0].Exercises[0].Name = " " },
+		"no reps":   func(w *LibraryWorkout) { w.Blocks[0].Exercises[0].Reps = "" },
+		"over max":  func(w *LibraryWorkout) { w.Blocks[0].Exercises[0].Share = 1.2 },
+		"no sets":   func(w *LibraryWorkout) { w.Blocks[0].Rounds = 0 },
+		"empty":     func(w *LibraryWorkout) { w.Blocks[0].Exercises = nil },
+		"long rest": func(w *LibraryWorkout) { w.Blocks[0].RestS = 9999 },
+	} {
+		bad := gymWorkout()
+		if spoil(&bad); true {
+			if _, err := normaliseWorkout(bad); err == nil {
+				t.Errorf("accepted: %s", name)
+			}
+		}
+	}
+	run := gymWorkout()
+	run.Sport = "run"
+	if w, err := normaliseWorkout(run); err != nil || w.Blocks != nil {
+		t.Errorf("a run kept sets: %v %+v", err, w.Blocks)
+	}
+}
+
+// Picked, it is this athlete's: their weights, and the exercise they always
+// swap to. Unpicked, the session is the app's own.
+func TestALibraryStrengthWorkoutIsUsedWhole(t *testing.T) {
+	w, err := normaliseWorkout(gymWorkout())
+	if err != nil {
+		t.Fatal(err)
+	}
+	b := structureBrief()
+	b.Library = []LibraryWorkout{w}
+	b.Performance = map[string]any{"strength_1rm": []map[string]any{{"lift": "Back Squat", "one_rm_lb": 300.0}}}
+	b.Training = &TrainingState{Swaps: map[string]LearnedSwap{"goblet squat": {"Goblet squat", "Leg press"}}}
+	s := PlannedSession{Sport: "strength", DurationMin: 60, Intensity: "hard", Key: true, Date: b.WeekStart}
+	writeTemplate(b, purposeMain, &s)
+	if s.Title != "Heavy back squat" || !strings.HasPrefix(s.Recipe, "session=own;main=") {
+		t.Fatalf("%s %s", s.Title, s.Recipe)
+	}
+	own := s
+	if !applyPicks(b, &s, []string{"session=library-4", "core=plank"}) || s.Recipe != "session=library-4" {
+		t.Fatalf("recipe %s", s.Recipe)
+	}
+	writeTemplate(b, purposeMain, &s)
+	e := s.Blocks[1].Exercises
+	if s.Title != "Squat and row" || s.Blocks[0].Exercises[0].WeightLb != 225 || s.Blocks[0].Exercises[0].Share != 0.75 ||
+		e[0].Name != "Leg press" || e[1].WeightLb != 0 || e[1].Share != 0 || !strings.Contains(e[1].Note, "60%") {
+		t.Errorf("%s %+v", s.Title, s.Blocks)
+	}
+	sum := 0
+	for _, p := range sessionParts(b, s) {
+		sum += p.Minutes
+	}
+	if sum != 60 || !strings.Contains(s.Description, "5 sets of back squat (5) at 225 lb (75% of your max), 180 s rest") ||
+		!strings.Contains(s.Description, "Brace on every rep") {
+		t.Errorf("%d min: %s", sum, s.Description)
+	}
+	if w.Blocks[0].Exercises[0].WeightLb != 0 || w.Blocks[1].Exercises[0].Name != "Goblet squat" {
+		t.Error("the library's own copy changed")
+	}
+	applyPicks(b, &s, []string{"session=own"})
+	writeTemplate(b, purposeMain, &s)
+	several := s
+	applyPicks(b, &several, []string{"core=made-up", "core=plank", "core=dead-bug"})
+	if picked(several.Recipe, "core") != "plank" {
+		t.Errorf("not the first of several: %s", several.Recipe)
+	}
+	if s.Description != own.Description {
+		t.Errorf("did not go back: %s", s.Description)
+	}
+}

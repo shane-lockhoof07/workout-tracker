@@ -49,6 +49,10 @@ type LibraryWorkout struct {
 	Tags []string `json:"tags,omitempty"`
 	// Notes is the coach's word on when to use it — shown to the model.
 	Notes string `json:"notes,omitempty"`
+	// Blocks are a strength workout's sets, which the workout screen counts
+	// off. Weights are shares of each athlete's own max, never pounds: the
+	// library is for everyone in the household.
+	Blocks []StrengthBlock `json:"blocks,omitempty"`
 	// Active entries are offered to the planner; inactive ones are kept but
 	// not used.
 	Active    bool   `json:"active"`
@@ -103,7 +107,7 @@ func normaliseWorkout(w LibraryWorkout) (LibraryWorkout, error) {
 		return w, errors.New("a title is required")
 	case len(w.Title) > maxLibraryTitle:
 		return w, fmt.Errorf("the title is longer than %d characters", maxLibraryTitle)
-	case w.Description == "":
+	case w.Description == "" && (w.Sport != "strength" || len(w.Blocks) == 0):
 		return w, errors.New("a description is required — it is the part the planner learns from")
 	case len(w.Description) > maxLibraryDescription:
 		return w, fmt.Errorf("the description is longer than %d characters", maxLibraryDescription)
@@ -113,6 +117,16 @@ func normaliseWorkout(w LibraryWorkout) (LibraryWorkout, error) {
 		return w, errors.New("duration must be between 0 and 1440 minutes")
 	case w.DistanceM < 0 || w.DistanceM > 500000:
 		return w, errors.New("distance is out of range")
+	}
+	if w.Sport != "strength" {
+		w.Blocks = nil
+	}
+	var err error
+	if w.Blocks, err = normaliseBlocks(w.Blocks); err != nil {
+		return w, err
+	}
+	if len(w.Blocks) > 0 && w.DurationMin == 0 {
+		w.DurationMin = EstimateBlockMinutes(w.Blocks)
 	}
 	if w.Intensity == "" {
 		w.Intensity = "moderate"
@@ -176,6 +190,49 @@ func pickReferenceWorkouts(lib []LibraryWorkout, b *WeekBrief, ev *Event) []map[
 		out = append(out, referenceWorkoutFacts(w))
 	}
 	return out
+}
+
+// normaliseBlocks validates a strength workout's sets and keeps only what the
+// editor can set.
+func normaliseBlocks(in []StrengthBlock) ([]StrengthBlock, error) {
+	if len(in) > 10 {
+		return nil, errors.New("at most 10 blocks")
+	}
+	var out []StrengthBlock
+	for _, b := range in {
+		nb := StrengthBlock{Kind: "straight", Rounds: b.Rounds, RestS: b.RestS, Note: oneLine(b.Note)}
+		for _, e := range b.Exercises {
+			ne := BlockExercise{Name: oneLine(e.Name), Reps: oneLine(e.Reps), Share: e.Share, Note: oneLine(e.Note)}
+			switch {
+			case ne.Name == "" || len(ne.Name) > 100:
+				return nil, errors.New("each exercise needs a name of up to 100 characters")
+			case ne.Reps == "" || len(ne.Reps) > 20:
+				return nil, fmt.Errorf("%s needs its reps, such as 8, 10 ea or 30s", ne.Name)
+			case ne.Share != 0 && (ne.Share < 0.3 || ne.Share > 1):
+				return nil, fmt.Errorf("%s: the share of the max must be between 30 and 100%%", ne.Name)
+			case len(ne.Note) > 200:
+				return nil, fmt.Errorf("%s: the note is longer than 200 characters", ne.Name)
+			}
+			nb.Exercises = append(nb.Exercises, ne)
+		}
+		switch n := len(nb.Exercises); {
+		case n == 0 || n > 6:
+			return nil, errors.New("each block needs 1 to 6 exercises")
+		case nb.Rounds < 1 || nb.Rounds > 10:
+			return nil, errors.New("each block needs 1 to 10 sets")
+		case nb.RestS < 0 || nb.RestS > 600:
+			return nil, errors.New("rest must be between 0 and 600 seconds")
+		case len(nb.Note) > 200:
+			return nil, errors.New("a block's note is longer than 200 characters")
+		case n > 1 && b.Kind == "circuit":
+			nb.Kind = "circuit"
+		case n > 1:
+			nb.Kind = "superset"
+		}
+		out = append(out, nb)
+	}
+	labelBlocks(out)
+	return out, nil
 }
 
 // suitableWorkouts are the active entries for this athlete's sports, phase
@@ -261,9 +318,12 @@ func referenceWorkoutFacts(w LibraryWorkout) map[string]any {
 	if len(desc) > referenceDescriptionChars {
 		desc = strings.TrimSpace(desc[:referenceDescriptionChars]) + " …"
 	}
+	for _, b := range w.Blocks {
+		desc += "\n- " + blockText(b, nil)
+	}
 	m := map[string]any{
 		"sport": w.Sport, "title": w.Title, "intensity": w.Intensity,
-		"description": desc,
+		"description": strings.TrimSpace(desc),
 	}
 	if w.DurationMin > 0 {
 		m["duration_min"] = w.DurationMin
