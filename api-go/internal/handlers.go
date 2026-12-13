@@ -108,9 +108,9 @@ type API struct {
 	// Predictions caches model reviews of race predictions, refreshed on the
 	// weekly assessment rather than on each page load.
 	Predictions *PredictionCache
-	// Usage carries the athlete a model call is being made for, so the
-	// planner client's usage hook can attribute the cost. See usage.go.
-	Usage usageContext
+	// Calls logs every model call with its prompt and reply (call_log.go).
+	// Nil without a database.
+	Calls CallStore
 	// RedactPII strips names and contact details before anything goes to a
 	// model provider. On by default; see redact.go for what it does and does
 	// not remove.
@@ -690,9 +690,11 @@ func (a *API) chat(w http.ResponseWriter, r *http.Request) {
 		req.Sessions = weekForRequest(a.sessionsLive(uid), req.WeekStart, a.S.Now())
 	}
 
+	call := callFor(r, uid)
+
 	// With the week laid out by Go, a message is read as changes to it and
 	// shown to the athlete before anything moves.
-	if a.SplitWeeks && a.Planner != nil && a.adjustChat(w, uid, req) {
+	if a.SplitWeeks && a.Planner != nil && a.adjustChat(w, call, req) {
 		return
 	}
 
@@ -715,7 +717,7 @@ func (a *API) chat(w http.ResponseWriter, r *http.Request) {
 				"readiness": ev.Overall.Score, "biggest_lever": ev.BiggestLever,
 			}
 		}
-		if r, err := a.Planner.Chat(safe.Message, safe.History, safe.Sessions, ctx); err == nil {
+		if r, err := a.Planner.For(call).Chat(safe.Message, safe.History, safe.Sessions, ctx); err == nil {
 			resp = *r
 		} else {
 			log.Printf("planner chat failed, using stub: %v", err)
@@ -1104,7 +1106,8 @@ func (a *API) readinessRaw(uid int) []EventReadiness {
 // cycle where the underlying numbers have just changed. Failures are logged and
 // skipped: an unreviewed prediction is the formula's answer, which is correct
 // on its own terms.
-func (a *API) refreshPredictionReviews(uid int) (int, float64) {
+func (a *API) refreshPredictionReviews(c Call) (int, float64) {
+	uid := c.UserID
 	if a.Planner == nil || a.Predictions == nil {
 		return 0, 0
 	}
@@ -1128,7 +1131,7 @@ func (a *API) refreshPredictionReviews(uid int) (int, float64) {
 		}
 		brief := BuildPredictionBrief(er, acts, tests, user, a.S.Now())
 		red := NewRedactor(a.S.Users(), uid, a.RedactPII)
-		rev, err := a.Planner.ReviewPredictions(red.RedactPredictionBrief(brief))
+		rev, err := a.Planner.For(c).ReviewPredictions(red.RedactPredictionBrief(brief))
 		if err != nil {
 			log.Printf("prediction review for event %d failed: %v", er.Event.ID, err)
 			continue
@@ -1438,7 +1441,7 @@ func (a *API) assessment(w http.ResponseWriter, r *http.Request) {
 // scheduler runs the same code.
 func (a *API) runAssessment(w http.ResponseWriter, r *http.Request) {
 	uid := userID(r)
-	out, err := a.assessAll(uid)
+	out, err := a.assessAll(callFor(r, uid))
 	if err != nil {
 		writeJSON(w, 500, map[string]string{"error": err.Error()})
 		return
@@ -1453,7 +1456,8 @@ func (a *API) runAssessment(w http.ResponseWriter, r *http.Request) {
 // Reconciling first is not optional: the assessment reasons about compliance,
 // and compliance is meaningless until activities have been matched to planned
 // sessions.
-func (a *API) assessAll(uid int) ([]ReadinessAssessment, error) {
+func (a *API) assessAll(c Call) ([]ReadinessAssessment, error) {
+	uid := c.UserID
 	now := a.S.Now()
 
 	// 1. Reconcile, so compliance is real.
@@ -1486,7 +1490,7 @@ func (a *API) assessAll(uid int) ([]ReadinessAssessment, error) {
 	// the inputs have just changed, and because the page is loaded many times
 	// a week while the numbers behind it move once. Failure is survivable:
 	// readiness falls back to the unadjusted formula output.
-	if n, cost := a.refreshPredictionReviews(uid); n > 0 {
+	if n, cost := a.refreshPredictionReviews(c); n > 0 {
 		log.Printf("reviewed predictions for %d event(s), $%.4f", n, cost)
 	}
 
@@ -1556,7 +1560,7 @@ func (a *API) assessAll(uid int) ([]ReadinessAssessment, error) {
 
 		var assessment ReadinessAssessment
 		if a.Planner != nil {
-			if r, err := a.Planner.Assess(outbound); err == nil {
+			if r, err := a.Planner.For(c).Assess(outbound); err == nil {
 				assessment = *r
 				assessment.EventID = ev.Event.ID
 				assessment.GeneratedAt = now.Format(time.RFC3339)
@@ -1581,7 +1585,7 @@ func (a *API) assessAll(uid int) ([]ReadinessAssessment, error) {
 	// 5. Having judged where they stand, decide whether the weeks still ahead
 	// should change. This is what closes the loop: the plan is written to the
 	// event up front, and corrects itself weekly rather than going stale.
-	if rev := a.reviseActivePlan(uid, out, compliance, briefByEvent, now); rev != nil && rev.NeedsRevision {
+	if rev := a.reviseActivePlan(c, out, compliance, briefByEvent, now); rev != nil && rev.NeedsRevision {
 		log.Printf("plan revision for user %d: %s (%d week(s) changed, %d regenerated)",
 			uid, rev.Severity, rev.Applied, rev.Regenerated)
 	}
@@ -1595,10 +1599,11 @@ func (a *API) assessAll(uid int) ([]ReadinessAssessment, error) {
 // Returns nil when there is nothing to review — no block, no planner, or an
 // event already passed. A failure here leaves the plan exactly as written,
 // which is always a safe outcome.
-func (a *API) reviseActivePlan(uid int, assessments []ReadinessAssessment,
+func (a *API) reviseActivePlan(c Call, assessments []ReadinessAssessment,
 	compliance []Compliance, briefs map[int]ReadinessBrief,
 	now time.Time) *PlanRevision {
 
+	uid := c.UserID
 	if a.Planner == nil {
 		return nil
 	}
@@ -1681,7 +1686,7 @@ func (a *API) reviseActivePlan(uid int, assessments []ReadinessAssessment,
 	brief.Priorities, brief.SeasonOutline = a.focusFor(uid, currentWeek)
 
 	red := NewRedactor(a.S.Users(), uid, a.RedactPII)
-	rev, err := a.Planner.RevisePlan(red.RedactRevisionBrief(brief))
+	rev, err := a.Planner.For(c).RevisePlan(red.RedactRevisionBrief(brief))
 	if err != nil {
 		log.Printf("plan revision failed for user %d, plan unchanged: %v", uid, err)
 		return nil
@@ -1729,7 +1734,7 @@ func (a *API) reviseActivePlan(uid int, assessments []ReadinessAssessment,
 	// bounded — a revision touching twenty weeks would be a redesign, and the
 	// prompt asks for the fewest weeks that address the situation.
 	if len(regen) > 0 {
-		rev.Regenerated = a.regenerateWeeks(uid, block, ev, regen, user, now)
+		rev.Regenerated = a.regenerateWeeks(c, block, ev, regen, user, now)
 	}
 	a.storeRevision(uid, rev)
 	return rev
@@ -1741,8 +1746,9 @@ func (a *API) reviseActivePlan(uid int, assessments []ReadinessAssessment,
 const maxRevisionRegenerations = 8
 
 // regenerateWeeks rewrites the sessions for the named weeks.
-func (a *API) regenerateWeeks(uid int, block *TrainingBlock, ev *Event,
+func (a *API) regenerateWeeks(c Call, block *TrainingBlock, ev *Event,
 	weeks []string, user User, now time.Time) int {
+	uid := c.UserID
 
 	if len(weeks) > maxRevisionRegenerations {
 		log.Printf("revision asked to regenerate %d weeks; capping at %d",
@@ -1780,7 +1786,7 @@ func (a *API) regenerateWeeks(uid int, block *TrainingBlock, ev *Event,
 		res, _ := a.GenerateOneWeek(GenerateWeekInput{
 			WeekStart: bw.WeekStart, User: user, Block: block, BlockWeek: bw,
 			Event: ev, Activities: acts, LastWeek: byWeek[prev], Existing: byWeek[bw.WeekStart],
-			Shifts: shifts, Blocks: calBlocks, Now: now,
+			Shifts: shifts, Blocks: calBlocks, Now: now, Call: c,
 		})
 		if len(res.Sessions) == 0 {
 			continue
@@ -2426,7 +2432,7 @@ func (a *API) blocks(w http.ResponseWriter, r *http.Request) {
 // it is however many weeks remain before the event.
 func (a *API) previewBlock(w http.ResponseWriter, r *http.Request) {
 	uid := userID(r)
-	block, err := a.buildBlockFor(uid, r.URL.Query().Get("event_id"),
+	block, err := a.buildBlockFor(callFor(r, uid), r.URL.Query().Get("event_id"),
 		r.URL.Query().Get("peak_hours"))
 	if err != nil {
 		writeJSON(w, 400, map[string]string{"error": err.Error()})
@@ -2475,7 +2481,7 @@ func (a *API) restartBlock(w http.ResponseWriter, r *http.Request) {
 			peak = fmt.Sprintf("%g", body.PeakHours)
 		}
 		var err error
-		block, err = a.buildBlockFor(uid, body.EventID, peak)
+		block, err = a.buildBlockFor(callFor(r, uid), body.EventID, peak)
 		if err != nil {
 			writeJSON(w, 400, map[string]string{"error": err.Error()})
 			return
@@ -2525,7 +2531,8 @@ func (a *API) restartBlock(w http.ResponseWriter, r *http.Request) {
 }
 
 // buildBlockFor resolves the event and volume, then lays out the weeks.
-func (a *API) buildBlockFor(uid int, eventIDStr, peakStr string) (TrainingBlock, error) {
+func (a *API) buildBlockFor(c Call, eventIDStr, peakStr string) (TrainingBlock, error) {
+	uid := c.UserID
 	var user User
 	for _, u := range a.S.Users() {
 		if u.ID == uid {
@@ -2676,7 +2683,7 @@ func (a *API) buildBlockFor(uid int, eventIDStr, peakStr string) (TrainingBlock,
 		return base, nil
 	}
 
-	designed, derr := a.designBlock(uid, user, ev, base, starting, peak, explicitPeak, acts)
+	designed, derr := a.designBlock(c, user, ev, base, starting, peak, explicitPeak, acts)
 	if derr != nil {
 		// A model failure is not a failure of the request: the periodised
 		// block is a correct answer, just a less tailored one.
@@ -2693,9 +2700,10 @@ func (a *API) buildBlockFor(uid int, eventIDStr, peakStr string) (TrainingBlock,
 // taper is shaped. Go then validates the ramp and taper, repairs anything
 // structurally malformed, and attaches the warnings — advisory, never
 // rejecting, the same contract as the sequence rules.
-func (a *API) designBlock(uid int, user User, ev *Event, base TrainingBlock,
+func (a *API) designBlock(c Call, user User, ev *Event, base TrainingBlock,
 	starting, peak float64, explicitPeak bool, acts []Activity) (TrainingBlock, error) {
 
+	uid := c.UserID
 	brief := map[string]any{
 		"weeks_available":      len(base.Weeks),
 		"start_week":           base.StartDate,
@@ -2828,7 +2836,7 @@ func (a *API) designBlock(uid int, user User, ev *Event, base TrainingBlock,
 	}
 
 	red := NewRedactor(a.S.Users(), uid, a.RedactPII)
-	design, err := a.Planner.DesignBlock(red.RedactMap(brief))
+	design, err := a.Planner.For(c).DesignBlock(red.RedactMap(brief))
 	if err != nil {
 		return base, err
 	}
@@ -3080,7 +3088,7 @@ func (a *API) onboardingChat(w http.ResponseWriter, r *http.Request) {
 		events = append(events, ev)
 	}
 
-	turn, err := a.Planner.Onboard(safeMsg, safeHist, profile, events)
+	turn, err := a.Planner.For(callFor(r, uid)).Onboard(safeMsg, safeHist, profile, events)
 	if err != nil {
 		log.Printf("planner onboarding failed, using stub: %v", err)
 		writeJSON(w, 200, StubOnboard(body.Message, body.History, profile))
@@ -4440,6 +4448,7 @@ func (a *API) generateWeek(w http.ResponseWriter, r *http.Request) {
 		}
 	} else {
 		brief := setup.brief
+		brief.Call = callFor(r, uid)
 		brief.AthleteRequest = strings.TrimSpace(body.Context)
 		// Proposing is the dialog: the athlete is there to answer. A commit
 		// without a proposal is a one-shot write, where nobody is.
@@ -4624,6 +4633,9 @@ func (a *API) finishProposal(uid int, setup *weekPlanSetup, sessions []PlannedSe
 
 // runWeekGeneration calls the planner, falling back to the built-in generator.
 func (a *API) runWeekGeneration(uid int, setup *weekPlanSetup, brief WeekBrief) *WeekResult {
+	if brief.Call.UserID == 0 {
+		brief.Call = NewCall(uid)
+	}
 	if a.Planner != nil {
 		red := NewRedactor(a.S.Users(), uid, a.RedactPII)
 		if setup.ev != nil && brief.Event != nil {
@@ -4652,7 +4664,7 @@ func (a *API) runWeekGeneration(uid int, setup *weekPlanSetup, brief WeekBrief) 
 			return res
 		}
 
-		res, gerr := a.Planner.GenerateWeek(brief)
+		res, gerr := a.Planner.For(brief.Call).GenerateWeek(brief)
 		if gerr != nil {
 			log.Printf("week generation failed, using the built-in generator: %v", gerr)
 			// Carry the reason out to the caller. The fallback keeps the app
@@ -5212,7 +5224,7 @@ func (a *API) decideRevision(w http.ResponseWriter, r *http.Request) {
 	block.Warnings = ValidateBlock(*block, ev, user)
 	a.S.SaveTrainingBlock(uid, *block)
 	if len(regen) > 0 && a.Planner != nil {
-		pending.Regenerated = a.regenerateWeeks(uid, block, ev, regen, user, now)
+		pending.Regenerated = a.regenerateWeeks(callFor(r, uid), block, ev, regen, user, now)
 	}
 	writeJSON(w, 200, map[string]any{
 		"applied": pending.Applied, "regenerated": pending.Regenerated,

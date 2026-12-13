@@ -104,6 +104,8 @@ type WeekBrief struct {
 	// Background marks a week written with nobody waiting for it, so its
 	// model calls queue behind the ones somebody is.
 	Background bool `json:"-"`
+	// Call is who the week's model calls are for (call_log.go).
+	Call Call `json:"-"`
 	// Answers are the athlete's replies to questions the planner asked on
 	// an earlier round, paired with the questions. They are as strong as
 	// AthleteRequest: the planner asked because it could not tell.
@@ -714,6 +716,9 @@ type GenerateWeekInput struct {
 	Shifts   map[string]Shift
 	Blocks   []CalendarBlock
 	Now      time.Time
+	// Call groups this week's model calls with a larger run's. Unset, the
+	// week is a run of its own.
+	Call Call
 }
 
 // GenerateOneWeek writes a single week, falling back to the built-in generator
@@ -757,6 +762,7 @@ func (a *API) GenerateOneWeek(in GenerateWeekInput) (*WeekResult, []string) {
 	}
 
 	brief.Background = true
+	brief.Call = in.Call
 	// The same path as the week dialog: the same planner, and the same
 	// correction pass.
 	setup := &weekPlanSetup{user: in.User, weekStart: in.WeekStart, weekEnd: weekEnd, block: in.Block,

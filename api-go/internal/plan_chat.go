@@ -91,7 +91,7 @@ func (w WeekAdjust) Describe(sessions []PlannedSession) []string {
 // readRequest reads a message about a week: the changes to its shape, then,
 // if it asks for other content in some sessions, which.
 func (a *API) readRequest(b WeekBrief, sessions []PlannedSession, msg string) (*WeekAdjust, error) {
-	adj, err := a.Planner.ReadRequest(adjustRequest(b, sessions, msg))
+	adj, err := a.Planner.For(b.Call).ReadRequest(adjustRequest(b, sessions, msg))
 	if err != nil {
 		return nil, err
 	}
@@ -114,7 +114,7 @@ func (a *API) readRequest(b WeekBrief, sessions []PlannedSession, msg string) (*
 	if len(req.Sessions) == 0 {
 		return adj, nil
 	}
-	res, err := a.Planner.Repick(req)
+	res, err := a.Planner.For(b.Call).Repick(req)
 	if err != nil { // the rest of what they asked still stands
 		log.Printf("choosing what to change in a workout failed: %v", err)
 		return adj, nil
@@ -242,7 +242,8 @@ func (a *API) ReadWeekRequest(uid int, setup *weekPlanSetup, brief WeekBrief) (*
 
 // adjustChat is the conversation's turn for a week laid out by Go. It
 // reports false when it cannot take the turn, and the older chat should.
-func (a *API) adjustChat(w http.ResponseWriter, uid int, req ChatRequest) bool {
+func (a *API) adjustChat(w http.ResponseWriter, c Call, req ChatRequest) bool {
+	uid := c.UserID
 	if len(req.Sessions) == 0 {
 		return false
 	}
@@ -271,6 +272,7 @@ func (a *API) adjustChat(w http.ResponseWriter, uid int, req ChatRequest) bool {
 	}
 	SortSessions(live) // the numbers the model was given
 	brief := setup.brief
+	brief.Call = c
 	brief.AthleteRequest = strings.TrimSpace(req.Message)
 	brief.PreviousProposal = live
 	reply := func(r ChatMessage, sessions []PlannedSession, extra ChatResponse) {

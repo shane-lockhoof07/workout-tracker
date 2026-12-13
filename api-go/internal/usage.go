@@ -2,46 +2,21 @@ package internal
 
 import (
 	"log"
-	"sync"
 	"workout-tracker/internal/ai"
 )
 
 // Recording what each model call cost.
 //
 // The planner client funnels every route through one method, so the hook lives
-// there — but that method does not know which athlete the call is for. Rather
-// than thread a user id through nine call signatures, the id is set on the API
-// for the duration of a request and read back by the hook.
-//
-// Guarded by a mutex because the scheduler runs syncs and assessments on its
-// own goroutine while HTTP handlers are serving. Without it two concurrent
-// calls would attribute each other's spend.
+// there. Who the call is for travels with it (Call, in call_log.go): it was
+// once a single value on the API, and two athletes' calls at the same moment
+// were counted against whichever of them had asked last.
 
-type usageContext struct {
-	mu     sync.Mutex
-	userID int
-}
-
-func (u *usageContext) set(uid int) {
-	u.mu.Lock()
-	u.userID = uid
-	u.mu.Unlock()
-}
-
-// Set attributes the next model calls to uid (for tests and tools).
-func (u *usageContext) Set(uid int) { u.set(uid) }
-
-func (u *usageContext) get() int {
-	u.mu.Lock()
-	defer u.mu.Unlock()
-	return u.userID
-}
-
-// recordPlannerUsage turns a planner response into a usage row.
+// RecordPlannerUsage turns a planner response into a usage row.
 //
 // Best-effort throughout: accounting must never fail the request that produced
 // it, and a response without cost fields is simply not recorded.
-func (a *API) RecordPlannerUsage(route string, raw map[string]any) {
+func (a *API) RecordPlannerUsage(c Call, route string, raw map[string]any) {
 	if a.S == nil || raw == nil {
 		return
 	}
@@ -71,7 +46,7 @@ func (a *API) RecordPlannerUsage(route string, raw map[string]any) {
 	}
 
 	u := ModelUsage{
-		UserID:       a.Usage.get(),
+		UserID:       c.UserID,
 		Route:        route,
 		Provider:     str("provider"),
 		Model:        str("model"),

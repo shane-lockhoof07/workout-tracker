@@ -26,6 +26,9 @@ and checks it against the user's monthly limit before the next one. Go
 computes every number in a brief and validates every answer; the model is
 never asked to do arithmetic.
 
+Every response, errors included, also carries a `call_log`: the prompt and each
+attempt with its raw reply, for the API to store. Nothing is kept here.
+
 Anthropic models that support it use the server-side refusal fallback, so a
 declined request is re-run on a fallback model instead of failing. A
 truncated answer is retried once with double the output budget.

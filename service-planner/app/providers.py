@@ -22,7 +22,7 @@ import json
 import logging
 import time
 from collections import OrderedDict
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, Callable
 
 log = logging.getLogger(__name__)
@@ -38,6 +38,10 @@ class ModelResult:
     cost_usd: float = 0.0
     latency_ms: int = 0
     stubbed: bool = False
+    # The model's text as it came back, before parsing.
+    raw: str = ""
+    # What was asked and every attempt at it, for the API to store (see call()).
+    log: dict[str, Any] | None = field(default=None, repr=False)
 
 
 # Indicative rates per million tokens, reported back for display. Go computes
@@ -60,7 +64,35 @@ def price(model: str, in_tok: int, out_tok: int) -> float:
     return round(in_tok / 1e6 * rates[0] + out_tok / 1e6 * rates[1], 6)
 
 
-class TruncatedResponse(RuntimeError):
+class ModelFailure(RuntimeError):
+    """A reply that cannot be used, carrying what did come back."""
+
+    def __init__(self, message: str, *, raw: str = "",
+                 input_tokens: int = 0, output_tokens: int = 0) -> None:
+        super().__init__(message)
+        self.raw = raw
+        self.input_tokens = input_tokens
+        self.output_tokens = output_tokens
+
+
+class CallFailed(RuntimeError):
+    """Every attempt failed. `log` is the same record a success returns."""
+
+    def __init__(self, message: str, log: dict[str, Any]) -> None:
+        super().__init__(message)
+        self.log = log
+
+
+def parse_reply(text: str, input_tokens: int, output_tokens: int) -> dict[str, Any]:
+    """The reply as JSON; a reply that is not JSON keeps its text in the error."""
+    try:
+        return json.loads(text)
+    except ValueError as e:
+        raise ModelFailure(f"reply is not valid JSON: {e}", raw=text,
+                           input_tokens=input_tokens, output_tokens=output_tokens) from e
+
+
+class TruncatedResponse(ModelFailure):
     """The model ran out of output budget mid-structure.
 
     Distinct from other failures because it is recoverable: the same request
@@ -245,7 +277,9 @@ class AnthropicProvider:
         if resp.stop_reason == "max_tokens":
             raise TruncatedResponse(
                 f"response hit the {max_tokens}-token limit and was truncated "
-                f"(used {resp.usage.output_tokens} output tokens)")
+                f"(used {resp.usage.output_tokens} output tokens)",
+                raw="".join(b.text for b in resp.content if getattr(b, "type", "") == "text"),
+                input_tokens=resp.usage.input_tokens, output_tokens=resp.usage.output_tokens)
 
         # The last text block: after a fallback, earlier blocks belong to the
         # model that declined.
@@ -257,8 +291,8 @@ class AnthropicProvider:
         served = getattr(resp, "model", None)
         served = served if isinstance(served, str) and served else model
         return ModelResult(
-            data=json.loads(text),
-            provider=self.name, model=served,
+            data=parse_reply(text, resp.usage.input_tokens, resp.usage.output_tokens),
+            raw=text, provider=self.name, model=served,
             input_tokens=resp.usage.input_tokens,
             output_tokens=resp.usage.output_tokens,
             cost_usd=price(served, resp.usage.input_tokens, resp.usage.output_tokens),
@@ -296,7 +330,7 @@ class GeminiProvider:
         in_tok = getattr(usage, "prompt_token_count", 0) or 0
         out_tok = getattr(usage, "candidates_token_count", 0) or 0
         return ModelResult(
-            data=json.loads(resp.text), provider=self.name, model=model,
+            data=parse_reply(resp.text, in_tok, out_tok), raw=resp.text, provider=self.name, model=model,
             input_tokens=in_tok, output_tokens=out_tok,
             latency_ms=int((time.time() - started) * 1000),
         )
@@ -343,10 +377,11 @@ class OpenAICompatibleProvider:
         if not text:
             raise RuntimeError("empty response from model")
         usage = resp.usage
+        in_tok = usage.prompt_tokens if usage else 0
+        out_tok = usage.completion_tokens if usage else 0
         return ModelResult(
-            data=json.loads(text), provider=self.name, model=model,
-            input_tokens=usage.prompt_tokens if usage else 0,
-            output_tokens=usage.completion_tokens if usage else 0,
+            data=parse_reply(text, in_tok, out_tok), raw=text, provider=self.name, model=model,
+            input_tokens=in_tok, output_tokens=out_tok,
             latency_ms=int((time.time() - started) * 1000),
         )
 
@@ -487,16 +522,18 @@ class OllamaProvider:
                 raise
             del body["think"]
             resp = send()
+        text = (resp.get("message") or {}).get("content") or ""
+        in_tok = int(resp.get("prompt_eval_count") or 0)
+        out_tok = int(resp.get("eval_count") or 0)
         if resp.get("done_reason") == "length":
             raise TruncatedResponse(
-                f"response hit the {max_tokens}-token limit and was truncated")
-        text = (resp.get("message") or {}).get("content") or ""
+                f"response hit the {max_tokens}-token limit and was truncated",
+                raw=text, input_tokens=in_tok, output_tokens=out_tok)
         if not text:
             raise RuntimeError("empty response from model")
         return ModelResult(
-            data=json.loads(text), provider=self.name, model=model,
-            input_tokens=int(resp.get("prompt_eval_count") or 0),
-            output_tokens=int(resp.get("eval_count") or 0),
+            data=parse_reply(text, in_tok, out_tok), raw=text, provider=self.name, model=model,
+            input_tokens=in_tok, output_tokens=out_tok,
             latency_ms=int((time.time() - started) * 1000),
         )
 
@@ -527,20 +564,41 @@ def parse_attempts(ai: dict[str, Any] | None) -> list[Spec]:
 
 def call(route: str, *, system: str, prompt: str, schema: dict[str, Any],
          max_tokens: int = 8000, ai: dict[str, Any] | None = None) -> ModelResult:
-    """Run the attempts in order: the route's provider, then its backup."""
+    """Run the attempts in order: the route's provider, then its backup.
+
+    The result's `log` (or CallFailed's) holds the prompt and every attempt,
+    failed ones included. It goes back to the API, which stores it; nothing is
+    kept here. It never holds a key: only the fields named below.
+    """
     attempts = parse_attempts(ai)
     errors: list[str] = []
+    tried: list[dict[str, Any]] = []
+    record = {"system": system, "prompt": prompt,
+              "schema": json.dumps(schema, ensure_ascii=False), "attempts": tried}
+
+    def note(spec: Spec, budget: int, started: float, **more: Any) -> None:
+        tried.append({"provider": spec.kind, "model": spec.model, "effort": spec.effort,
+                      "max_tokens": budget,
+                      "latency_ms": int((time.time() - started) * 1000)} | more)
+
     for spec in attempts:
         spec.route = route
         provider = PROVIDERS[spec.kind]
         budget = max_tokens
         for attempt in range(2):
+            started = time.time()
             try:
-                return provider.generate(
+                result = provider.generate(
                     system=system, prompt=prompt, schema=schema, model=spec.model,
                     effort=spec.effort, max_tokens=budget, fallback=spec.fallback, spec=spec,
                 )
+                note(spec, budget, started, ok=True, model=result.model, response=result.raw,
+                     input_tokens=result.input_tokens, output_tokens=result.output_tokens)
+                result.log = record
+                return result
             except TruncatedResponse as e:
+                note(spec, budget, started, ok=False, error=str(e), response=e.raw,
+                     input_tokens=e.input_tokens, output_tokens=e.output_tokens)
                 if attempt == 0:
                     budget = min(max_tokens * TRUNCATION_RETRY_MULTIPLE, MAX_OUTPUT_TOKENS)
                     log.warning("%s: %s truncated; retrying at %d tokens", route, spec, budget)
@@ -551,9 +609,14 @@ def call(route: str, *, system: str, prompt: str, schema: dict[str, Any],
                 # The type and message only: an SDK error can echo request
                 # details, never the key, but keep the log lean anyway.
                 log.warning("%s: %s failed: %s", route, spec, type(e).__name__)
+                note(spec, budget, started, ok=False,
+                     error=f"{type(e).__name__}: {str(e)[:300]}",
+                     response=getattr(e, "raw", ""),
+                     input_tokens=getattr(e, "input_tokens", 0),
+                     output_tokens=getattr(e, "output_tokens", 0))
                 errors.append(f"{spec.kind}/{spec.model}: {type(e).__name__}: {str(e)[:300]}")
                 break
-    raise RuntimeError("; ".join(errors))
+    raise CallFailed("; ".join(errors), record)
 
 
 def meta(result: ModelResult) -> dict[str, Any]:
@@ -563,4 +626,6 @@ def meta(result: ModelResult) -> dict[str, Any]:
         "input_tokens": result.input_tokens, "output_tokens": result.output_tokens,
         "cost_usd": result.cost_usd, "latency_ms": result.latency_ms,
         "stubbed": False,
+        # For the API's call log; it takes this off before using the answer.
+        **({"call_log": result.log} if result.log else {}),
     }

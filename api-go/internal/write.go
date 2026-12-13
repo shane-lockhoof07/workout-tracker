@@ -87,7 +87,7 @@ func (a *API) WriteSessions(b WeekBrief, sessions []PlannedSession, idx []int) (
 	for i := range req.Sessions {
 		at[i], req.Sessions[i].N = req.Sessions[i].N-1, i+1
 	}
-	res, err := a.Planner.WriteWeek(req, b.Background)
+	res, err := a.Planner.For(b.Call).WriteWeek(req, b.Background)
 	if err != nil {
 		return nil, len(req.Sessions), err
 	}
@@ -272,7 +272,7 @@ func (a *API) ChooseWorkouts(b WeekBrief, sessions []PlannedSession, idx []int) 
 			req.Lifts = append(req.Lifts, l.name+": weight "+l.state.Note)
 		}
 	}
-	res, err := a.Planner.ChooseWorkouts(req, b.Background)
+	res, err := a.Planner.For(b.Call).ChooseWorkouts(req, b.Background)
 	if err != nil {
 		return 0, err
 	}

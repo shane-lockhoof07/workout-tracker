@@ -186,11 +186,6 @@ func (s *Scheduler) RunDaily(uid int, now time.Time) {
 		}
 	}()
 
-	// Scheduled work has no HTTP request to attribute its spend, so it says
-	// who it is for directly. Assessments run on Opus, per event, weekly —
-	// not a rounding error.
-	s.api.Usage.set(uid)
-
 	log.Printf("scheduler: daily run starting for user %d", uid)
 	syncRun := s.runSync(uid)
 	s.record(syncRun)
@@ -259,7 +254,7 @@ func (s *Scheduler) runSync(uid int) JobRun {
 func (s *Scheduler) runAssessment(uid int) JobRun {
 	run := JobRun{Job: "readiness_assessment", UserID: uid, StartedAt: time.Now()}
 
-	assessments, err := s.api.assessAll(uid)
+	assessments, err := s.api.assessAll(NewCall(uid))
 	run.FinishedAt = time.Now()
 	if err != nil {
 		run.Err = err.Error()

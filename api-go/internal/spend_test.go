@@ -67,10 +67,9 @@ func (r *recordingStore) Usage(uid, limit int) []ModelUsage {
 func TestEveryPricedCallIsRecorded(t *testing.T) {
 	st := &recordingStore{}
 	a := &API{S: st}
-	a.Usage.set(2)
 
 	// The shape a planner response has, whatever the route.
-	a.RecordPlannerUsage("onboard", map[string]any{
+	a.RecordPlannerUsage(Call{UserID: 2}, "onboard", map[string]any{
 		"provider": "anthropic", "model": "claude-opus-5",
 		"input_tokens": float64(12000), "output_tokens": float64(20000),
 		"cost_usd": 0.56, "latency_ms": float64(41000),
@@ -96,9 +95,8 @@ func TestEveryPricedCallIsRecorded(t *testing.T) {
 func TestStubbedCallsAreRecordedAtZero(t *testing.T) {
 	st := &recordingStore{}
 	a := &API{S: st}
-	a.Usage.set(1)
 
-	a.RecordPlannerUsage("week", map[string]any{"cost_usd": 0.0, "stubbed": true})
+	a.RecordPlannerUsage(Call{UserID: 1}, "week", map[string]any{"cost_usd": 0.0, "stubbed": true})
 
 	if len(st.recorded) != 1 {
 		t.Fatalf("a stubbed call should still be counted: %v", st.recorded)
@@ -112,9 +110,8 @@ func TestStubbedCallsAreRecordedAtZero(t *testing.T) {
 func TestResponsesWithoutCostAreNotRecorded(t *testing.T) {
 	st := &recordingStore{}
 	a := &API{S: st}
-	a.Usage.set(1)
 
-	a.RecordPlannerUsage("health", map[string]any{"status": "ok"})
+	a.RecordPlannerUsage(Call{UserID: 1}, "health", map[string]any{"status": "ok"})
 
 	if len(st.recorded) != 0 {
 		t.Errorf("nothing priced happened, got %v", st.recorded)
@@ -126,10 +123,8 @@ func TestUsageAttributionFollowsTheAthlete(t *testing.T) {
 	st := &recordingStore{}
 	a := &API{S: st}
 
-	a.Usage.set(1)
-	a.RecordPlannerUsage("week", map[string]any{"cost_usd": 0.11, "model": "claude-sonnet-5"})
-	a.Usage.set(2)
-	a.RecordPlannerUsage("week", map[string]any{"cost_usd": 0.09, "model": "claude-sonnet-5"})
+	a.RecordPlannerUsage(Call{UserID: 1}, "week", map[string]any{"cost_usd": 0.11, "model": "claude-sonnet-5"})
+	a.RecordPlannerUsage(Call{UserID: 2}, "week", map[string]any{"cost_usd": 0.09, "model": "claude-sonnet-5"})
 
 	if n := len(st.Usage(1, 0)); n != 1 {
 		t.Errorf("user 1 should own exactly one call, got %d", n)

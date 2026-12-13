@@ -18,7 +18,7 @@ import (
 
 // ResolveAI is the planner client's Resolve hook: the attempts for a route,
 // for the athlete the call is attributed to, after the spend check.
-func (a *API) ResolveAI(route string) (any, error) {
+func (a *API) ResolveAI(c Call, route string) (any, error) {
 	if a.AI == nil {
 		return nil, ai.ErrNotConfigured
 	}
@@ -30,7 +30,7 @@ func (a *API) ResolveAI(route string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	if uid := a.Usage.get(); uid != 0 {
+	if uid := c.UserID; uid != 0 {
 		if err := a.AI.CheckSpend(ctx, uid); errors.Is(err, ai.ErrOverLimit) {
 			// Local models are free: the limit stops only the paid attempts.
 			specs = slices.DeleteFunc(specs, func(s ai.Spec) bool { return s.Kind != ai.KindOllama })
@@ -318,8 +318,7 @@ func (a *API) aiTestProvider(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Billed to the admin who pressed the button.
-	a.Usage.set(caller(r).ID)
-	out, err := a.Planner.Test(map[string]any{"attempts": []ai.Spec{spec}})
+	out, err := a.Planner.For(callFor(r, caller(r).ID)).Test(map[string]any{"attempts": []ai.Spec{spec}})
 	a.audit(r, "ai.provider_tested", "ai_provider", strconv.Itoa(p.ID), map[string]any{"model": in.Model, "ok": err == nil})
 	if err != nil {
 		writeJSON(w, http.StatusOK, map[string]any{"ok": false, "error": err.Error()})

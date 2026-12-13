@@ -152,6 +152,7 @@ func serve() {
 		AI:          aiStore(store),
 		Library:     libraryStore(store),
 		Workouts:    workoutStore(store),
+		Calls:       callStore(store),
 	}
 	// Go lays out each week and the model writes it up (internal/structure.go,
 	// internal/write.go). PLANNER_MODE=full has the model write whole weeks,
@@ -172,6 +173,7 @@ func serve() {
 		// that produce a saved artefact were accounted for, and the most
 		// expensive one — the multi-turn onboarding chat — produced none.
 		api.Planner.OnUsage = api.RecordPlannerUsage
+		api.Planner.OnCall = api.RecordCalls
 		api.Planner.Resolve = api.ResolveAI
 		if _, err := api.Planner.Health(); err != nil {
 			log.Printf("planner at %s not reachable yet: %v", url, err)
@@ -259,6 +261,9 @@ func serve() {
 	}
 	if pg, ok := authStore.(*db.AuthStore); ok {
 		go cleanSessions(pg, api.Auth.IdleTTL)
+	}
+	if api.Calls != nil {
+		go cleanCalls(api.Calls)
 	}
 	handler := api.Routes()
 
@@ -378,6 +383,26 @@ func workoutStore(store internal.Store) internal.WorkoutStore {
 		return &db.Workouts{DB: pg.Conn()}
 	}
 	return internal.NewMemWorkouts()
+}
+
+// callStore is where model calls are logged: only in Postgres.
+func callStore(store internal.Store) internal.CallStore {
+	if pg, ok := store.(*db.Store); ok {
+		return &db.Calls{DB: pg.Conn()}
+	}
+	return nil
+}
+
+// cleanCalls deletes logged model calls past their retention once a day.
+func cleanCalls(store internal.CallStore) {
+	for {
+		if n, err := store.PruneCalls(context.Background(), time.Now().Add(-internal.CallRetention)); err != nil {
+			log.Printf("call log: pruning: %v", err)
+		} else if n > 0 {
+			log.Printf("call log: removed %d old call(s)", n)
+		}
+		time.Sleep(24 * time.Hour)
+	}
 }
 
 // cleanSessions deletes expired sessions once a day.

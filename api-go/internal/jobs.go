@@ -126,6 +126,12 @@ func newJobID() string {
 // for — the same model call.
 func (r *JobRunner) Start(uid int, kind, key string, request []byte,
 	fn func() (int, []byte)) AIJob {
+	return r.start(uid, kind, key, request, func(string) (int, []byte) { return fn() })
+}
+
+// start is Start for work that needs the id of the job it runs as.
+func (r *JobRunner) start(uid int, kind, key string, request []byte,
+	fn func(id string) (int, []byte)) AIJob {
 
 	r.mu.Lock()
 	if cur, ok := r.latestLocked(uid, kind, key); ok && cur.Status == JobRunning {
@@ -151,7 +157,7 @@ func (r *JobRunner) Start(uid int, kind, key string, request []byte,
 				r.finish(j.ID, 500, nil, fmt.Sprintf("internal error: %v", rec))
 			}
 		}()
-		code, body := fn()
+		code, body := fn(j.ID)
 		r.finish(j.ID, code, body, "")
 	}()
 	return snapshot
@@ -318,10 +324,9 @@ func (a *API) durable(kind string, keyOf func(r *http.Request, body []byte) stri
 		q.Del("async")
 		req.URL.RawQuery = q.Encode()
 
-		job := a.Jobs.Start(uid, kind, key, body, func() (int, []byte) {
-			// Bill the model calls this job makes to the right athlete; the
-			// request that set it has long since returned.
-			a.Usage.set(uid)
+		job := a.Jobs.start(uid, kind, key, body, func(id string) (int, []byte) {
+			// The model calls it makes are logged under the job's id.
+			req = req.WithContext(context.WithValue(req.Context(), traceKey{}, id))
 			req.Body = io.NopCloser(bytes.NewReader(body))
 			rec := &jobRecorder{header: http.Header{}}
 			h(rec, req)
