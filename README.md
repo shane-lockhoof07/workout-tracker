@@ -39,7 +39,7 @@ A demo on generated data (two athletes, three years of history), nothing to
 set up:
 
 ```bash
-docker compose -f compose.demo.yaml up --build
+docker compose -f compose.demo.yaml up
 # http://localhost:8080/workouts/  (the sign-in page shows the demo accounts)
 ```
 
@@ -47,13 +47,39 @@ The whole app, with Postgres and the Garmin and model services:
 
 ```bash
 cp .env.example .env            # two database passwords, WT_MASTER_KEYS
-docker compose up --build
+docker compose up -d            # add --build to run this checkout instead of a release
 docker compose exec api /api create-user --username you --name "You" --admin
 # http://localhost:8080/workouts/
 ```
 
 Then add the others under Admin > Users, an AI provider under Admin > AI, and
 each person connects their own Garmin account from the top bar.
+
+## Update
+
+Each [release](https://github.com/shane-lockhoof07/workout-tracker/releases) comes as four
+images for PCs and ARM boards: `workout-api`, `workout-garmin`, `workout-planner` and
+`workout-web`, always used at the same version.
+
+Admin > Updates shows the version that runs. With an
+[app-updater](https://github.com/shane-lockhoof07/updater) set up (Kubernetes), it also shows
+whether there is a newer one, with a button to install it: it dumps the database first and puts
+the old version back if the new one isn't healthy. The button needs `WORKOUT_UPDATER_URL` and
+`WORKOUT_UPDATER_TOKEN` (Secret `workout-updater`).
+
+By hand, back up first, then:
+
+- Docker Compose: `git pull`, set `WORKOUT_VERSION` in `.env`, `docker compose up -d`.
+- Kubernetes: see [deploy/README.md](deploy/README.md#updates).
+
+The version before also runs on a database the new one has changed, so you can go back one
+release.
+
+To back up with Compose (and keep your `.env`, it holds the master key):
+
+```bash
+docker compose exec -T postgres pg_dump -U workout -d workout_tracker -Fc > workout_tracker.dump
+```
 
 ## How it is built
 

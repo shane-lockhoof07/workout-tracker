@@ -43,7 +43,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: api
-          image: localhost:32000/workout-api:latest
+          image: ghcr.io/shane-lockhoof07/workout-api:latest
           args: ["serve"]
           securityContext:
             allowPrivilegeEscalation: false
@@ -99,7 +99,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: web
-          image: localhost:32000/workout-web:latest
+          image: ghcr.io/shane-lockhoof07/workout-web:latest
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true

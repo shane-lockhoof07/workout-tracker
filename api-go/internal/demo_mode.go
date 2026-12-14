@@ -38,6 +38,7 @@ var demoBlocked = map[string]bool{
 	"POST /api/admin/users":               true,
 	"PATCH /api/admin/users/{id}":         true,
 	"POST /api/admin/users/{id}/password": true,
+	"POST /api/admin/update":              true,
 	"POST /api/devices":                   true,
 	"POST /api/app-tokens":                true,
 	"/api/garmin/login":                   true,

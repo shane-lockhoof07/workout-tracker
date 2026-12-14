@@ -30,7 +30,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: web
-          image: localhost:32000/workout-web:latest
+          image: ghcr.io/shane-lockhoof07/workout-web:latest
           imagePullPolicy: Always
           ports:
             - containerPort: 8080

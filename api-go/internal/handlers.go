@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 	"workout-tracker/internal/ai"
+	"workout-tracker/internal/updater"
 )
 
 // Store is the interface the handlers need. In the demo it is backed by
@@ -131,6 +132,8 @@ type API struct {
 	Scheduler *Scheduler
 	// Auth is sign-in: accounts, sessions, limits. See authz.go.
 	Auth *AuthConfig
+	// Updates shows the version and installs newer ones (update.go).
+	Updates *updater.Service
 	// Demo is set in public demo mode (see demo_mode.go).
 	Demo *DemoConfig
 	// AI holds the AI settings (providers, keys, routes, spend limits). Nil

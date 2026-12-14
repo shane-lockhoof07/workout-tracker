@@ -38,7 +38,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: garmin
-          image: localhost:32000/workout-garmin:latest
+          image: ghcr.io/shane-lockhoof07/workout-garmin:latest
           imagePullPolicy: Always
           ports:
             - containerPort: 8000
@@ -106,7 +106,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: planner
-          image: localhost:32000/workout-planner:latest
+          image: ghcr.io/shane-lockhoof07/workout-planner:latest
           imagePullPolicy: Always
           ports:
             - containerPort: 8000

@@ -39,7 +39,7 @@ spec:
         seccompProfile: { type: RuntimeDefault }
       containers:
         - name: api
-          image: localhost:32000/workout-api:latest
+          image: ghcr.io/shane-lockhoof07/workout-api:latest
           imagePullPolicy: Always
           args: ["serve"]
           ports:
@@ -49,6 +49,10 @@ spec:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities: { drop: ["ALL"] }
+          # WORKOUT_UPDATER_URL and WORKOUT_UPDATER_TOKEN, for the Update
+          # button (github.com/shane-lockhoof07/updater). Optional.
+          envFrom:
+            - secretRef: { name: workout-updater, optional: true }
           env:
             - name: DATABASE_URL
               valueFrom:
