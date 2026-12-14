@@ -1,12 +1,13 @@
 # A demo on generated data: two athletes with three years of history, the
 # deterministic planner instead of a model, nothing persisted.
 #
-#   docker compose -f compose.demo.yaml up --build
+#   docker compose -f compose.demo.yaml up
 #   open http://localhost:8080/workouts/   (the sign-in page shows the accounts)
 name: workout-tracker-demo
 
 services:
   api:
+    image: ghcr.io/shane-lockhoof07/workout-api:${WORKOUT_VERSION:-latest}
     build: ./api-go
     read_only: true
     tmpfs: [/tmp]
@@ -18,6 +19,7 @@ services:
       INTAKE_ADDR: "off"
 
   web:
+    image: ghcr.io/shane-lockhoof07/workout-web:${WORKOUT_VERSION:-latest}
     build: ./frontend
     read_only: true
     tmpfs: [/tmp]

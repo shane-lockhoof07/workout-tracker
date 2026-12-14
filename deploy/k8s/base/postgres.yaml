@@ -152,7 +152,15 @@ spec:
                 - /bin/sh
                 - -euc
                 - |
-                  out="/backup/workout_tracker-$(date +%Y-%m-%d).dump"
+                  # BACKUP_TAG=pre-v1.2.0 (a dump before an update) has its
+                  # own name and count, so it never replaces a nightly one.
+                  tag="${BACKUP_TAG:-}"
+                  case "$tag" in
+                    "") out="/backup/workout_tracker-$(date +%Y-%m-%d).dump" ;;
+                    *[!A-Za-z0-9.-]*) echo "bad BACKUP_TAG" >&2; exit 1 ;;
+                    pre-?*) out="/backup/workout_tracker-$tag-$(date +%Y%m%dT%H%M%S).dump" ;;
+                    *) echo "bad BACKUP_TAG" >&2; exit 1 ;;
+                  esac
                   # A new pod's network policy takes a moment to apply, and
                   # until then Postgres refuses it. Wait up to a minute.
                   i=0
@@ -170,7 +178,11 @@ spec:
                   pg_dump -h postgres -U workout -d workout_tracker -Fc -f "$out.tmp"
                   pg_restore --list "$out.tmp" >/dev/null
                   mv "$out.tmp" "$out"
-                  ls -1t /backup/workout_tracker-*.dump | tail -n +15 | xargs -r rm -f
+                  if [ -n "$tag" ]; then
+                    ls -1t /backup/workout_tracker-pre-*.dump | tail -n +6 | xargs -r rm -f
+                  else
+                    ls -1t /backup/workout_tracker-[0-9]*.dump | tail -n +15 | xargs -r rm -f
+                  fi
                   ls -l /backup
               env:
                 - name: PGPASSWORD

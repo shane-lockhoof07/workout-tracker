@@ -1,8 +1,7 @@
 # Deploying
 
 Written for a single-node k3s cluster (Traefik ingress, the local-path
-storage class, a registry on `localhost:32000`), but the manifests are plain
-Kubernetes. To try it on one machine first, use Docker Compose (see the main
+storage class), but the manifests are plain Kubernetes. To try it on one machine first, use Docker Compose (see the main
 README).
 
 ## Layout
@@ -12,7 +11,7 @@ deploy/k8s/base/         the app: namespace, Postgres, API, services, web,
                          ingress, NetworkPolicies, nightly dump
 deploy/k8s/demo/         a public demo on generated data, own namespace
 deploy/k8s/secrets.example.yaml
-deploy/k8s-update.sh     build, push, apply, restart
+deploy/k8s-update.sh     apply the manifests and run a released version
 ```
 
 Keep your hostname and storage choices in an overlay outside this repository:
@@ -40,7 +39,8 @@ again.
    encrypted with sops in your overlay repository).
 2. **Deploy.**
    ```bash
-   deploy/k8s-update.sh --overlay ../my-overlay
+   git checkout v1.0.0
+   deploy/k8s-update.sh --version v1.0.0 --overlay ../my-overlay
    ```
 3. **The first administrator.**
    ```bash
@@ -65,10 +65,24 @@ Withings never needs to reach the app.
 
 ## Updates
 
+With [app-updater](https://github.com/shane-lockhoof07/updater) in the cluster,
+use the button in Admin > Updates. It needs Secret `workout-updater` with
+`WORKOUT_UPDATER_URL` and `WORKOUT_UPDATER_TOKEN`, and in your overlay a
+NetworkPolicy that lets the `api` pod reach it. List the Deployments `api`,
+`garmin`, `planner` and `web`, and `db-backup` as `backup_cronjob`.
+
+By hand:
+
 ```bash
-deploy/k8s-update.sh --overlay ../my-overlay              # everything
-deploy/k8s-update.sh --overlay ../my-overlay --only api   # one component
+kubectl -n workout-tracker create job --from=cronjob/db-backup before-update   # wait for it
+git fetch --tags && git checkout v1.1.0
+deploy/k8s-update.sh --version v1.1.0 --overlay ../my-overlay
 ```
+
+Without `--version` the script applies the manifests and keeps the version
+that runs. Set `WORKOUT_UPDATE_COMMAND` on the API to your own command
+(`{version}` is filled in) and the Updates tab shows it when a release can't be
+installed with the button.
 
 Migrations run when the API starts, each in a transaction; a failed one stops
 the API rather than serve a half-migrated database.
@@ -91,7 +105,8 @@ create a token for it under Account > Connected apps.
 ## Backups and restore
 
 The `db-backup` CronJob writes `workout_tracker-<date>.dump` to the storage
-volume's `_db/` directory at 04:30 and keeps 14. Restore one into an empty
+volume's `_db/` directory at 04:30 and keeps 14 (plus the 5 newest made before
+updates). Restore one into an empty
 database:
 
 ```bash

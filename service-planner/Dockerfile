@@ -9,5 +9,7 @@ COPY app ./app
 # Non-root, read-only root filesystem in Kubernetes: no bytecode files.
 USER 65532:65532
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 HOME=/tmp
+ARG VERSION=dev
+ENV APP_VERSION=${VERSION}
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--no-server-header"]

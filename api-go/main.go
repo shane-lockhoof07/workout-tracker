@@ -28,7 +28,11 @@ import (
 	"workout-tracker/internal/auth"
 	"workout-tracker/internal/crypto"
 	"workout-tracker/internal/db"
+	"workout-tracker/internal/updater"
 )
+
+// version is set when a release is built (-ldflags "-X main.version=v1.2.3").
+var version = "dev"
 
 func main() {
 	if len(os.Args) > 1 {
@@ -44,6 +48,9 @@ func runCommand(name string, args []string) int {
 	switch name {
 	case "serve":
 		serve()
+		return 0
+	case "version":
+		fmt.Println(version)
 		return 0
 	case "verify":
 		// Compares two databases table by table: exact row counts plus a
@@ -99,7 +106,7 @@ func runCommand(name string, args []string) int {
 	case "create-user", "set-password", "set-admin":
 		return accountCommand(name, args)
 	default:
-		log.Printf("unknown command %q (commands: serve, verify, create-user, set-password, set-admin, new-master-key, reencrypt)", name)
+		log.Printf("unknown command %q (commands: serve, version, verify, create-user, set-password, set-admin, new-master-key, reencrypt)", name)
 		return 2
 	}
 }
@@ -265,13 +272,19 @@ func serve() {
 	if api.Calls != nil {
 		go cleanCalls(api.Calls)
 	}
+	api.Updates = &updater.Service{Version: version, Command: os.Getenv("WORKOUT_UPDATE_COMMAND"), BacksUp: true,
+		Releases: "https://github.com/shane-lockhoof07/workout-tracker/releases",
+		Guide:    "https://github.com/shane-lockhoof07/workout-tracker#update"}
+	if u, t := os.Getenv("WORKOUT_UPDATER_URL"), os.Getenv("WORKOUT_UPDATER_TOKEN"); u != "" && t != "" && api.Demo == nil {
+		api.Updates.Client = updater.New(u, t)
+	}
 	handler := api.Routes()
 
 	storage := "in-memory demo data"
 	if db.DSN() != "" {
 		storage = "postgres"
 	}
-	log.Printf("listening on :%s (%s)", port, storage)
+	log.Printf("%s listening on :%s (%s)", version, port, storage)
 	// The intake port: device posts (the coaster) and the connected apps'
 	// feed, each with its own tokens. Never routed by the
 	// ingress; INTAKE_ADDR=off turns it off.

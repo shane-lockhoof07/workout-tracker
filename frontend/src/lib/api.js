@@ -194,6 +194,8 @@ export const api = {
   adminResetPassword: (id, password) =>
     http.post(`/admin/users/${id}/password`, { password }).then(r => r.data),
   adminAudit: (limit = 200) => http.get('/admin/audit', { params: { limit } }).then(r => r.data),
+  updateStatus: () => http.get('/admin/update').then(r => r.data),
+  startUpdate: (to) => http.post('/admin/update', { to }).then(r => r.data),
   aiSettings: () => http.get('/admin/ai').then(r => r.data),
   // The coach's workout library, offered to the week planner as examples.
   libraryList: () => http.get('/admin/library').then(r => r.data),

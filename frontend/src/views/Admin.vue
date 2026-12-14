@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { api, errorText, me, users as householdUsers } from '../lib/api'
 import WorkoutLibrary from '../components/WorkoutLibrary.vue'
+import UpdatePanel from '../components/UpdatePanel.vue'
 
 // Administration: accounts, AI settings, the workout library, and the audit log. The server
 // refuses all of it to non-admins; the menu entry is hidden for them too.
@@ -147,6 +148,7 @@ const fmt = (d) => d ? new Date(d).toLocaleString() : '—'
         <v-tab value="ai">AI</v-tab>
         <v-tab value="library">Workout library</v-tab>
         <v-tab value="audit" @click="loadAudit">Audit log</v-tab>
+        <v-tab value="update">Updates</v-tab>
       </v-tabs>
       <v-alert v-if="error" type="error" variant="tonal" density="compact" class="mb-4" closable
         @click:close="error = ''">{{ error }}</v-alert>
@@ -330,6 +332,11 @@ const fmt = (d) => d ? new Date(d).toLocaleString() : '—'
               </tbody>
             </v-table>
           </v-card>
+        </v-window-item>
+
+        <!-- Updates -->
+        <v-window-item value="update">
+          <UpdatePanel />
         </v-window-item>
       </v-window>
     </template>

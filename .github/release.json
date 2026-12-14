@@ -1,0 +1,10 @@
+{
+  "images": [
+    { "name": "workout-api", "context": "api-go", "check": ["version"] },
+    { "name": "workout-garmin", "context": "service-garmin", "check": ["printenv", "APP_VERSION"] },
+    { "name": "workout-planner", "context": "service-planner", "check": ["printenv", "APP_VERSION"] },
+    { "name": "workout-web", "context": "frontend", "check": ["printenv", "APP_VERSION"] }
+  ],
+  "manual_steps": ["deploy/k8s/base", "deploy/k8s/secrets.example.yaml"],
+  "schema": ["api-go/internal/db/migrations"]
+}

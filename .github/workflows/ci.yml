@@ -2,7 +2,9 @@ name: CI
 
 on:
   push:
+    branches: ["**"] # tags: release.yml calls this workflow
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
@@ -38,6 +40,15 @@ jobs:
       - run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
       # -p 1: the store tests share one database and reset its schema.
       - run: go test -p 1 ./...
+
+  image:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the API, use it, and start it again on its own database
+        run: |
+          docker build -t workout-api:ci api-go
+          bash .github/older-version.sh workout-api=workout-api:ci -- workout-api=workout-api:ci
 
   python:
     runs-on: ubuntu-latest

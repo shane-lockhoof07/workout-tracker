@@ -129,6 +129,8 @@ func (a *API) routeTable() []Route {
 		{"PATCH", "/api/admin/users/{id}", Admin, a.adminUpdateUser},
 		{"POST", "/api/admin/users/{id}/password", Admin, a.adminResetPassword},
 		{"GET", "/api/admin/audit", Admin, a.adminAudit},
+		{"GET", "/api/admin/update", Admin, a.updateStatus},
+		{"POST", "/api/admin/update", Admin, a.updateStart},
 
 		{"GET", "/api/admin/ai", Admin, a.aiSettings},
 		{"POST", "/api/admin/ai/providers", Admin, a.aiCreateProvider},
