@@ -32,7 +32,8 @@ func entry(f WeekFocus, key string) FocusEntry {
 }
 
 // The example the design is built around: a deadlift goal in March leads,
-// and a half Ironman in August is started underneath it, then takes over.
+// a half Ironman in August joins underneath it once it is close enough to
+// train for, then takes over.
 func deadliftAndHalf() ([]Event, []Goal) {
 	events := []Event{{ID: 1, Name: "Half Ironman", Kind: "triathlon_70.3",
 		Date: "2027-08-31", Priority: "A"}}
@@ -52,6 +53,22 @@ func TestDeadliftLeadsWhileTheHalfIronmanIsStarted(t *testing.T) {
 	}
 	if p[0].Phase != ObjPrep {
 		t.Errorf("deadlift 16 weeks out is %s, want prep", p[0].Phase)
+	}
+	// 38 weeks out, the half Ironman is too far off to take any hours.
+	if half := entry(f, "event:1"); half.Key != "" {
+		t.Errorf("half Ironman 38 weeks out = %+v, want it left for later", half)
+	}
+	if len(f.Later) != 1 || f.Later[0].Key != "event:1" || f.Later[0].Starts != "2027-01-17" {
+		t.Errorf("later = %+v, want the half Ironman joining the week of 17 Jan", f.Later)
+	}
+	if f.SportShares["strength"] != 1 {
+		t.Errorf("shares %v, want the deadlift alone", f.SportShares)
+	}
+
+	// From February it is started underneath the deadlift.
+	f = FocusForWeek(objs, monday("2027-02-10"), nil)
+	if p := primaryOf(f); len(p) != 1 || p[0].Key != "goal:2" {
+		t.Fatalf("February primary = %+v, want the deadlift", p)
 	}
 	half := entry(f, "event:1")
 	if half.Role != "secondary" || half.Phase != ObjPrep || half.Share <= 0 {
@@ -86,6 +103,50 @@ func TestDeadliftLeadsWhileTheHalfIronmanIsStarted(t *testing.T) {
 	}
 	if f.SportShares["bike"] < f.SportShares["swim"] {
 		t.Errorf("70.3 shares %v", f.SportShares)
+	}
+}
+
+// A calendar full of races does not mean training for all of them from
+// today: one a year off takes no share of this week, and joins when its
+// run-in starts.
+func TestFarRacesWaitForTheirRunIn(t *testing.T) {
+	events := []Event{
+		{ID: 1, Name: "Sprint tri", Kind: "triathlon_sprint", Date: "2027-01-31", Priority: "B"},
+		{ID: 2, Name: "Ironman", Kind: "triathlon_140.6", Date: "2027-11-28", Priority: "A"},
+		{ID: 3, Name: "Half", Kind: "run", Date: "2027-06-06", Priority: "B",
+			SubEvents: []SubEvent{{Discipline: "run", DistanceM: 21097}}},
+	}
+	objs := BuildObjectives(events, nil, PlanPreferences{})
+	f := FocusForWeek(objs, monday("2026-12-14"), nil)
+	if p := primaryOf(f); len(p) != 1 || p[0].Key != "event:1" {
+		t.Fatalf("primary = %+v, want the sprint tri", p)
+	}
+	if e := entry(f, "event:2"); e.Key != "" {
+		t.Errorf("Ironman 50 weeks out is in this week: %+v", e)
+	}
+	if e := entry(f, "event:3"); e.Key != "" {
+		t.Errorf("half 25 weeks out (lead 12) is in this week: %+v", e)
+	}
+	if len(f.Later) != 2 || f.Later[0].Key != "event:3" || f.Later[1].Key != "event:2" {
+		t.Errorf("later = %+v, want the half then the Ironman", f.Later)
+	}
+	// 38 weeks out the Ironman joins, as prep.
+	f = FocusForWeek(objs, monday("2027-03-07"), nil)
+	if e := entry(f, "event:2"); e.Phase != ObjPrep || e.Share <= 0 {
+		t.Errorf("Ironman 38 weeks out = %+v, want a prep share", e)
+	}
+}
+
+// With nothing nearer, the far race still leads: it is what the base is for.
+func TestALoneFarRaceStillLeads(t *testing.T) {
+	events := []Event{{ID: 1, Name: "Ironman", Kind: "triathlon_140.6", Date: "2027-11-28", Priority: "A"}}
+	prefs := PlanPreferences{SportWeights: map[string]int{"run": 2, "strength": 1}}
+	f := FocusForWeek(BuildObjectives(events, nil, prefs), monday("2026-12-14"), nil)
+	if p := primaryOf(f); len(p) != 1 || p[0].Key != "event:1" || p[0].Phase != ObjPrep {
+		t.Errorf("primary = %+v, want the Ironman in prep", p)
+	}
+	if len(f.Later) != 0 {
+		t.Errorf("later = %+v", f.Later)
 	}
 }
 

@@ -72,8 +72,13 @@ type FocusEntry struct {
 	Sports     []string `json:"sports,omitempty"`
 	Supporting []string `json:"supporting_goals,omitempty"`
 
-	score float64
-	main  string // the sport with the largest share of its mix
+	// Starts is the first day of the week the objective joins the plan,
+	// for one that is still too far off to train for.
+	Starts string `json:"starts,omitempty"`
+
+	score   float64
+	main    string // the sport with the largest share of its mix
+	dormant bool   // too far off to take any of this week's hours
 }
 
 // WeekFocus is how one week divides between the athlete's objectives.
@@ -91,6 +96,10 @@ type WeekFocus struct {
 	Conflict *FocusConflict `json:"conflict,omitempty"`
 	// Assumption says how an unresolved conflict was settled for now.
 	Assumption string `json:"assumption,omitempty"`
+	// Later is the dated objectives too far off to train for yet, nearest
+	// first. Kept out of the brief: the planner is told what to train
+	// this week, and naming a race a year away invites sessions for it.
+	Later []FocusEntry `json:"-"`
 }
 
 // FocusConflict names the objectives competing for the lead.
@@ -320,6 +329,22 @@ func objectivePhase(o Objective, days int) string {
 	return ObjBuild
 }
 
+// runInWeeks is how long before its build an objective joins the week, as
+// prep: a base period. Further off than that it takes no hours. Without it
+// every race on the calendar, an Ironman a year away included, took a slice
+// of every week from today, and a week with seven of them was scattered
+// across all seven rather than built for the ones that are close.
+const runInWeeks = 12
+
+// dormantAt reports whether an objective is too far off, n weeks out, to
+// train for yet, and the first day of the week it joins.
+func dormantAt(o Objective, weekStart time.Time, n int) (bool, string) {
+	if o.Date == "" || len(o.Mix) == 0 || n <= o.LeadWeeks+runInWeeks {
+		return false, ""
+	}
+	return true, weekStart.AddDate(0, 0, 7*(n-o.LeadWeeks-runInWeeks)).Format("2006-01-02")
+}
+
 // inWindow reports whether a phase is the focused part of an objective.
 func inWindow(phase string) bool {
 	return phase == ObjBuild || phase == ObjPeak || phase == ObjTaper
@@ -391,6 +416,7 @@ func FocusForWeek(objs []Objective, weekStart time.Time, choices []FocusChoice) 
 				urgency = math.Max(minUrgency, float64(o.LeadWeeks)/float64(n))
 			}
 			e.score = priorityWeight(o.Priority) * urgency
+			e.dormant, e.Starts = dormantAt(o, weekStart, n)
 		}
 		entries = append(entries, e)
 	}
@@ -466,6 +492,28 @@ func FocusForWeek(objs []Objective, weekStart time.Time, choices []FocusChoice) 
 		}
 		entries = append([]FocusEntry{x, y}, rest...)
 	}
+
+	// What is too far off leaves the week, unless it leads: with nothing
+	// nearer to train for, the nearest race is still what the base is for.
+	lead := -1
+	for i, e := range entries {
+		if len(e.Sports) > 0 {
+			lead = i
+			break
+		}
+	}
+	kept := entries[:0:0]
+	for i, e := range entries {
+		if e.dormant && i != lead {
+			wf.Later = append(wf.Later, e)
+			continue
+		}
+		e.dormant = false
+		e.Starts = ""
+		kept = append(kept, e)
+	}
+	entries = kept
+	sort.SliceStable(wf.Later, func(i, j int) bool { return *wf.Later[i].WeeksOut < *wf.Later[j].WeeksOut })
 
 	allocateShares(entries, len(balanced) == 2)
 	// Lead first, then what shares the week, then what only shapes it.
@@ -662,6 +710,8 @@ type OutlineWindow struct {
 	Phase     string   `json:"phase,omitempty"`
 	Secondary []string `json:"secondary,omitempty"`
 	Conflict  bool     `json:"conflict,omitempty"`
+	// ConflictNames are the two A objectives competing for these weeks.
+	ConflictNames []string `json:"conflict_names,omitempty"`
 }
 
 // maxOutlineWeeks bounds the season outline: a year.
@@ -693,6 +743,9 @@ func SeasonOutline(objs []Objective, from time.Time, choices []FocusChoice, bloc
 		}
 		w := OutlineWindow{From: f.WeekStart,
 			To: ws.AddDate(0, 0, 6).Format("2006-01-02"), Weeks: 1, Conflict: f.Conflict != nil}
+		if f.Conflict != nil {
+			w.ConflictNames = f.Conflict.Names
+		}
 		for _, e := range f.Objectives {
 			switch e.Role {
 			case "primary":
@@ -705,7 +758,8 @@ func SeasonOutline(objs []Objective, from time.Time, choices []FocusChoice, bloc
 				w.Secondary = append(w.Secondary, e.Name)
 			}
 		}
-		s := fmt.Sprintf("%s|%s|%s|%v", w.Primary, w.Phase, strings.Join(w.Secondary, ","), w.Conflict)
+		s := fmt.Sprintf("%s|%s|%s|%s", w.Primary, w.Phase, strings.Join(w.Secondary, ","),
+			strings.Join(w.ConflictNames, ","))
 		if s == sig && len(out) > 0 {
 			out[len(out)-1].To = w.To
 			out[len(out)-1].Weeks++
@@ -828,6 +882,7 @@ func (r *Redactor) Timeline(f *WeekFocus, outline []OutlineWindow) (*WeekFocus, 
 		for i, w := range outline {
 			w.Primary = r.Text(w.Primary)
 			w.Secondary = texts(w.Secondary)
+			w.ConflictNames = texts(w.ConflictNames)
 			out[i] = w
 		}
 		outline = out
@@ -910,5 +965,9 @@ func (a *API) season(w http.ResponseWriter, r *http.Request) {
 	uid := userID(r)
 	ws, _ := WeekBounds(a.S.Now())
 	f, outline := a.focusFor(uid, ws.Format("2006-01-02"))
-	writeJSON(w, 200, map[string]any{"week": f, "outline": outline})
+	var later []FocusEntry
+	if f != nil {
+		later = f.Later
+	}
+	writeJSON(w, 200, map[string]any{"week": f, "outline": outline, "later": later})
 }

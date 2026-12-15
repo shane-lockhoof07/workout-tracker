@@ -2,7 +2,7 @@
 import { ref, watch, computed } from 'vue'
 import { useDisplay } from 'vuetify'
 import { api, currentUser } from '../lib/api'
-import { GOAL_KINDS, sport, dateLabel, isoDate } from '../lib/format'
+import { GOAL_KINDS, sport, dateLabel, isoDate, elevation } from '../lib/format'
 import GoalEditor from '../components/GoalEditor.vue'
 import EventEditor from '../components/EventEditor.vue'
 import BlockBuilder from '../components/BlockBuilder.vue'
@@ -218,7 +218,7 @@ function daysOut(date) {
               <span v-else class="text-disabled"> · past</span>
             </div>
             <div class="text-caption text-medium-emphasis">
-              {{ e.location }}<span v-if="e.altitude_m"> · {{ e.altitude_m }}m</span>
+              {{ e.location }}<span v-if="e.altitude_m"> · {{ elevation(e.altitude_m) }}</span>
             </div>
             <div v-if="e.targets?.length" class="d-flex ga-1 flex-wrap mt-2">
               <v-chip
