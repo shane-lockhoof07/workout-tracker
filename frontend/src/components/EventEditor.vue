@@ -22,6 +22,19 @@ const deleting = ref(false)
 const error = ref('')
 const confirmDelete = ref(false)
 
+// What the user has typed into each converted field (altitude, leg distance,
+// leg elevation gain), keyed by field. Those inputs are shown in feet, miles
+// or yards but stored in metres; deriving the shown value back from metres on
+// every keystroke rounded it under the cursor (1 ft -> 0 m -> blank, 5 ft ->
+// 2 m -> 7 ft), so the typed text is what the field shows until the value
+// is replaced from elsewhere.
+const drafts = ref({})
+const shown = (key, fallback) => (key in drafts.value ? drafts.value[key] : fallback)
+function typed(key, v, commit) {
+  drafts.value[key] = v
+  commit(v)
+}
+
 const isEdit = computed(() => !!props.event?.id)
 const meta = computed(() => EVENT_KINDS[form.value.kind] || EVENT_KINDS.other)
 
@@ -33,6 +46,7 @@ watch(() => props.modelValue, (open) => {
   if (!open) return
   error.value = ''
   confirmDelete.value = false
+  drafts.value = {}
   if (props.event) {
     form.value = {
       ...blank(), ...props.event,
@@ -51,6 +65,7 @@ watch(() => props.modelValue, (open) => {
 // already customised them on an existing event.
 function onKindChange(kind) {
   const k = EVENT_KINDS[kind]
+  drafts.value = {}
   form.value.sub_events = (k?.legs || []).map(l => ({ ...l }))
   targets.value = {}
 }
@@ -68,6 +83,7 @@ function setDistance(leg, v) {
 }
 
 function setRunDistance(m) {
+  delete drafts.value.dist0
   if (form.value.sub_events.length) form.value.sub_events[0].distance_m = m
   else form.value.sub_events = [{ discipline: 'run', distance_m: m }]
 }
@@ -269,17 +285,17 @@ const kindItems = Object.entries(EVENT_KINDS).map(([value, v]) => ({ value, titl
             <!-- Swim legs are entered in yards; everything else in miles.
                  Storage stays metric. -->
             <v-text-field
-              :model-value="displayDistance(leg)"
+              :model-value="shown(`dist${i}`, displayDistance(leg))"
               :label="leg.discipline === 'swim' ? 'yards' : 'miles'"
               type="number" step="0.1"
               density="compact" variant="outlined" hide-details style="max-width: 120px"
-              @update:model-value="v => setDistance(leg, v)"
+              @update:model-value="v => typed(`dist${i}`, v, x => setDistance(leg, x))"
             />
             <v-text-field
-              :model-value="leg.elevation_gain_m ? Math.round(toFeet(leg.elevation_gain_m)) : null"
+              :model-value="shown(`gain${i}`, leg.elevation_gain_m ? Math.round(toFeet(leg.elevation_gain_m)) : null)"
               label="elev gain (ft)" type="number"
               density="compact" variant="outlined" hide-details style="max-width: 140px"
-              @update:model-value="v => leg.elevation_gain_m = fromFeet(Number(v) || 0)"
+              @update:model-value="v => typed(`gain${i}`, v, x => leg.elevation_gain_m = fromFeet(Number(x) || 0))"
             />
           </div>
         </template>
@@ -289,12 +305,12 @@ const kindItems = Object.entries(EVENT_KINDS).map(([value, v]) => ({ value, titl
         <div class="text-caption font-weight-medium mb-2">Altitude</div>
         <div class="d-flex ga-3 align-start flex-wrap">
           <v-text-field
-            :model-value="form.altitude_m ? Math.round(toFeet(form.altitude_m)) : null"
+            :model-value="shown('alt', form.altitude_m ? Math.round(toFeet(form.altitude_m)) : null)"
             label="Event altitude (ft)" type="number"
             density="compact" variant="outlined" style="max-width: 190px"
             :hint="`You live at ${Math.round(toFeet(homeAltitude)).toLocaleString()} ft`"
             persistent-hint
-            @update:model-value="v => form.altitude_m = Math.round(fromFeet(Number(v) || 0))"
+            @update:model-value="v => typed('alt', v, x => form.altitude_m = fromFeet(Number(x) || 0))"
           />
           <v-text-field
             v-model.number="form.arrive_days_before" label="Arrive days early" type="number"

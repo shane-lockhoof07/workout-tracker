@@ -1,5 +1,5 @@
 <script setup>
-import { ref, nextTick, watch, computed } from 'vue'
+import { ref, nextTick, watch, computed, onBeforeUnmount } from 'vue'
 import { api } from '../lib/api'
 import { sport, mins } from '../lib/format'
 import WarningList from './WarningList.vue'
@@ -25,6 +25,17 @@ const showThinking = ref({})
 const pending = ref(null)
 // The changed sessions' text is still being written.
 const writing = ref(false)
+
+// Seconds the current planner call has been running, so a slow (local) model
+// reads as still working rather than stuck.
+const elapsed = ref(0)
+let ticker = null
+watch(() => busy.value || writing.value, (on) => {
+  clearInterval(ticker)
+  elapsed.value = 0
+  if (on) ticker = setInterval(() => { elapsed.value++ }, 1000)
+})
+onBeforeUnmount(() => clearInterval(ticker))
 
 const latestProposal = computed(() => {
   for (let i = messages.value.length - 1; i >= 0; i--) {
@@ -155,6 +166,37 @@ function scroll() {
   })
 }
 
+// One line that always says whose turn it is and whether it is safe to close,
+// so the dialog never leaves the user guessing if the planner is still
+// working or finished. tone drives the colour; done means closing is fine.
+const status = computed(() => {
+  const n = latestProposal.value?.changes?.length || 0
+  const t = elapsed.value >= 5 ? ` (${elapsed.value}s)` : ''
+  if (busy.value) {
+    return { tone: 'working', icon: 'progress', text: `The planner is working on a reply${t}. Keep this open.` }
+  }
+  if (writing.value) {
+    return { tone: 'working', icon: 'progress',
+      text: `Writing out the changed workouts${t}. Apply turns on when this finishes.` }
+  }
+  if (pending.value) {
+    return { tone: 'you', icon: 'mdi-account-question-outline',
+      text: 'Your turn: confirm the change above with "Make this change", or say what you meant.' }
+  }
+  if (latestProposal.value) {
+    return { tone: 'done', icon: 'mdi-check-circle-outline',
+      text: n
+        ? `Done. ${n} change${n > 1 ? 's' : ''} ready. Apply to save them to your week, or keep talking to refine.`
+        : 'Done. Apply to save this week, or keep talking to refine.' }
+  }
+  if (messages.value.some(m => m.role === 'user')) {
+    return { tone: 'done', icon: 'mdi-check-circle-outline',
+      text: 'Done. Nothing in your week was changed, so you can close this, or ask for a change.' }
+  }
+  return { tone: 'idle', icon: 'mdi-message-text-outline',
+    text: 'Tell the planner what you want changed. Nothing is saved until you apply.' }
+})
+
 async function apply() {
   if (!latestProposal.value) return
   applying.value = true
@@ -204,7 +246,12 @@ const changeIcon = {
         <span v-if="totalCost" class="text-caption text-medium-emphasis mono">
           ${{ totalCost.toFixed(3) }}
         </span>
-        <v-btn icon="mdi-close" size="small" variant="text" @click="close" />
+        <v-btn icon="mdi-close" size="small" variant="text" @click="close">
+          <v-icon icon="mdi-close" />
+          <v-tooltip activator="parent" location="bottom">
+            Hide. The conversation is kept until you apply or discard.
+          </v-tooltip>
+        </v-btn>
       </v-card-title>
       <v-divider />
 
@@ -292,7 +339,9 @@ const changeIcon = {
         <div v-if="busy" class="d-flex ga-2 align-center">
           <v-icon icon="mdi-lightning-bolt" color="primary" size="16" />
           <v-progress-circular indeterminate size="14" width="2" color="primary" />
-          <span class="text-caption text-medium-emphasis">Thinking…</span>
+          <span class="text-caption text-medium-emphasis">
+            Thinking…<template v-if="elapsed >= 5"> {{ elapsed }}s</template>
+          </span>
         </div>
       </div>
 
@@ -344,12 +393,18 @@ const changeIcon = {
       </div>
 
       <v-divider />
+      <div class="status" :class="status.tone" role="status" aria-live="polite">
+        <v-progress-circular
+          v-if="status.icon === 'progress'" indeterminate size="14" width="2" color="primary"
+        />
+        <v-icon v-else :icon="status.icon" size="16" />
+        <span class="text-caption">{{ status.text }}</span>
+      </div>
       <v-card-actions class="py-3">
-        <span class="text-caption text-medium-emphasis ml-2">
-          {{ latestProposal ? 'Nothing is saved until you apply.' : 'No changes proposed yet.' }}
-        </span>
         <v-spacer />
-        <v-btn variant="text" size="small" @click="reset(); close()">Discard</v-btn>
+        <v-btn variant="text" size="small" :disabled="busy" @click="reset(); close()">
+          {{ latestProposal ? 'Discard changes' : 'Close' }}
+        </v-btn>
         <v-btn
           color="primary" variant="flat" size="small"
           :disabled="!latestProposal || writing || !!pending" :loading="applying" @click="apply"
@@ -389,5 +444,13 @@ const changeIcon = {
 }
 .preview { padding: 10px 16px; background: rgba(255, 255, 255, 0.02); }
 .suggestions { padding: 8px 16px 4px; }
+.status {
+  display: flex; align-items: center; gap: 8px;
+  padding: 8px 16px;
+  color: rgba(var(--v-theme-on-surface), 0.7);
+}
+.status.working { background: rgba(79, 156, 249, 0.08); }
+.status.you { background: rgba(var(--v-theme-warning), 0.10); color: rgb(var(--v-theme-warning)); }
+.status.done { background: rgba(var(--v-theme-success), 0.08); color: rgb(var(--v-theme-success)); }
 .composer { display: flex; align-items: flex-end; gap: 8px; padding: 10px 16px; }
 </style>

@@ -52,10 +52,17 @@ with *n* weeks left until the objective's date:
 
 | Weeks left | Phase |
 |---|---|
-| *n* > lead time | `prep`: general base, low cost, keeps the objective alive |
+| *n* > lead + 12 | not yet: too far off to train for, so it takes no hours |
+| lead < *n* ≤ lead + 12 | `prep`: general base, low cost, keeps the objective alive |
 | taper < *n* ≤ lead | `build`, then `peak` over the last third of the build |
 | the last *taper* weeks, race week included | `taper` |
 | Ongoing (no date) | `ongoing` |
+
+The 12-week run-in is a base period. Before it an objective is left out of the
+week entirely (the Season outline lists it under "Later" with the week it
+joins), so a calendar with a race a year away does not spend part of every week
+on it from today. The exception is an objective that leads: with nothing nearer
+to train for, the far race is still what the base is for.
 
 ### Who leads
 
@@ -107,16 +114,19 @@ This is what the code produces (weeks run Sunday to Saturday):
 
 | Window | Primary | Secondary |
 |---|---|---|
-| 6 Dec – 2 Jan | Deadlift, prep | 70.3, prep |
-| 3 Jan – 27 Feb | Deadlift, build | 70.3, prep |
-| 28 Feb – 20 Mar | Deadlift, peak | 70.3, prep |
-| 21 Mar – 3 Apr | Deadlift, taper | 70.3, prep |
+| 6 Dec – 2 Jan | Deadlift, prep | none (70.3 not yet) |
+| 3 Jan – 16 Jan | Deadlift, build | none (70.3 not yet) |
+| 17 Jan – 27 Feb | Deadlift, build | 70.3, prep |
+| 28 Feb – 27 Mar | Deadlift, peak | 70.3, prep |
+| 28 Mar – 3 Apr | Deadlift, taper | 70.3, prep |
 | 4 Apr – 10 Apr | 70.3, prep | none |
 | 11 Apr – 3 Jul | 70.3, build | none |
-| 4 Jul – 14 Aug | 70.3, peak | none |
-| 15 Aug – 4 Sep | 70.3, taper | none |
+| 4 Jul – 21 Aug | 70.3, peak | none |
+| 22 Aug – 4 Sep | 70.3, taper | none |
 
-In December the deadlift gets 70% of the hours and the 70.3 30%. By sport that
+In December the 70.3 is 38 weeks off, past its 20-week lead and 12-week run-in,
+so the deadlift has the week (plus the general focus, if one is set). From
+17 January the deadlift gets 70% of the hours and the 70.3 30%. By sport that
 is about 73% strength, 18% bike, 5% swim and 4% run. From April the 70.3 owns the
 week: 45% bike, 27% run, 18% swim, 10% strength. Both are A priority, but their
 build windows don't overlap, so the timeline needs no help from the athlete.

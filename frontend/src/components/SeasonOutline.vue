@@ -31,12 +31,27 @@ watch([currentUser, () => props.refreshKey], load, { immediate: true })
 
 const week = computed(() => data.value?.week || null)
 const outline = computed(() => data.value?.outline || [])
+const later = computed(() => data.value?.later || [])
 const shares = computed(() => Object.entries(week.value?.sport_shares || {})
   .filter(([, v]) => v > 0)
   .sort((a, b) => b[1] - a[1]))
 const pct = v => `${Math.round(v * 100)}%`
 const day = iso => new Date(iso + 'T00:00:00')
   .toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+
+// What the warning on an outline row means, in words: the icon alone said
+// nothing about which goals or what to do.
+function conflictTip(w) {
+  const [a, b] = w.conflict_names || []
+  if (!a || !b) {
+    return 'Two A-priority goals both need these weeks and lead with different sports. ' +
+      'The sooner one leads until you choose.'
+  }
+  return `${a} and ${b} are both A priority, and both are in their build, peak or taper ` +
+    `in these weeks with different main sports, so the dates don't settle which comes first. ` +
+    `Until you choose, ${a} leads because it is sooner. You'll be asked the next time you ` +
+    `generate a week, and the answer is saved; you can change it in Planning preferences.`
+}
 </script>
 
 <template>
@@ -106,10 +121,31 @@ const day = iso => new Date(iso + 'T00:00:00')
               <span v-if="w.secondary?.length" class="text-medium-emphasis">
                 · with {{ w.secondary.join(', ') }}
               </span>
-              <v-icon v-if="w.conflict" icon="mdi-alert-outline" size="14" color="warning"
-                class="ml-1" aria-label="Two A goals compete here" />
+              <v-tooltip v-if="w.conflict" location="top" max-width="360">
+                <template #activator="{ props: tip }">
+                  <v-icon v-bind="tip" icon="mdi-alert-outline" size="14" color="warning"
+                    class="ml-1" tabindex="0" :aria-label="conflictTip(w)" />
+                </template>
+                {{ conflictTip(w) }}
+              </v-tooltip>
             </span>
             <span class="text-disabled text-right">{{ w.weeks }} wk</span>
+          </div>
+        </template>
+
+        <template v-if="later.length">
+          <div class="text-caption text-disabled mt-3 mb-1">Later</div>
+          <p class="text-caption text-medium-emphasis mb-1">
+            Too far off to train for yet. Each joins as base work about 12 weeks
+            before its build starts.
+          </p>
+          <div v-for="o in later" :key="o.key" class="outline-row text-caption">
+            <span class="text-medium-emphasis">from {{ day(o.starts) }}</span>
+            <span>
+              <span class="font-weight-medium">{{ o.name }}</span>
+              <span class="text-medium-emphasis"> · {{ o.priority }} · {{ day(o.date) }}</span>
+            </span>
+            <span class="text-disabled text-right">in {{ o.weeks_out }} wk</span>
           </div>
         </template>
       </template>
@@ -129,7 +165,7 @@ const day = iso => new Date(iso + 'T00:00:00')
 .share-seg { min-width: 4px; }
 .outline-row {
   display: grid;
-  grid-template-columns: minmax(130px, 170px) 1fr 44px;
+  grid-template-columns: minmax(130px, 170px) 1fr 64px;
   gap: 8px;
   padding: 3px 0;
   border-bottom: 1px solid rgba(var(--v-border-color), var(--v-border-opacity));
