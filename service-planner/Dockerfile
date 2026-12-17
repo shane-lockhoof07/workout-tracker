@@ -10,7 +10,10 @@ RUN apt-get update && apt-get upgrade -y --no-install-recommends \
 WORKDIR /app
 COPY requirements.lock .
 # Every package pinned by hash: a tampered or substituted wheel fails here.
-RUN pip install --no-cache-dir --require-hashes -r requirements.lock
+# Then pip goes (with the spare copy in ensurepip): nothing installs at run
+# time, and its old bundled libraries are what scanners flag.
+RUN pip install --no-cache-dir --require-hashes -r requirements.lock \
+    && python -m pip uninstall -y -q pip && rm -rf /usr/local/lib/python3*/ensurepip
 COPY app ./app
 # Non-root, read-only root filesystem in Kubernetes: no bytecode files.
 USER 65532:65532
