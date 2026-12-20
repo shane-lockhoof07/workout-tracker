@@ -38,50 +38,59 @@ func mileAndFTP() *WeekAdjust {
 	}}
 }
 
-func TestAddedTestsTakeTheirDayAndEaseTheWorkBesideThem(t *testing.T) {
+// What is asked for is added. Every planned session stays, and what changes to
+// make room is said.
+func TestAddedTestsKeepTheWeekAndFitItRoundThem(t *testing.T) {
 	b, week, adj := addBrief(), realWeek(), mileAndFTP()
+	adj.Workouts = nil
 	cleanAdds(b, week, nil, adj)
-	protectTests(week, adj)
-	if len(adj.Workouts) != 0 {
-		t.Error("a session the test replaces is still to be changed")
-	}
+	fitWeek(b, week, nil, nil, adj)
 	said := strings.Join(adj.Describe(week), "\n")
-	want := "Add a mile time trial on Monday Dec 21, in place of “Steady trail or path run”\n" +
-		"Add a 20-minute FTP test on Friday Dec 25, indoors\n" +
-		"Make “VO2 max bike intervals” on Tuesday Dec 22 easy, as it is the day after a test"
-	if said != want {
-		t.Errorf("said:\n%s\nwant:\n%s", said, want)
+	t.Logf("%s\n%s", said, adj.Note)
+	for _, want := range []string{
+		"Add a mile time trial on Monday Dec 21\n",
+		"Add a 20-minute FTP test on Friday Dec 25, indoors\n",
+		"Move “Steady trail or path run” from Monday Dec 21 to ",
+		"Make “VO2 max bike intervals” on Tuesday Dec 22 easy, as the 20-minute FTP test is the week's hard ride",
+	} {
+		if !strings.Contains(said+"\n", want) {
+			t.Errorf("not said: %s", want)
+		}
+	}
+	if strings.Contains(said, "in place of") {
+		t.Error("an addition replaced a session")
 	}
 
 	ch := ApplyAdjust(b, week, *adj, nil, nil)
-	if len(ch.Sessions) != len(week)+1 {
-		t.Fatalf("%d sessions, want %d", len(ch.Sessions), len(week)+1)
+	if len(ch.Sessions) != len(week)+2 {
+		t.Fatalf("%d sessions, want %d", len(ch.Sessions), len(week)+2)
 	}
+	tests := map[string]PlannedSession{}
+	by := map[int]PlannedSession{}
 	for i, s := range ch.Sessions {
 		if i > 0 && s.Date < ch.Sessions[i-1].Date {
 			t.Error("the week is out of order")
 		}
-		switch {
-		case s.Date == "2026-12-21":
-			if s.TestKind != "run_time_trial" || s.Title != "Mile time trial" || s.StartTime != "17:30" ||
-				!strings.Contains(s.Description, "1 mile as fast") || s.ID != 0 || s.PlanID != 9 {
-				t.Errorf("Monday: %+v", s)
-			}
-		case s.Date == "2026-12-25":
-			if s.TestKind != "ftp_20" || s.Venue != "trainer" || s.StartTime == "" || s.DurationMin != 60 {
-				t.Errorf("Friday: %+v", s)
-			}
-		case s.ID == 34:
-			if s.Intensity != "easy" || s.Key || strings.Contains(s.Title, "VO2") {
-				t.Errorf("Tuesday was not eased: %+v", s)
-			}
-		default:
-			for _, was := range week {
-				if was.ID == s.ID && (was.Date != s.Date || was.StartTime != s.StartTime || was.Title != s.Title) {
-					t.Errorf("%s moved or changed", was.Title)
-				}
-			}
+		if s.TestKind != "" {
+			tests[s.Date] = s
+		} else {
+			by[s.ID] = s
 		}
+	}
+	mile, ftp := tests["2026-12-21"], tests["2026-12-25"]
+	if mile.Title != "Mile time trial" || !strings.Contains(mile.Description, "1 mile as fast") || mile.ID != 0 || mile.PlanID != 9 {
+		t.Errorf("Monday: %+v", mile)
+	}
+	if ftp.TestKind != "ftp_20" || ftp.Venue != "trainer" || ftp.DurationMin != 60 {
+		t.Errorf("Friday: %+v", ftp)
+	}
+	long := by[33]
+	if long.DurationMin != 70 || long.Title != week[2].Title || long.Date == "2026-12-20" ||
+		long.Date == "2026-12-21" || long.Date == "2026-12-24" || long.Date == "2026-12-25" {
+		t.Errorf("the long run: %+v", long)
+	}
+	if s := by[34]; s.Intensity != "easy" || s.Key || strings.Contains(s.Title, "VO2") {
+		t.Errorf("Tuesday was not eased: %+v", s)
 	}
 	for _, i := range ch.Rewrite {
 		if ch.Sessions[i].TestKind != "" {
@@ -90,16 +99,85 @@ func TestAddedTestsTakeTheirDayAndEaseTheWorkBesideThem(t *testing.T) {
 	}
 }
 
-func TestHardWorkBesideATestCanStayOrMove(t *testing.T) {
-	week := realWeek()
-	keep := mileAndFTP()
-	keep.KeepHard = true
-	protectTests(week, keep)
-	moved := mileAndFTP()
-	moved.Moves = []SessionMove{{Session: 4, To: "2026-12-23"}}
-	protectTests(week, moved)
-	if len(keep.Ease)+len(moved.Ease) != 0 {
-		t.Errorf("eased anyway: %v %v", keep.Ease, moved.Ease)
+func TestASwapReplacesOnlyWhatWasNamed(t *testing.T) {
+	b, week := addBrief(), realWeek()
+	adj := &WeekAdjust{Workouts: []int{3}, Remove: []int{3}, Add: []SessionAdd{
+		{Date: "2026-12-21", Sport: "run", Test: "run_time_trial", Miles: 1, Replaces: 3}}}
+	cleanAdds(b, week, nil, adj)
+	fitWeek(b, week, nil, nil, adj)
+	if len(adj.Workouts)+len(adj.Remove) != 0 ||
+		adj.Describe(week)[0] != "Add a mile time trial on Monday Dec 21, in place of “Steady trail or path run”" {
+		t.Errorf("%+v", adj)
+	}
+	ch := ApplyAdjust(b, week, *adj, nil, nil)
+	if len(ch.Sessions) != len(week) {
+		t.Errorf("%d sessions, want %d", len(ch.Sessions), len(week))
+	}
+	for _, s := range ch.Sessions {
+		if s.ID == 33 || s.TestKind != "" && s.StartTime != "17:30" {
+			t.Errorf("%+v", s)
+		}
+	}
+}
+
+func TestTheRestOfTheWeekCanBeLeftAlone(t *testing.T) {
+	b, week, adj := addBrief(), realWeek(), mileAndFTP()
+	adj.KeepRest = true
+	cleanAdds(b, week, nil, adj)
+	fitWeek(b, week, nil, nil, adj)
+	ch := ApplyAdjust(b, week, *adj, nil, nil)
+	same := 0
+	for _, s := range ch.Sessions {
+		for _, was := range week {
+			if s.ID == was.ID && s.Date == was.Date && s.StartTime == was.StartTime && s.Intensity == was.Intensity && s.DurationMin == was.DurationMin {
+				same++
+			}
+		}
+	}
+	if same != len(week) || len(ch.Sessions) != len(week)+2 {
+		t.Errorf("%d of %d sessions unchanged", same, len(week))
+	}
+}
+
+// Hard work in another sport keeps its place in the week, on a clearer day.
+func TestHardWorkInAnotherSportMovesClearOfATest(t *testing.T) {
+	b, week := addBrief(), realWeek()
+	adj := &WeekAdjust{Add: []SessionAdd{{Date: "2026-12-21", Sport: "run", Test: "run_time_trial", Miles: 1}}}
+	cleanAdds(b, week, nil, adj)
+	fitWeek(b, week, nil, nil, adj)
+	if len(adj.Ease) != 0 || len(adj.Shift) != 2 {
+		t.Fatalf("ease %v, shift %v", adj.Ease, adj.Shift)
+	}
+	for _, m := range adj.Shift {
+		if m.Session == 4 && m.To < "2026-12-23" {
+			t.Errorf("the intervals are still beside the test: %+v", m)
+		}
+	}
+}
+
+// A small addition is just added; a recovery week makes room for it.
+func TestAnEasyAdditionOnlyTrimsAFullWeek(t *testing.T) {
+	b, week := addBrief(), realWeek()
+	add := func() *WeekAdjust {
+		return &WeekAdjust{Add: []SessionAdd{{Date: "2026-12-25", Sport: "swim", Test: "none", Minutes: 20}}}
+	}
+	adj := add()
+	cleanAdds(b, week, nil, adj)
+	fitWeek(b, week, nil, nil, adj)
+	if len(adj.Shift)+len(adj.Ease)+len(adj.Trim) != 0 {
+		t.Errorf("changed the week for a short swim: %v", adj.Describe(week))
+	}
+	b.Recovery = true
+	adj = add()
+	cleanAdds(b, week, nil, adj)
+	fitWeek(b, week, nil, nil, adj)
+	if len(adj.Trim) == 0 {
+		t.Error("a recovery week grew")
+	}
+	for _, x := range adj.Trim {
+		if x.Session == 3 {
+			t.Error("trimmed the long run")
+		}
 	}
 }
 

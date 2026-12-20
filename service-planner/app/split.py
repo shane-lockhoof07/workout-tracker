@@ -187,10 +187,12 @@ benchmark or time trial it is `ftp_20` (bike FTP), `css` (swim threshold), \
 `run_time_trial` (a run over a set distance, with `miles`: 1 for a mile, 3.1 for \
 a 5k), `one_rm` (a lift's max) or `ruck_time_trial`. `miles` and `minutes` are 0 \
 unless they say. `hard` is true for intervals or other hard work. `indoors` is \
-true when they want it inside. A test goes here even on a day that already has \
-that sport: the app puts it in that session's place. If they give a rough time, \
+true when they want it inside. `instead_of` is 0: what they ask for is an \
+addition, even on a day that already has that sport, and the app fits the other \
+sessions round it. Only when they say to swap or replace a planned session, or to \
+do this instead of it, is `instead_of` that session's `n`. If they give a rough time, \
 such as early in the week, choose a day that fits; they see it before it is made.
-- `keep_hard`: true only when they want hard sessions next to a test left hard.
+- `keep_rest`: true only when they want the other sessions left as they are.
 - `change_workouts`: the `n` of sessions where what is done should change, with \
 the day and length left alone: another exercise, another kind of interval or \
 ride, a workout from the library, or no access to some equipment. "Swap the \
@@ -264,16 +266,18 @@ ADJUST_SCHEMA = {
                 "date": {"type": "string"}, "sport": _SPORT,
                 "test": {"type": "string", "enum": ["none", *TESTS]},
                 "miles": {"type": "number"}, "minutes": {"type": "integer"},
-                "hard": {"type": "boolean"}, "indoors": {"type": "boolean"}},
-            "required": ["date", "sport", "test", "miles", "minutes", "hard", "indoors"],
+                "hard": {"type": "boolean"}, "indoors": {"type": "boolean"},
+                "instead_of": {"type": "integer"}},
+            "required": ["date", "sport", "test", "miles", "minutes", "hard", "indoors",
+                         "instead_of"],
             "additionalProperties": False}},
-        "keep_hard": {"type": "boolean"},
+        "keep_rest": {"type": "boolean"},
         "change_workouts": {"type": "array", "items": {"type": "integer"}},
         "question": {"type": "string"},
         "reply": {"type": "string"},
     },
     "required": ["free_days", "day_limits", "avoid_sports", "sport_changes", "volume",
-                 "no_hard", "moves", "remove", "add", "keep_hard", "change_workouts",
+                 "no_hard", "moves", "remove", "add", "keep_rest", "change_workouts",
                  "question", "reply"],
     "additionalProperties": False,
 }

@@ -27,9 +27,12 @@ type AdjustExpect struct {
 	Lacks []string `json:"lacks,omitempty"`
 	// Tests is the test that must be on a date, and Easy the dates that must
 	// hold nothing hard.
-	Tests     map[string]TestKind `json:"tests,omitempty"`
-	Easy      []string            `json:"easy,omitempty"`
-	Unchanged bool                `json:"unchanged,omitempty"` // nothing may move
+	Tests map[string]TestKind `json:"tests,omitempty"`
+	Easy  []string            `json:"easy,omitempty"`
+	// Added is how many more sessions the week must have: an addition that
+	// cost a planned session is wrong, and so is a swap that did not.
+	Added     *int `json:"added,omitempty"`
+	Unchanged bool `json:"unchanged,omitempty"` // nothing may move
 }
 
 // AdjustEval is one graded change.
@@ -68,7 +71,7 @@ func (a *API) EvalAdjust(uid int, weekStart, msg string, history []ChatMessage, 
 		out.ReadSeconds = secs(started)
 		out.After = r.Sessions
 	} else {
-		adj, err := a.readRequest(setup.brief, before, setup.kept, msg)
+		adj, err := a.readRequest(setup.brief, before, setup.kept, setup.shifts, msg)
 		if err != nil {
 			return nil, err
 		}
@@ -95,6 +98,9 @@ func (a *API) EvalAdjust(uid int, weekStart, msg string, history []ChatMessage, 
 		asked := map[string]bool{}
 		for _, s := range out.Adjust.Add {
 			asked[s.Date+s.Sport] = true
+		}
+		for _, m := range out.Adjust.Shift {
+			asked[m.To+out.Before[m.Session-1].Sport] = true
 		}
 		for _, s := range out.After {
 			if !asked[s.Date+s.Sport] && !at[s.Date+s.StartTime+s.Sport] {
@@ -174,6 +180,9 @@ func gradeAdjust(before, after []PlannedSession, want AdjustExpect) []string {
 				fail("no %s on %s", sp, d)
 			}
 		}
+	}
+	if want.Added != nil && len(after)-len(before) != *want.Added {
+		fail("%+d sessions, not %+d", len(after)-len(before), *want.Added)
 	}
 	for d, kind := range want.Tests {
 		if !slices.ContainsFunc(after, func(s PlannedSession) bool { return s.Date == d && s.TestKind == string(kind) }) {

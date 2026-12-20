@@ -323,7 +323,7 @@ func (a *API) splitWeek(setup *weekPlanSetup, brief WeekBrief) *WeekResult {
 		adj := setup.adjust
 		var err error
 		if adj == nil && a.Planner != nil {
-			if adj, err = a.readRequest(brief, sessions, setup.kept, msg); err == nil {
+			if adj, err = a.readRequest(brief, sessions, setup.kept, setup.shifts, msg); err == nil {
 				out.CostUSD += adj.CostUSD
 				for _, s := range understood(brief, sessions, adj) {
 					out.Notes = append(out.Notes, "Understood: "+s+".")

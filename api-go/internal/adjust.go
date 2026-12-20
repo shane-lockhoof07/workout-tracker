@@ -27,12 +27,15 @@ type WeekAdjust struct {
 	// changes in them, from each one's menu (a second, short call).
 	Workouts []int          `json:"change_workouts,omitempty"`
 	Picks    []SessionPicks `json:"picks,omitempty"`
-	// Add is sessions and tests to put in (additions.go). Ease is the hard
-	// sessions beside a test, worked out by Go unless the athlete said to
-	// keep them hard.
-	Add      []SessionAdd  `json:"add,omitempty"`
-	KeepHard bool          `json:"keep_hard,omitempty"`
-	Ease     []SessionEase `json:"ease,omitempty"`
+	// Add is sessions and tests to put in (additions.go). Ease, Shift and
+	// Trim are what Go changes to fit them in (fit.go), unless the athlete
+	// said to leave the rest of the week alone. Note is what to know about it.
+	Add      []SessionAdd   `json:"add,omitempty"`
+	KeepRest bool           `json:"keep_rest,omitempty"`
+	Ease     []SessionEase  `json:"ease,omitempty"`
+	Shift    []SessionShift `json:"shift,omitempty"`
+	Trim     []SessionTrim  `json:"trim,omitempty"`
+	Note     string         `json:"note,omitempty"`
 	// Skipped is what was asked for and cannot be done, to tell the athlete.
 	Skipped  []string `json:"skipped,omitempty"`
 	Question string   `json:"question,omitempty"`
@@ -156,10 +159,29 @@ func ApplyAdjust(b WeekBrief, sessions []PlannedSession, adj WeekAdjust, kept []
 			continue
 		}
 		it := items[e.Session-1]
-		note("%s made easy: it is %s.", it.Title, e.Why)
+		note("%s made easy: %s.", it.Title, e.Why)
 		it.Intensity, it.Key, it.dirty, it.purpose = "easy", false, true, purposeEasy
 		if it.Sport == "strength" {
 			it.purpose = purposeSupport
+		}
+	}
+	for _, t := range adj.Trim {
+		if t.Session >= 1 && t.Session <= len(items) && items[t.Session-1].TestKind == "" &&
+			t.Minutes >= shortestSession && t.Minutes < items[t.Session-1].DurationMin {
+			it := items[t.Session-1]
+			note("%s cut to %d min %s.", it.Title, t.Minutes, t.Why)
+			it.DurationMin, it.dirty = t.Minutes, true
+			if it.purpose == purposeLong {
+				it.purpose = purposeEasy
+			}
+		}
+	}
+	for _, m := range adj.Shift {
+		if m.Session >= 1 && m.Session <= len(items) && inWeek[m.To] && clock(m.Start) > 0 {
+			it := items[m.Session-1]
+			note("Moved %q to %s %s.", it.Title, m.To, m.Why)
+			it.Date, it.StartTime = m.To, hhmm(clock(m.Start))
+			it.stay, it.pin = m.To+" "+it.StartTime, m.To
 		}
 	}
 	for _, s := range adj.Add {
@@ -418,10 +440,10 @@ func ApplyAdjust(b WeekBrief, sessions []PlannedSession, adj WeekAdjust, kept []
 	return res
 }
 
-// keepsLayout is whether an adjustment only adds or drops sessions, or changes
-// what is in them. The others then stay where they are: the athlete was not told that
+// keepsLayout is whether an adjustment only adds or drops sessions, changes
+// what is in them, or fits them round an addition as it was read back. The others then stay where they are: the athlete was not told that
 // anything would move.
 func (w WeekAdjust) keepsLayout() bool {
-	w.Remove, w.Picks, w.Add, w.Ease = nil, nil, nil, nil
+	w.Remove, w.Picks, w.Add, w.Ease, w.Shift, w.Trim = nil, nil, nil, nil, nil, nil
 	return w.Empty()
 }

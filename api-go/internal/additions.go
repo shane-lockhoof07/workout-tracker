@@ -4,15 +4,15 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
-	"sort"
 	"strings"
 	"time"
 )
 
 // Adding to a week from the athlete's words: an extra session, or a field
-// test. The model names the sport or test and the day; Go builds the session,
-// puts a test in place of that day's work in the sport, and eases the hard
-// work beside it. All of it is read back before anything changes.
+// test. The model names the sport or test and the day; Go builds the session and
+// fits the rest of the week round it (fit.go). Nothing planned is replaced
+// unless the athlete asks for a swap. All of it is read back before anything
+// changes.
 
 // SessionAdd is a session to put in the week.
 type SessionAdd struct {
@@ -25,12 +25,12 @@ type SessionAdd struct {
 	Minutes int     `json:"minutes"` // 0: not said
 	Hard    bool    `json:"hard"`
 	Indoors bool    `json:"indoors"`
-	// Replaces is the number of the session a test takes the place of. Go
-	// fills it in; 0 is none.
-	Replaces int `json:"replaces,omitempty"`
+	// Replaces is the number of the planned session the athlete asked to swap
+	// for this one. 0, the usual case, is none: it is added.
+	Replaces int `json:"instead_of"`
 }
 
-// SessionEase is a hard session made easy because a test is beside it.
+// SessionEase is a hard session made easy because of what was added.
 type SessionEase struct {
 	Session int    `json:"session"`
 	Why     string `json:"why"`
@@ -53,7 +53,7 @@ var indoorVenue = map[string]string{"bike": "trainer", "run": "treadmill"}
 func (s SessionAdd) isTest() bool { return addableTests[TestKind(s.Test)] != "" }
 
 // cleanAdds settles what the model asked to add against the week: which can
-// be done, what each test replaces, and which existing test only has to move.
+// be done, what is swapped, and which existing test only has to move.
 // What cannot be done goes in Skipped, in words for the athlete. It can run
 // twice on the same changes: they come back from the browser once agreed.
 func cleanAdds(b WeekBrief, sessions, kept []PlannedSession, adj *WeekAdjust) {
@@ -74,7 +74,10 @@ func cleanAdds(b WeekBrief, sessions, kept []PlannedSession, adj *WeekAdjust) {
 	taken := map[int]bool{}
 	added := map[string]bool{}
 	for _, s := range adj.Add {
-		s.Sport, s.Replaces = strings.ToLower(s.Sport), 0
+		s.Sport = strings.ToLower(s.Sport)
+		if s.Replaces < 0 || s.Replaces > len(sessions) || taken[s.Replaces] {
+			s.Replaces = 0
+		}
 		if s.isTest() {
 			s.Sport = addableTests[TestKind(s.Test)]
 			s.Hard = true
@@ -129,72 +132,24 @@ func cleanAdds(b WeekBrief, sessions, kept []PlannedSession, adj *WeekAdjust) {
 				}
 				continue
 			}
-			for i, p := range sessions {
-				if p.Sport == s.Sport && p.Date == s.Date && p.TestKind == "" && movedTo[i+1] == "" && !taken[i+1] {
-					s.Replaces, taken[i+1] = i+1, true
-					break
-				}
-			}
 		} else {
 			if s.Minutes <= 0 {
 				s.Minutes = addedMinutes[s.Sport]
 			}
 			s.Minutes = min(max(round5(float64(s.Minutes)), shortestSession), 300)
 		}
+		if s.Replaces > 0 {
+			taken[s.Replaces] = true
+		}
 		out = append(out, s)
 	}
 	adj.Add = out
-	// A session a test replaces is gone: nothing else is done to it.
+	// A session that is swapped is gone: nothing else is done to it.
 	isTaken := func(n int) bool { return taken[n] }
 	adj.Remove = slices.DeleteFunc(adj.Remove, isTaken)
 	adj.Workouts = slices.DeleteFunc(adj.Workouts, isTaken)
+	adj.Moves = slices.DeleteFunc(adj.Moves, func(m SessionMove) bool { return taken[m.Session] })
 	adj.Picks = slices.DeleteFunc(adj.Picks, func(p SessionPicks) bool { return taken[p.Session] })
-}
-
-// protectTests eases the hard sessions on the day of a test that is being
-// added or moved, and the day either side: a tired athlete tests low, and a
-// test is hard work to recover from.
-func protectTests(sessions []PlannedSession, adj *WeekAdjust) {
-	adj.Ease = nil
-	if adj.KeepHard || adj.NoHard {
-		return
-	}
-	date := make([]string, len(sessions))
-	for i, s := range sessions {
-		date[i] = s.Date
-	}
-	var tests []string
-	for _, m := range adj.Moves {
-		if m.Session >= 1 && m.Session <= len(sessions) {
-			date[m.Session-1] = m.To
-			if sessions[m.Session-1].TestKind != "" {
-				tests = append(tests, m.To)
-			}
-		}
-	}
-	gone := map[int]bool{}
-	for _, n := range adj.Remove {
-		gone[n] = true
-	}
-	for _, s := range adj.Add {
-		gone[s.Replaces] = true
-		if s.isTest() {
-			tests = append(tests, s.Date)
-		}
-	}
-	sort.Strings(tests)
-	for i, s := range sessions {
-		if gone[i+1] || s.TestKind != "" || !isQuality(s) || slices.Contains(adj.AvoidSports, s.Sport) {
-			continue
-		}
-		for _, t := range tests {
-			why := map[int]string{-1: "the day after a test", 0: "the same day as a test", 1: "the day before a test"}[daysBetween(date[i], t)]
-			if why != "" {
-				adj.Ease = append(adj.Ease, SessionEase{i + 1, why})
-				break
-			}
-		}
-	}
 }
 
 // addName is an added session in a few words.
@@ -240,7 +195,11 @@ func describeAdd(s SessionAdd, sessions []PlannedSession) string {
 		out += ", indoors"
 	}
 	if s.Replaces >= 1 && s.Replaces <= len(sessions) {
-		out += fmt.Sprintf(", in place of “%s”", sessions[s.Replaces-1].Title)
+		r := sessions[s.Replaces-1]
+		out += fmt.Sprintf(", in place of “%s”", r.Title)
+		if r.Date != s.Date {
+			out += " on " + dayName(r.Date)
+		}
 	}
 	return out
 }
@@ -319,7 +278,7 @@ func addedSession(b WeekBrief, s SessionAdd, replaced *PlannedSession, week []Pl
 		}
 		return false
 	}
-	if replaced != nil {
+	if replaced != nil && replaced.Date == s.Date {
 		out.StartTime, out.PlanID = replaced.StartTime, replaced.PlanID
 		if !clash(out.StartTime) {
 			return out, purpose

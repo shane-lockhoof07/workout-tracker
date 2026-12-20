@@ -188,9 +188,11 @@ to avoid, more or less, a move. If it asks for something else inside a workout
 ("swap the squats for lunges"), the model names the sessions, and a second
 short call (`/repick`) picks the replacement from each one's full menu, so only
 exercises and sets the app knows can come back. A session or a field test can be
-added by naming its day (`additions.go`): Go builds it, puts a test in place of
-that day's session in the sport, and eases hard work on the days beside it unless
-told not to. The model also sees the last few messages, so "those changes" can be
+added by naming its day (`additions.go`): Go builds it and adds it; a
+planned session is only replaced if the athlete says to swap it. `fit.go` then
+weighs the week as a whole: a session sharing its day with a test in the same
+sport moves if another day suits it, hard work beside a test moves or is eased,
+and easy time is trimmed when the week outgrows its target. The model also sees the last few messages, so "those changes" can be
 understood. If nothing can be changed the app says so, whatever the model's reply
 claims. The athlete sees them in plain words and
 agrees before anything moves. Go then makes the change, and the model rewrites

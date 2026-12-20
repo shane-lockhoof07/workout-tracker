@@ -26,7 +26,7 @@ func (w WeekAdjust) Empty() bool {
 	return len(w.FreeDays) == 0 && len(w.AvoidSports) == 0 && len(w.Sports) == 0 &&
 		(w.Volume == "" || w.Volume == "same") && !w.NoHard && len(w.DayLimits) == 0 &&
 		len(w.Moves) == 0 && len(w.Remove) == 0 && len(w.Picks) == 0 &&
-		len(w.Add) == 0 && len(w.Ease) == 0
+		len(w.Add) == 0 && len(w.Ease) == 0 && len(w.Shift) == 0 && len(w.Trim) == 0
 }
 
 var sportNouns = map[string]string{"run": "running", "bike": "cycling", "swim": "swimming",
@@ -89,6 +89,18 @@ func (w WeekAdjust) Describe(sessions []PlannedSession) []string {
 			say("Remove “%s” on %s", sessions[n-1].Title, day(sessions[n-1].Date))
 		}
 	}
+	for _, m := range w.Shift {
+		if m.Session >= 1 && m.Session <= len(sessions) {
+			s := sessions[m.Session-1]
+			say("Move “%s” from %s to %s, %s", s.Title, day(s.Date), day(m.To), m.Why)
+		}
+	}
+	for _, t := range w.Trim {
+		if t.Session >= 1 && t.Session <= len(sessions) {
+			s := sessions[t.Session-1]
+			say("Shorten “%s” on %s from %d to %d min, %s", s.Title, day(s.Date), s.DurationMin, t.Minutes, t.Why)
+		}
+	}
 	for _, e := range w.Ease {
 		if e.Session >= 1 && e.Session <= len(sessions) {
 			s := sessions[e.Session-1]
@@ -98,7 +110,7 @@ func (w WeekAdjust) Describe(sessions []PlannedSession) []string {
 					on = m.To
 				}
 			}
-			say("Make “%s” on %s easy, as it is %s", s.Title, day(on), e.Why)
+			say("Make “%s” on %s easy, as %s", s.Title, day(on), e.Why)
 		}
 	}
 	return out
@@ -106,14 +118,14 @@ func (w WeekAdjust) Describe(sessions []PlannedSession) []string {
 
 // readRequest reads a message about a week: the changes to its shape, then,
 // if it asks for other content in some sessions, which.
-func (a *API) readRequest(b WeekBrief, sessions, kept []PlannedSession, msg string) (*WeekAdjust, error) {
+func (a *API) readRequest(b WeekBrief, sessions, kept []PlannedSession, shifts map[string]Shift, msg string) (*WeekAdjust, error) {
 	adj, err := a.Planner.For(b.Call).ReadRequest(adjustRequest(b, sessions, msg))
 	if err != nil {
 		return nil, err
 	}
 	adj.Picks = nil // only from the menu below
 	cleanAdds(b, sessions, kept, adj)
-	protectTests(sessions, adj)
+	fitWeek(b, sessions, kept, shifts, adj)
 	req := RepickRequest{Message: msg, Conversation: b.Conversation}
 	seen := map[int]bool{}
 	var at []int // week numbers: the request counts from 1, as in WriteSessions
@@ -245,7 +257,7 @@ func (a *API) ReadWeekRequest(uid int, setup *weekPlanSetup, brief WeekBrief) (*
 	redactWeekFreeText(red, &brief)
 	brief.PreviousProposal = red.RedactSessions(brief.PreviousProposal)
 	sessions := startingWeek(setup, brief)
-	adj, err := a.readRequest(brief, sessions, setup.kept, readMessage(brief))
+	adj, err := a.readRequest(brief, sessions, setup.kept, setup.shifts, readMessage(brief))
 	if err != nil {
 		return nil, nil, err
 	}
@@ -253,7 +265,7 @@ func (a *API) ReadWeekRequest(uid int, setup *weekPlanSetup, brief WeekBrief) (*
 	if len(said) == 0 {
 		adj.Reply = honestReply(adj)
 	} else { // the list says what will happen; add only what it leaves out
-		adj.Reply = strings.Join(adj.Skipped, " ")
+		adj.Reply = strings.TrimSpace(strings.Join(adj.Skipped, " ") + " " + adj.Note)
 	}
 	for i := range said {
 		said[i] = red.Restore(said[i])
@@ -360,8 +372,8 @@ func (a *API) adjustChat(w http.ResponseWriter, c Call, req ChatRequest) bool {
 		}
 		if !adj.Empty() && len(said) > 0 {
 			text := "This is what I understood. Shall I make the change?"
-			if len(adj.Ease) > 0 {
-				text += " If you would rather keep a session hard or move it, just say so."
+			if len(adj.Ease)+len(adj.Shift)+len(adj.Trim) > 0 {
+				text += " If you would rather I left the other sessions as they are, or changed them another way, just say so."
 			}
 			if adj.Reply != "" {
 				text = adj.Reply + " " + text
