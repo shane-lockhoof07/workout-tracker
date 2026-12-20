@@ -187,7 +187,12 @@ reads the message, as a small set of changes (`adjust.go`): days off, a sport
 to avoid, more or less, a move. If it asks for something else inside a workout
 ("swap the squats for lunges"), the model names the sessions, and a second
 short call (`/repick`) picks the replacement from each one's full menu, so only
-exercises and sets the app knows can come back. The athlete sees them in plain words and
+exercises and sets the app knows can come back. A session or a field test can be
+added by naming its day (`additions.go`): Go builds it, puts a test in place of
+that day's session in the sport, and eases hard work on the days beside it unless
+told not to. The model also sees the last few messages, so "those changes" can be
+understood. If nothing can be changed the app says so, whatever the model's reply
+claims. The athlete sees them in plain words and
 agrees before anything moves. Go then makes the change, and the model rewrites
 just the sessions whose work changed (`plan_chat.go`).
 

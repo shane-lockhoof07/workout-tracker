@@ -29,6 +29,9 @@ type ChatMessage struct {
 	// can show a diff inline and offer Apply at that point in the conversation.
 	Proposal *PlanResponse `json:"proposal,omitempty"`
 	Thinking []string      `json:"thinking,omitempty"`
+	// Understood is the changes an assistant turn read back, so a later
+	// message can refer to them.
+	Understood []string `json:"understood,omitempty"`
 }
 
 type ChatRequest struct {

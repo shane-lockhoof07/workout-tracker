@@ -63,7 +63,8 @@ watch(() => props.modelValue, (open) => {
     messages.value = [{
       role: 'assistant',
       text: "What's on your mind about this week? I can shift the emphasis between " +
-        "disciplines, take the volume up or down, build in recovery, or swap what is in a workout — just say it " +
+        "disciplines, take the volume up or down, build in recovery, add a session or a test, or swap what is in a " +
+        "workout — just say it " +
         "in your own words.",
     }]
     suggestions.value = [
@@ -325,6 +326,7 @@ const changeIcon = {
                       <v-icon icon="mdi-arrow-right" size="11" color="secondary" />
                       <span class="text-caption mono">{{ c.to }}</span>
                     </template>
+                    <span v-else-if="c.to" class="text-caption mono">{{ c.to }}</span>
                   </div>
                   <WarningList
                     v-if="m.proposal.warnings?.length"

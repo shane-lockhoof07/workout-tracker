@@ -70,7 +70,7 @@ should replace what is there now, copied exactly. One option for each part \
 that changes: the best one, not a list.
 
 - Pick only for the parts `message` is about. Leave every other part out, so \
-that it stays as it is.
+that it stays as it is. `conversation`, if present, is what was said before it.
 - Pick what they name. If it is not among the options, pick the one closest to \
 it in what it trains.
 - If equipment is missing, replace every part whose option says it needs that \
@@ -158,7 +158,11 @@ changes. You do not write workouts or rearrange the week: you only say what \
 was asked for, and leave everything else empty.
 
 `days` lists the week's dates with their weekdays; `sessions` is the week as \
-planned, numbered by `n`.
+planned, numbered by `n`. `conversation`, if present, is what was said before \
+`message`, oldest first. Use it to understand `message`: an answer to your \
+question, or "those changes", means what was asked for there, so return those \
+changes in full. Changes it shows as done are already in `sessions`; do not \
+repeat them, nor any the athlete turned down.
 
 - `free_days`: dates the athlete cannot or does not want to train at all. \
 "I'm away Tuesday and Wednesday" is both dates.
@@ -176,17 +180,31 @@ they ask for an easy week.
 - `moves`: a named session to another date. Use the session's `n`.
 - `remove`: the `n` of sessions to drop. Only when they ask to drop a \
 particular session.
+- `add`: sessions to put in, one entry each: an extra workout, or a test. Give \
+the `date` and `sport`. `test` is `none` for ordinary training; for a test, \
+benchmark or time trial it is `ftp_20` (bike FTP), `css` (swim threshold), \
+`run_threshold_30` (30-minute run), `cooper_12` (12-minute run), \
+`run_time_trial` (a run over a set distance, with `miles`: 1 for a mile, 3.1 for \
+a 5k), `one_rm` (a lift's max) or `ruck_time_trial`. `miles` and `minutes` are 0 \
+unless they say. `hard` is true for intervals or other hard work. `indoors` is \
+true when they want it inside. A test goes here even on a day that already has \
+that sport: the app puts it in that session's place. If they give a rough time, \
+such as early in the week, choose a day that fits; they see it before it is made.
+- `keep_hard`: true only when they want hard sessions next to a test left hard.
 - `change_workouts`: the `n` of sessions where what is done should change, with \
 the day and length left alone: another exercise, another kind of interval or \
 ride, a workout from the library, or no access to some equipment. "Swap the \
 squats for lunges" is every session whose `exercises` include squats; "no \
-barbell this week" is every strength session that uses one.
-- `question`: only when the message cannot be acted on without an answer. \
-Otherwise "".
+barbell this week" is every strength session that uses one. Never for a test: \
+that is `add`.
+- `question`: only when the message cannot be acted on without an answer, even \
+with `conversation`. Otherwise "".
 - `reply`: when the message asks something rather than for a change, the \
 answer in one or two plain sentences, from what you know of training and the \
 week shown. If they name an exercise or a session that the week does not \
-have, change nothing for it and say here that it is not in the week. Otherwise "".
+have, change nothing for it and say here that it is not in the week. Never say \
+here that you will change or have changed something: only the lists change the \
+week. Otherwise "".
 
 `volume` follows what they want, not why: extra time, or feeling strong, is \
 `more`; being busy, tired or ill is less.
@@ -195,6 +213,11 @@ A message that asks for no change to the week, such as a thank-you or a \
 question, leaves every list empty, `volume` at `same` and `no_hard` false."""
 
 _SPORT = {"type": "string", "enum": ["run", "bike", "swim", "strength", "ruck", "hike"]}
+
+
+# What can be added by name. The same list is in api-go/internal/additions.go.
+TESTS = ["ftp_20", "css", "run_threshold_30", "cooper_12", "run_time_trial", "one_rm",
+         "ruck_time_trial"]
 
 
 def adjust_schema(brief: dict) -> dict:
@@ -211,6 +234,7 @@ def adjust_schema(brief: dict) -> dict:
         props["free_days"]["items"] = date
         props["day_limits"]["items"]["properties"]["date"] = date
         props["moves"]["items"]["properties"]["to"] = date
+        props["add"]["items"]["properties"]["date"] = date
     return schema
 
 
@@ -234,11 +258,22 @@ ADJUST_SCHEMA = {
             "properties": {"session": {"type": "integer"}, "to": {"type": "string"}},
             "required": ["session", "to"], "additionalProperties": False}},
         "remove": {"type": "array", "items": {"type": "integer"}},
+        "add": {"type": "array", "items": {
+            "type": "object",
+            "properties": {
+                "date": {"type": "string"}, "sport": _SPORT,
+                "test": {"type": "string", "enum": ["none", *TESTS]},
+                "miles": {"type": "number"}, "minutes": {"type": "integer"},
+                "hard": {"type": "boolean"}, "indoors": {"type": "boolean"}},
+            "required": ["date", "sport", "test", "miles", "minutes", "hard", "indoors"],
+            "additionalProperties": False}},
+        "keep_hard": {"type": "boolean"},
         "change_workouts": {"type": "array", "items": {"type": "integer"}},
         "question": {"type": "string"},
         "reply": {"type": "string"},
     },
     "required": ["free_days", "day_limits", "avoid_sports", "sport_changes", "volume",
-                 "no_hard", "moves", "remove", "change_workouts", "question", "reply"],
+                 "no_hard", "moves", "remove", "add", "keep_hard", "change_workouts",
+                 "question", "reply"],
     "additionalProperties": False,
 }

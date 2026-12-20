@@ -373,7 +373,7 @@ def write(req: BriefRequest) -> dict[str, Any]:
 def adjust(req: BriefRequest) -> dict[str, Any]:
     """Read the athlete's message as changes to the week."""
     return _split_call("chat", split.ADJUST_SYSTEM, split.adjust_schema(req.brief),
-                       "Turn this message into changes.", req, 600)
+                       "Turn this message into changes.", req, 900)
 
 
 def _split_call(route: str, system: str, schema: dict[str, Any], ask: str,
