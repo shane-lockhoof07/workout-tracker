@@ -144,6 +144,17 @@ const setWeight = (e, n, v) => setValue(e, n, 'weight_kg', Math.min(1000, stored
 const bump = (e, n, by) => setWeight(e, n, Math.max(0, shown(e.sets[n].weight_kg) + by))
 const setReps = (e, n, v) => setValue(e, n, e.sets[n].seconds ? 'seconds' : 'reps', Math.min(1000, Math.round(num(v))))
 const reps = (s) => s.seconds || s.reps
+
+// What is being typed into a weight or rep box, until it is committed. The
+// clock redraws the screen several times a second, and each redraw would put
+// the stored value back into the box over the typing.
+const draft = ref(null)
+const typed = (key, v) => draft.value?.key === key ? draft.value.text : v
+const typing = (key, ev) => { draft.value = { key, text: ev.target.value } }
+function commit(save, ev) {
+  draft.value = null
+  save(ev.target.value)
+}
 const repLabel = (e) => (e.sets[0]?.seconds ? 'sec' : 'reps') + (e.each ? ' each' : '')
 
 // Reps or seconds, for a hold added by hand.
@@ -420,12 +431,16 @@ const today = computed(() => page.value?.today || isoDate(new Date()))
               <span class="n">{{ n + 1 }}</span>
               <div class="weight">
                 <button :aria-label="`Set ${n + 1}: less weight`" @click="bump(e, n, -step)">−</button>
-                <input type="text" inputmode="decimal" :value="shown(s.weight_kg)" :aria-label="`Set ${n + 1} weight, ${unit}`"
-                  @focus="$event.target.select()" @change="setWeight(e, n, $event.target.value)" />
+                <input type="text" inputmode="decimal" :value="typed(`${i}.${n}.w`, shown(s.weight_kg))"
+                  :aria-label="`Set ${n + 1} weight, ${unit}`" @focus="$event.target.select()"
+                  @input="typing(`${i}.${n}.w`, $event)" @change="commit(v => setWeight(e, n, v), $event)"
+                  @blur="draft = null" />
                 <button :aria-label="`Set ${n + 1}: more weight`" @click="bump(e, n, step)">+</button>
               </div>
-              <input class="reps" type="text" inputmode="numeric" :value="reps(s)" :aria-label="`Set ${n + 1} ${repLabel(e)}`"
-                @focus="$event.target.select()" @change="setReps(e, n, $event.target.value)" />
+              <input class="reps" type="text" inputmode="numeric" :value="typed(`${i}.${n}.r`, reps(s))"
+                :aria-label="`Set ${n + 1} ${repLabel(e)}`" @focus="$event.target.select()"
+                @input="typing(`${i}.${n}.r`, $event)" @change="commit(v => setReps(e, n, v), $event)"
+                @blur="draft = null" />
               <button class="tick" :aria-pressed="s.done" :aria-label="`Set ${n + 1} done`" @click="tick(e, i, n)">
                 <v-icon icon="mdi-check-bold" size="24" />
               </button>
