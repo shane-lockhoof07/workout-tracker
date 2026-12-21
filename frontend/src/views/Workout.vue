@@ -26,6 +26,8 @@ const open = ref(false) // the workout itself, over the whole screen
 const metric = computed(() => me.value?.units === 'metric')
 const unit = computed(() => metric.value ? 'kg' : 'lb')
 const step = computed(() => metric.value ? 2.5 : 5)
+// A pair of big plates, one each side: 2 × 45 lb or 2 × 20 kg.
+const plates = computed(() => metric.value ? 40 : 90)
 const shown = (kg) => Math.round((metric.value ? kg : toPounds(kg)) * 10) / 10
 const stored = (v) => metric.value ? v : fromPounds(v)
 
@@ -423,6 +425,7 @@ const today = computed(() => page.value?.today || isoDate(new Date()))
                 <input type="text" inputmode="decimal" :value="shown(s.weight_kg)" :aria-label="`Set ${n + 1} weight, ${unit}`"
                   @focus="$event.target.select()" @change="setWeight(e, n, $event.target.value)" />
                 <button :aria-label="`Set ${n + 1}: more weight`" @click="bump(e, n, step)">+</button>
+                <button class="plates" :aria-label="`Set ${n + 1}: add ${plates} ${unit}`" @click="bump(e, n, plates)">++</button>
               </div>
               <input class="reps" type="text" inputmode="numeric" :value="reps(s)" :aria-label="`Set ${n + 1} ${repLabel(e)}`"
                 @focus="$event.target.select()" @change="setReps(e, n, $event.target.value)" />
@@ -537,9 +540,10 @@ const today = computed(() => page.value?.today || isoDate(new Date()))
 .weight { flex: 1; display: flex; min-width: 0; }
 .row.head .weight { display: block; }
 .row.head button.reps { font-size: 12px; min-height: 28px; text-decoration: underline dotted; text-underline-offset: 3px; }
-.weight button { width: 44px; height: 48px; background: #2a3140; font-size: 22px; flex: none; }
+.weight button { width: 40px; height: 48px; background: #2a3140; font-size: 22px; flex: none; }
 .weight button:first-child { border-radius: 10px 0 0 10px; }
 .weight button:last-child { border-radius: 0 10px 10px 0; }
+.weight button.plates { font-size: 17px; font-weight: 600; letter-spacing: -2px; border-left: 1px solid #12151c; }
 .weight input { flex: 1; width: 100%; height: 48px; background: #222938; border-radius: 0; }
 .reps { width: 60px; flex: none; }
 input.reps { height: 48px; background: #222938; border-radius: 10px; }
