@@ -250,9 +250,9 @@ func (a *API) acceptPreviewedBlock(uid int, b TrainingBlock) (TrainingBlock, err
 	}
 	stampDesignedHours(&b)
 	b.Warnings = ValidateBlock(b, ev, user)
-	b.Warnings = append(b.Warnings, ValidateBlockStart(b.Weeks,
-		TrainingBaselineHours(a.activitiesLive(uid), a.blockDisciplines(uid, b, ev), ws, 4),
-		b.StartDate)...)
+	baseline, _ := ReferenceHours(a.activitiesLive(uid), a.blockDisciplines(uid, b, ev),
+		a.S.Events(uid), ws, true)
+	b.Warnings = append(b.Warnings, ValidateBlockStart(b.Weeks, baseline, b.StartDate)...)
 	return b, nil
 }
 

@@ -1684,7 +1684,10 @@ func (a *API) reviseActivePlan(c Call, assessments []ReadinessAssessment,
 		currentWeek, avail, now)
 	acts := a.activitiesLive(uid)
 	brief.VolumeTrend = summariseVolumeTrend(acts, currentWeek, revisionVolumeWeeks)
-	brief.RecentHours = RecentDisciplineHours(acts, a.blockDisciplines(uid, *block, ev), ws, 4)
+	var race *Event
+	brief.RecentHours, race = ReferenceHours(acts, a.blockDisciplines(uid, *block, ev),
+		a.S.Events(uid), ws, false)
+	brief.PostRace = postRaceNote(race)
 	brief.Preferences = a.preferencesFor(uid)
 	brief.Priorities, brief.SeasonOutline = a.focusFor(uid, currentWeek)
 
@@ -2596,7 +2599,7 @@ func (a *API) buildBlockFor(c Call, eventIDStr, peakStr string) (TrainingBlock, 
 	// The event's own disciplines count in full and other training at half:
 	// see TrainingBaselineHours for why neither extreme is right.
 	acts := a.activitiesLive(uid)
-	recent := TrainingBaselineHours(acts, legDisciplines(keys, events, goals), thisWeek, 4)
+	recent := TrainingBaselineHours(acts, volumeDisciplines(keys, events, goals, now.Format("2006-01-02")), thisWeek, 4)
 
 	// Count sessions, not just minutes: four weeks holding two activities
 	// averages out to a number that looks like training and is not.
@@ -2622,6 +2625,27 @@ func (a *API) buildBlockFor(c Call, eventIDStr, peakStr string) (TrainingBlock, 
 	}
 	if starting <= 0 {
 		starting = 5
+	}
+
+	// Just after a race the last four weeks are its taper and rest. The block
+	// resumes where training does after a race, not from that trough, and
+	// opens with whatever recovery the race is still owed. The race is past,
+	// so it is not among the live events.
+	var recover int
+	var recoverFrom string
+	var recoverPeak, normal float64
+	if ref, race := ReferenceHours(acts, volumeDisciplines(keys, events, goals, now.Format("2006-01-02")), a.S.Events(uid), thisWeek, true); race != nil {
+		recent = ref
+		starting = math.Max(starting, ref)
+		rd, _ := time.Parse("2006-01-02", race.Date)
+		rw, _ := WeekBounds(rd)
+		after := int(thisWeek.Sub(rw).Hours()/24) / 7
+		// The race week is the first easy week.
+		recover = max(0, recoveryAfter(taperWeeks(race))+1-after)
+		recoverFrom, recoverPeak = race.Name, round1(ref/reopenShare)
+		// Back to their usual week quickly: what they say it is, or what
+		// they held before the race if that was more.
+		normal = math.Max(user.TypicalWeeklyHours, recoverPeak)
 	}
 
 	// Peak volume, which is not the same as typical volume.
@@ -2654,7 +2678,8 @@ func (a *API) buildBlockFor(c Call, eventIDStr, peakStr string) (TrainingBlock, 
 	// A block that never exceeds where it starts is not a build.
 	peak = math.Max(peak, starting)
 	plan := blockPlan{Start: thisWeek, Legs: legs, StartingHours: starting, PeakHours: peak,
-		PeakSet: explicitPeak, Busy: busyWeeks(objs, legs), Free: map[string]float64{}}
+		PeakSet: explicitPeak, Busy: busyWeeks(objs, legs), Free: map[string]float64{},
+		Recover: recover, RecoverFrom: recoverFrom, RecoverPeak: recoverPeak, Normal: normal}
 	for _, w := range SummariseAvailability(thisWeek, thisWeek.AddDate(0, 0, 7*(MaxBlockWeeks+blockSlackWeeks)-1), user,
 		a.S.Shifts(uid), a.S.Blocks(uid)) {
 		plan.Free[w.WeekStart] = w.TrainableHours

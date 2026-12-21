@@ -57,6 +57,18 @@ const (
 
 func round5(m float64) int { return int(math.Round(m/5)) * 5 }
 
+// usefulMinutes is the shortest session of a sport worth an experienced
+// athlete's while when the week is light.
+func usefulMinutes(sport string) int {
+	switch sport {
+	case "bike":
+		return 45
+	case "run", "swim":
+		return 30
+	}
+	return 30
+}
+
 // StructureWeek lays out a week from the brief: which sports on which days,
 // for how long, how hard and what for. kept is what the week already holds.
 func StructureWeek(b WeekBrief, kept []PlannedSession, shifts map[string]Shift) []PlannedSession {
@@ -223,9 +235,16 @@ func sportSessions(b WeekBrief, sport, leadSport string, mins, total float64,
 		typical *= 0.7 // a taper keeps the sessions and shortens them
 	}
 	n := int(math.Round(mins / typical))
-	if sport != "strength" && (beginner(b) || mins < 100) {
+	switch {
+	case sport == "strength":
+	case beginner(b):
 		// Frequency before length: two short runs beat one long one.
 		n = int(math.Round(mins / 30))
+	case mins < 100:
+		// Someone trained already has the frequency. Cutting a light week
+		// into half-hour pieces gave a 70.3 finisher a 20-minute spin and two
+		// 25-minute swims; fewer sessions of a useful length serve them better.
+		n = int(mins / float64(usefulMinutes(sport)))
 	}
 	most := 3
 	if isLead {

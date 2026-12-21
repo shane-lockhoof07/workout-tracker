@@ -3,6 +3,7 @@ package internal
 import (
 	"fmt"
 	"math"
+	"sort"
 	"sync"
 	"time"
 )
@@ -74,6 +75,9 @@ type RevisionBrief struct {
 	// weeks in the disciplines this plan trains. Revisions cannot cut a
 	// non-recovery week much below it.
 	RecentHours float64 `json:"recent_weekly_hours_in_plan_disciplines,omitempty"`
+	// PostRace says the recent weeks follow a race, so their low volume and
+	// missed sessions are its rest, not what the athlete can do.
+	PostRace string `json:"post_race,omitempty"`
 	// Preferences are the athlete's standing instructions; revisions honour
 	// them rather than recommending what they have ruled out.
 	Preferences  *PlanPreferences   `json:"athlete_preferences,omitempty"`
@@ -575,6 +579,107 @@ func TrainingBaselineHours(acts []Activity, disciplines []string,
 		mins += m
 	}
 	return round1(mins / 60 / float64(weeks))
+}
+
+const (
+	// postRaceWindowWeeks is how long after a race the four weeks before a
+	// date still hold its taper, the race and the rest after it.
+	postRaceWindowWeeks = 6
+	// preTaperWeeks are the weeks before a taper that describe the athlete's
+	// training; the best preTaperBest of them count, so a week lost to
+	// travel or a hunt does not set the level.
+	preTaperWeeks = 6
+	preTaperBest  = 4
+)
+
+// RecentRace is the latest A or B race whose week began no more than
+// postRaceWindowWeeks before weekStart, and not after it.
+func RecentRace(events []Event, weekStart time.Time) *Event {
+	var out *Event
+	for i := range events {
+		e := events[i]
+		if e.Priority != "A" && e.Priority != "B" {
+			continue
+		}
+		if e.Kind == "hunt" || e.Kind == "strength" {
+			continue // no taper behind it worth reading through
+		}
+		d, err := time.Parse("2006-01-02", e.Date)
+		if err != nil {
+			continue
+		}
+		rw, _ := WeekBounds(d)
+		if rw.After(weekStart) || !rw.Add(7*postRaceWindowWeeks*24*time.Hour).After(weekStart) {
+			continue
+		}
+		if out == nil || e.Date > out.Date {
+			out = &e
+		}
+	}
+	return out
+}
+
+// PreRaceHours is the weekly volume before ev's taper began: the best
+// preTaperBest of the preTaperWeeks before it. weekly gives the hours of the
+// week starting on its argument.
+func PreRaceHours(ev Event, weekly func(ws time.Time) float64) float64 {
+	d, err := time.Parse("2006-01-02", ev.Date)
+	if err != nil {
+		return 0
+	}
+	rw, _ := WeekBounds(d)
+	taperStart := rw.AddDate(0, 0, -7*taperWeeks(&ev))
+	var hours []float64
+	for i := 1; i <= preTaperWeeks; i++ {
+		hours = append(hours, weekly(taperStart.AddDate(0, 0, -7*i)))
+	}
+	sort.Sort(sort.Reverse(sort.Float64Slice(hours)))
+	sum := 0.0
+	for _, h := range hours[:preTaperBest] {
+		sum += h
+	}
+	return round1(sum / preTaperBest)
+}
+
+// ReferenceHours is the weekly volume to plan from at weekStart: the last
+// four weeks, or, in the weeks after a race, where training resumes after it
+// (reopenShare of the volume before its taper) when that is more. The race is
+// returned whenever the weeks follow one, whichever number is larger.
+//
+// The four weeks after a race are the taper, the race and the rest: the least
+// the athlete trains all season. Planning from them started a new block at
+// six hours, in base, two weeks after a six-hour 70.3. credit counts other
+// sports at half, as TrainingBaselineHours does; without it only the plan's
+// disciplines count, as RecentDisciplineHours does.
+func ReferenceHours(acts []Activity, disciplines []string, events []Event,
+	weekStart time.Time, credit bool) (float64, *Event) {
+
+	measure := RecentDisciplineHours
+	if credit {
+		measure = TrainingBaselineHours
+	}
+	recent := measure(acts, disciplines, weekStart, 4)
+	race := RecentRace(events, weekStart)
+	if race == nil {
+		return recent, nil
+	}
+	pre := PreRaceHours(*race, func(ws time.Time) float64 {
+		return measure(acts, disciplines, ws.AddDate(0, 0, 7), 1)
+	})
+	return math.Max(recent, round1(pre*reopenShare)), race
+}
+
+// postRaceNote tells the revision that the recent weeks follow a race.
+func postRaceNote(race *Event) string {
+	if race == nil {
+		return ""
+	}
+	return fmt.Sprintf("%s was on %s. The weeks since are its recovery and the "+
+		"weeks before were its taper: low completion, missed sessions, walking, hiking "+
+		"and other sports in that time are expected rest, not a sign the plan is too big "+
+		"or that runs are being replaced. Do not cut volume for them. "+
+		"recent_weekly_hours_in_plan_disciplines is already where training resumes "+
+		"after the race, from the weeks before its taper.", race.Name, race.Date)
 }
 
 // ReachablePeakHours is the biggest week a build can safely reach from a
