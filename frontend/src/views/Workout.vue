@@ -6,7 +6,8 @@ import { dateLabel, duration, fromPounds, isoDate, mins, relativeDay, toPounds }
 import { parseSteps } from '../lib/steps'
 import { linkedToNext, setLinked } from '../lib/supersets'
 import {
-  addRest, adopt, changed, discard, dropWaiting, finish, finishedCount, keepAwake, log, now, restEnds,
+  addRest, adopt, changed, discard, dropWaiting, feedbackSent, feedbackWaiting, finish, finishedCount, giveFeedback,
+  keepAwake, log, now, restEnds,
   restLeft, restTotal, retryWaiting, saveError, saveState, start, startRest, stopRest, unlockSound, waiting,
 } from '../lib/workout'
 
@@ -43,6 +44,7 @@ async function loadPage() {
   }
 }
 watch(finishedCount, loadPage)
+watch(feedbackSent, loadPage)
 
 onMounted(async () => {
   await loadPage()
@@ -160,8 +162,17 @@ function commit(save, ev) {
 }
 const repLabel = (e) => (e.sets[0]?.seconds ? 'sec' : 'reps') + (e.each ? ' each' : '')
 
-// Reps or seconds, for a hold added by hand.
+// Each tap moves to the next way of counting: reps, reps each, sec, sec each.
+// "Each" is per side, for single-arm or single-leg work and side holds. Going
+// to or from "each" keeps the numbers already typed; only a switch between reps
+// and seconds resets them, as a count of one is no guide to the other.
 function switchCount(e) {
+  if (!e.each) {
+    e.each = true
+    changed()
+    return
+  }
+  e.each = undefined
   const held = !e.sets[0]?.seconds
   for (const s of e.sets) {
     if (s.done) continue
@@ -257,6 +268,38 @@ function choose(name) {
 
 const closing = ref(false)
 const message = ref('')
+
+// How it went, in the athlete's words, for the planner writing next week. Kept
+// on the log, so it goes the same offline-first way as the sets.
+const feels = [
+  { value: 'too_easy', label: 'Too easy' },
+  { value: 'about_right', label: 'About right' },
+  { value: 'too_hard', label: 'Too hard' },
+]
+function setFeel(value) {
+  log.value.feel = log.value.feel === value ? undefined : value
+  changed()
+}
+// Once typing starts the sheet moves to the top, above the keyboard, and stays
+// there until it closes: moving back on blur would slide the buttons out from
+// under a thumb already on its way to "Finish and save".
+const writing = ref(false)
+watch(closing, (on) => { if (!on) writing.value = false })
+
+// The same, later, for a workout already finished: from the Recent list. What
+// is still waiting on this phone is shown over the server's copy.
+const reviewing = ref(null) // { id, title, feel, feedback }
+const said = (l) => feedbackWaiting.value[l.id] || l
+function review(l) {
+  const f = said(l)
+  reviewing.value = { id: l.id, title: l.title, feel: f.feel || '', feedback: f.feedback || '' }
+}
+function saveReview() {
+  const r = reviewing.value
+  giveFeedback(r.id, r.feel, r.feedback)
+  reviewing.value = null
+}
+const feelLabel = (l) => feels.find(f => f.value === said(l).feel)?.label
 function finishNow() {
   closing.value = false
   open.value = false
@@ -388,13 +431,36 @@ const today = computed(() => page.value?.today || isoDate(new Date()))
 
     <template v-if="page?.recent?.length">
       <h2 class="text-subtitle-1 mb-1">Recent</h2>
-      <div v-for="l in page.recent" :key="l.id" class="d-flex justify-space-between py-2 recent">
-        <span class="text-body-2">{{ l.title }}</span>
+      <p class="text-body-2 text-medium-emphasis mb-1">Tap one to say how it felt.</p>
+      <button v-for="l in page.recent" :key="l.id" class="d-flex justify-space-between align-center py-2 recent"
+        @click="review(l)">
+        <span class="text-body-2">
+          {{ l.title }}
+          <span class="d-block text-caption text-medium-emphasis">
+            {{ feelLabel(l) || (said(l).feedback ? 'Note added' : 'How did it feel?') }}
+            <template v-if="feedbackWaiting[l.id]"> · saved on this phone</template>
+          </span>
+        </span>
         <span class="text-body-2 text-medium-emphasis text-no-wrap ml-3">
           {{ dateLabel(isoDate(new Date(l.started_at))) }} · {{ setsDone(l) }} {{ setsDone(l) === 1 ? 'set' : 'sets' }}
         </span>
-      </div>
+      </button>
     </template>
+
+    <v-bottom-sheet :model-value="!!reviewing" @update:model-value="v => { if (!v) reviewing = null }">
+      <v-card v-if="reviewing" class="pa-4">
+        <div class="text-h6">{{ reviewing.title }}</div>
+        <div id="review-feel" class="text-body-2 text-medium-emphasis mb-3">How did it feel? Next week's plan reads this.</div>
+        <v-btn-toggle v-model="reviewing.feel" class="d-flex mb-3" color="primary" variant="outlined" divided
+          aria-labelledby="review-feel">
+          <v-btn v-for="f in feels" :key="f.value" :value="f.value" class="flex-1-1 text-none" height="48">{{ f.label }}</v-btn>
+        </v-btn-toggle>
+        <v-textarea v-model="reviewing.feedback" label="Anything else? (optional)" rows="2" auto-grow maxlength="2000"
+          variant="outlined" />
+        <v-btn block size="x-large" color="primary" variant="flat" @click="saveReview">Save</v-btn>
+        <v-btn block size="large" variant="text" class="mt-1" @click="reviewing = null">Cancel</v-btn>
+      </v-card>
+    </v-bottom-sheet>
 
     <template v-if="page?.swaps?.length">
       <h2 class="text-subtitle-1 mt-6 mb-1">Swaps the plan has learned</h2>
@@ -493,13 +559,22 @@ const today = computed(() => page.value?.today || isoDate(new Date()))
 
       <!-- Sheets, rather than dialogs: they sit where the thumb is. -->
       <div v-if="closing || picker || linkNext" class="shade" @click.self="closing = picker = false; linking = null">
-        <div v-if="closing" class="sheet" role="dialog" aria-label="Finish workout">
+        <div v-if="closing" class="sheet" :class="{ tall: writing }" role="dialog" aria-label="Finish workout">
           <h2>Finish this workout?</h2>
           <p>
             {{ doneCount }} of {{ allSets.length }} sets ticked off.
             <template v-if="doneCount && doneCount < allSets.length">Only those are saved.</template>
             <template v-if="!doneCount">Tick off at least one to save it.</template>
           </p>
+          <div id="feel-label" class="feel-label">How did it feel? Next week's plan reads this.</div>
+          <div class="feel" role="group" aria-labelledby="feel-label">
+            <button v-for="f in feels" :key="f.value" :aria-pressed="log.feel === f.value" @click="setFeel(f.value)">
+              {{ f.label }}
+            </button>
+          </div>
+          <textarea class="feedback" rows="2" maxlength="2000" :value="log.feedback || ''"
+            placeholder="Anything else? A sore knee, a lift that felt off (optional)" aria-label="Notes for next week's plan"
+            @focus="writing = true" @input="log.feedback = $event.target.value" @change="changed()" />
           <button class="primary" :disabled="!doneCount" @click="finishNow">Finish and save</button>
           <button @click="closing = false">Keep going</button>
           <button class="danger" @click="discardNow">Discard workout</button>
@@ -531,6 +606,7 @@ const today = computed(() => page.value?.today || isoDate(new Date()))
 <style scoped>
 .home { max-width: 560px; margin: 0 auto; }
 .recent { border-bottom: 1px solid rgba(255, 255, 255, 0.06); }
+button.recent { width: 100%; min-height: 48px; text-align: left; color: inherit; }
 
 /* Above the app bar and drawer. Text fields are 16px or more throughout:
    iPhones zoom the page into anything smaller. */
@@ -627,6 +703,16 @@ button.tick {
 .sheet > button.primary { background: #4f9cf9; color: #0b1220; }
 .sheet > button.primary:disabled { opacity: 0.4; }
 .sheet > button.danger { background: none; color: #ff8a8b; }
+.feel-label { font-size: 14px; color: #c4cbd6; }
+.feel { display: flex; gap: 8px; }
+.feel button { flex: 1; min-width: 0; min-height: 48px; padding: 0 4px; border-radius: 12px; background: #222938; font-size: 15px; }
+.feel button[aria-pressed="true"] { background: #4f9cf9; color: #0b1220; font-weight: 600; }
+.feedback {
+  width: 100%; min-height: 64px; padding: 10px 12px; border-radius: 12px; background: #222938;
+  color: inherit; font: inherit; font-size: 16px; resize: none; margin-bottom: 8px;
+}
+.feedback::placeholder { color: #8b95a7; }
+.feedback:focus-visible { outline: 2px solid #4f9cf9; outline-offset: 1px; }
 .workout .search { height: 48px; border-radius: 10px; background: #222938; text-align: left; padding: 0 14px; }
 .options { flex: 1; overflow-y: auto; min-height: 0; }
 .options button { display: block; width: 100%; text-align: left; min-height: 48px; padding: 0 8px; border-bottom: 1px solid #2a3140; }

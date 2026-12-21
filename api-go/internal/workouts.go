@@ -40,6 +40,44 @@ type WorkoutLog struct {
 	MaxDismissed []string `json:"max_dismissed,omitempty"`
 	// Separate is the athlete saying no watch recording belongs to it.
 	Separate bool `json:"separate,omitempty"`
+	// Feel and Feedback are what the athlete said about the workout as they
+	// finished it, for the planner writing their next week. Feel is one of
+	// workoutFeels, or empty; Feedback is their own words.
+	Feel     string `json:"feel,omitempty"`
+	Feedback string `json:"feedback,omitempty"`
+}
+
+// workoutFeels are the answers to "how did it feel?" on the finish sheet.
+var workoutFeels = []string{"too_easy", "about_right", "too_hard"}
+
+// maxFeedback caps the athlete's note on a workout. The phone stops typing
+// at the same length.
+const maxFeedback = 2000
+
+// workoutFeedback is what the athlete said about one finished workout.
+type workoutFeedback struct{ Feel, Text string }
+
+// addTo puts the feedback on a session as the planner's brief describes it.
+func (f workoutFeedback) addTo(m map[string]any) {
+	if f.Feel != "" {
+		m["feel"] = f.Feel
+	}
+	if f.Text != "" {
+		m["feedback"] = f.Text
+	}
+}
+
+// feedbackByActivity is the athlete's feedback on their finished workouts, by
+// the activity each became. The activity keeps its id when the watch's
+// recording joins it, so the link holds.
+func feedbackByActivity(logs []WorkoutLog) map[int]workoutFeedback {
+	out := map[int]workoutFeedback{}
+	for _, l := range logs {
+		if l.ActivityID != 0 && (l.Feel != "" || l.Feedback != "") {
+			out[l.ActivityID] = workoutFeedback{Feel: l.Feel, Text: l.Feedback}
+		}
+	}
+	return out
 }
 
 // LogExercise is one exercise and its sets.

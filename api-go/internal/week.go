@@ -2,6 +2,7 @@ package internal
 
 import (
 	"fmt"
+	"maps"
 	"sort"
 	"time"
 )
@@ -187,10 +188,12 @@ type DayAvailability struct {
 	Note    string   `json:"note,omitempty"`
 }
 
-// BuildWeekBrief assembles everything needed to write one week.
+// BuildWeekBrief assembles everything needed to write one week. feedback is
+// what the athlete said about their logged workouts, by activity.
 func BuildWeekBrief(weekStart string, user User, block *TrainingBlock,
 	bw *BlockWeek, ev *Event, acts []Activity, lastWeek []PlannedSession,
-	shifts map[string]Shift, blocks []CalendarBlock, now time.Time) WeekBrief {
+	shifts map[string]Shift, blocks []CalendarBlock, now time.Time,
+	feedback map[int]workoutFeedback) WeekBrief {
 
 	b := WeekBrief{WeekStart: weekStart, Units: user.Units, Experience: user.Experience}
 
@@ -257,6 +260,11 @@ func BuildWeekBrief(weekStart string, user User, block *TrainingBlock,
 		if s.StatusNote != "" {
 			m["reason"] = s.StatusNote
 		}
+		// How the workout felt, in their words: the numbers say a session was
+		// done as planned, not that it left them wrecked or wanting more.
+		if s.LinkedActivity != nil {
+			feedback[*s.LinkedActivity].addTo(m)
+		}
 		b.LastWeek = append(b.LastWeek, m)
 	}
 
@@ -294,6 +302,10 @@ func BuildWeekBrief(weekStart string, user User, block *TrainingBlock,
 			}
 			if a.ElevGainM > 0 {
 				m["elevation_gain_ft"] = int(MetresToFeet(a.ElevGainM))
+			}
+			// A planned one has its feedback on its session in last_week.
+			if !linked[a.ID] {
+				feedback[a.ID].addTo(m)
 			}
 			b.LastWeekActual = append(b.LastWeekActual, m)
 		}
@@ -732,8 +744,9 @@ type GenerateWeekInput struct {
 // do it once at the end rather than per week.
 func (a *API) GenerateOneWeek(in GenerateWeekInput) (*WeekResult, []string) {
 	in.Event = a.weekEvent(in.User.ID, in.BlockWeek, in.Event)
+	feedback := feedbackByActivity(a.workoutLogs(in.User.ID))
 	brief := BuildWeekBrief(in.WeekStart, in.User, in.Block, in.BlockWeek,
-		in.Event, in.Activities, in.LastWeek, in.Shifts, in.Blocks, in.Now)
+		in.Event, in.Activities, in.LastWeek, in.Shifts, in.Blocks, in.Now, feedback)
 	brief.Compliance = complianceSummary(a.complianceFor(in.User.ID, PlanningLookbackWeeks))
 	brief.VolumeTrend = summariseVolumeTrend(in.Activities, in.WeekStart, PlanningLookbackWeeks)
 	events, goals := a.liveEvents(in.User.ID), a.liveGoals(in.User.ID)
@@ -760,7 +773,7 @@ func (a *API) GenerateOneWeek(in GenerateWeekInput) (*WeekResult, []string) {
 	if today > in.WeekStart && today <= weekEnd {
 		brief.PlanFrom = today
 		brief.DaysRemaining = daysBetweenDates(today, weekEnd) + 1
-		brief.ThisWeekSoFar = summariseWeekSoFar(in.Existing, in.Activities, in.WeekStart, today)
+		brief.ThisWeekSoFar = summariseWeekSoFar(in.Existing, in.Activities, in.WeekStart, today, feedback)
 		brief.Availability = markPastDaysUnavailable(brief.Availability, today)
 	}
 
@@ -950,7 +963,7 @@ const volumeTrendDetailWeeks = 8
 // neither should be rewritten. Without this the model was handed a blank seven
 // days and planned over training the athlete had already done.
 func summariseWeekSoFar(sessions []PlannedSession, acts []Activity,
-	weekStart, today string) []map[string]any {
+	weekStart, today string, feedback map[int]workoutFeedback) []map[string]any {
 
 	weekEnd := addDays(weekStart, 6)
 	linked := map[int]bool{}
@@ -973,6 +986,7 @@ func summariseWeekSoFar(sessions []PlannedSession, acts []Activity,
 		}
 		if s.LinkedActivity != nil {
 			linked[*s.LinkedActivity] = true
+			feedback[*s.LinkedActivity].addTo(m)
 		}
 		out = append(out, m)
 	}
@@ -1003,6 +1017,7 @@ func summariseWeekSoFar(sessions []PlannedSession, acts []Activity,
 		if plannedSameDay[d+"|"+a.Sport] {
 			m["note"] = "may be the planned session above, not yet matched"
 		}
+		feedback[a.ID].addTo(m)
 		out = append(out, m)
 	}
 
@@ -1166,10 +1181,32 @@ func redactWeekFreeText(red *Redactor, b *WeekBrief) {
 	redactFocus(red, b)
 	b.Preferences = red.Preferences(b.Preferences)
 	b.AthleteRequest = red.Text(b.AthleteRequest)
+	b.LastWeek = redactFeedback(red, b.LastWeek)
+	b.LastWeekActual = redactFeedback(red, b.LastWeekActual)
 	for i := range b.Answers {
 		b.Answers[i].Question = red.Text(b.Answers[i].Question)
 		b.Answers[i].Answer = red.Text(b.Answers[i].Answer)
 	}
+	b.LastWeek = redactFeedback(red, b.LastWeek)
+	b.LastWeekActual = redactFeedback(red, b.LastWeekActual)
+	b.ThisWeekSoFar = redactFeedback(red, b.ThisWeekSoFar)
+}
+
+// redactFeedback redacts the athlete's words on their workouts. The sessions
+// are copied, not changed, as the unredacted brief is still the caller's.
+func redactFeedback(red *Redactor, sessions []map[string]any) []map[string]any {
+	if sessions == nil {
+		return nil
+	}
+	out := make([]map[string]any, len(sessions))
+	for i, m := range sessions {
+		out[i] = m
+		if f, ok := m["feedback"].(string); ok {
+			out[i] = maps.Clone(m)
+			out[i]["feedback"] = red.Text(f)
+		}
+	}
+	return out
 }
 
 // restoreWeekQuestions puts real names back into the planner's questions,

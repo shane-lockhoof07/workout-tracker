@@ -54,6 +54,8 @@ for (const f of changed) {
   if (![...seen].some(s => s.startsWith('frontend/src/views/'))) global = true
 }
 
+// The pages of the views the change is about come first: with the cap, the
+// default pages must not crowd them out.
 let pages = cfg.pages.filter(p => views.has(p.view)).map(p => p.name)
-if (global) pages = [...new Set([...cfg.default, ...pages])]
+if (global) pages = [...new Set([...pages, ...cfg.default])]
 console.log(JSON.stringify(pages.slice(0, cfg.max)))

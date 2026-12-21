@@ -278,6 +278,8 @@ export const api = {
     http.post(`/workouts/${id}/match`, { activity_id: activityID }, { params: { user } }).then(r => r.data),
   decideMax: (user, id, lift, accept) =>
     http.post(`/workouts/${id}/max`, { lift, accept }, { params: { user } }).then(r => r.data),
+  workoutFeedback: (user, id, f) =>
+    http.put(`/workouts/${id}/feedback`, f, { params: { user }, timeout: 20000 }).then(r => r.data),
   undoSwap: (user, from) => http.post('/workouts/swaps/undo', { from }, { params: { user } }).then(r => r.data),
   schedule: (from, to, archived = false) =>
     http.get('/schedule', {
