@@ -1,0 +1,70 @@
+{
+  "scenario": "olympic-tri-hunter-off-season",
+  "cases": [
+    {
+      "message": "I'm confident in the swim but worried about the bike",
+      "expect": {
+        "asks": true,
+        "unchanged": true
+      }
+    },
+    {
+      "history": [
+        {
+          "role": "user",
+          "text": "I'm confident in the swim but worried about the bike"
+        },
+        {
+          "role": "assistant",
+          "text": "Do you want more bike work this week, or would you rather ease off the bike?"
+        }
+      ],
+      "message": "More bike work please.",
+      "expect": {
+        "more": [
+          "bike"
+        ],
+        "hours": [
+          0.95,
+          1.25
+        ]
+      }
+    },
+    {
+      "message": "My left achilles is sore",
+      "expect": {
+        "less": [
+          "run"
+        ]
+      }
+    },
+    {
+      "message": "I got called in on Thursday",
+      "expect": {
+        "free": [
+          "2026-12-17"
+        ],
+        "hours": [
+          0.7,
+          1.05
+        ]
+      }
+    },
+    {
+      "message": "I'm feeling run down",
+      "expect": {
+        "no_hard": true,
+        "hours": [
+          0.4,
+          1.0
+        ]
+      }
+    },
+    {
+      "message": "Why is the week built this way?",
+      "expect": {
+        "unchanged": true
+      }
+    }
+  ]
+}

@@ -39,6 +39,6 @@ truncated answer is retried once with double the output budget.
 
 ```bash
 pip install --require-hashes -r requirements.lock
-pip install pytest==8.3.4
+pip install -r requirements-dev.txt
 python -m pytest -q tests
 ```

@@ -117,7 +117,7 @@ NetworkPolicies that let only the two outbound services reach the internet.
 cd api-go && TEST_DATABASE_URL=postgres://... go test -p 1 ./...
 
 # Python services
-cd service-planner && pip install --require-hashes -r requirements.lock pytest==8.3.4 && pytest -q tests
+cd service-planner && pip install --require-hashes -r requirements.lock && pip install -r requirements-dev.txt && pytest -q tests
 
 # Frontend with hot reload, against the API in demo mode on :8085
 cd api-go && PORT=8085 DEMO=true DEMO_PASSWORD=try-the-demo COOKIE_SECURE=false FORWARDED_HOPS=1 go run .

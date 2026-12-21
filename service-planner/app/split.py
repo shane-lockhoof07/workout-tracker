@@ -200,8 +200,14 @@ ride, a workout from the library, or no access to some equipment. "Swap the \
 squats for lunges" is every session whose `exercises` include squats; "no \
 barbell this week" is every strength session that uses one. Never for a test: \
 that is `add`.
-- `question`: only when the message cannot be acted on without an answer, even \
-with `conversation`. Otherwise "".
+- `question`: when the message cannot be acted on without an answer, even \
+with `conversation`, or when it could mean different changes and you cannot \
+tell which. Ask rather than guess: "Thursday is tricky" could mean less time \
+that day or none at all. The question offers each reading as a choice, \
+plainly and without leaning toward one: when it is about how much of \
+something, one choice is more and one is less. The lists stay empty for what \
+it asks about. A message \
+that says what it wants needs no question. Otherwise "".
 - `reply`: when the message asks something rather than for a change, the \
 answer in one or two plain sentences, from what you know of training and the \
 week shown. If they name an exercise or a session that the week does not \

@@ -128,7 +128,7 @@ func Generate(now time.Time, liveUsers map[int]bool) *Store {
 	// Real athletes mostly do roughly what was planned. Generating activities
 	// independently of the plan made linking look broken when it was the data
 	// that was unrealistic.
-	s.realiseePastSessions(rng, now)
+	s.realisePastSessions(rng, now)
 
 	return s
 }
@@ -779,7 +779,7 @@ func (s *Store) generateTests(now time.Time) {
 // some are moved or shortened, a few are swapped for another sport, and some
 // are simply missed. Statuses are NOT set here — reconciliation derives them,
 // which is the whole point.
-func (s *Store) realiseePastSessions(rng *rand.Rand, now time.Time) {
+func (s *Store) realisePastSessions(rng *rand.Rand, now time.Time) {
 	for _, u := range s.Users {
 		if s.isLive(u.ID) {
 			continue

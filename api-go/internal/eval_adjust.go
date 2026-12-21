@@ -33,6 +33,9 @@ type AdjustExpect struct {
 	// cost a planned session is wrong, and so is a swap that did not.
 	Added     *int `json:"added,omitempty"`
 	Unchanged bool `json:"unchanged,omitempty"` // nothing may move
+	// Asks is for a message that could mean different changes: the right
+	// answer is a question, not a guess.
+	Asks bool `json:"asks,omitempty"`
 }
 
 // AdjustEval is one graded change.
@@ -90,6 +93,9 @@ func (a *API) EvalAdjust(uid int, weekStart, msg string, history []ChatMessage, 
 	}
 	out.TotalSeconds = secs(started)
 	out.Missed = gradeAdjust(out.Before, out.After, want)
+	if want.Asks && (out.Adjust == nil || strings.TrimSpace(out.Adjust.Question) == "") {
+		out.Missed = append(out.Missed, "guessed instead of asking")
+	}
 	if out.Adjust != nil && out.Adjust.keepsLayout() {
 		at := map[string]bool{}
 		for _, s := range out.Before {
