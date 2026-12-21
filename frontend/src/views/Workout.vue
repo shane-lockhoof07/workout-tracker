@@ -266,6 +266,23 @@ function choose(name) {
 
 const closing = ref(false)
 const message = ref('')
+
+// How it went, in the athlete's words, for the planner writing next week. Kept
+// on the log, so it goes the same offline-first way as the sets.
+const feels = [
+  { value: 'too_easy', label: 'Too easy' },
+  { value: 'about_right', label: 'About right' },
+  { value: 'too_hard', label: 'Too hard' },
+]
+function setFeel(value) {
+  log.value.feel = log.value.feel === value ? undefined : value
+  changed()
+}
+// Once typing starts the sheet moves to the top, above the keyboard, and stays
+// there until it closes: moving back on blur would slide the buttons out from
+// under a thumb already on its way to "Finish and save".
+const writing = ref(false)
+watch(closing, (on) => { if (!on) writing.value = false })
 function finishNow() {
   closing.value = false
   open.value = false
@@ -502,13 +519,22 @@ const today = computed(() => page.value?.today || isoDate(new Date()))
 
       <!-- Sheets, rather than dialogs: they sit where the thumb is. -->
       <div v-if="closing || picker || linkNext" class="shade" @click.self="closing = picker = false; linking = null">
-        <div v-if="closing" class="sheet" role="dialog" aria-label="Finish workout">
+        <div v-if="closing" class="sheet" :class="{ tall: writing }" role="dialog" aria-label="Finish workout">
           <h2>Finish this workout?</h2>
           <p>
             {{ doneCount }} of {{ allSets.length }} sets ticked off.
             <template v-if="doneCount && doneCount < allSets.length">Only those are saved.</template>
             <template v-if="!doneCount">Tick off at least one to save it.</template>
           </p>
+          <div id="feel-label" class="feel-label">How did it feel? Next week's plan reads this.</div>
+          <div class="feel" role="group" aria-labelledby="feel-label">
+            <button v-for="f in feels" :key="f.value" :aria-pressed="log.feel === f.value" @click="setFeel(f.value)">
+              {{ f.label }}
+            </button>
+          </div>
+          <textarea class="feedback" rows="2" maxlength="2000" :value="log.feedback || ''"
+            placeholder="Anything else? A sore knee, a lift that felt off (optional)" aria-label="Notes for next week's plan"
+            @focus="writing = true" @input="log.feedback = $event.target.value" @change="changed()" />
           <button class="primary" :disabled="!doneCount" @click="finishNow">Finish and save</button>
           <button @click="closing = false">Keep going</button>
           <button class="danger" @click="discardNow">Discard workout</button>
@@ -636,6 +662,16 @@ button.tick {
 .sheet > button.primary { background: #4f9cf9; color: #0b1220; }
 .sheet > button.primary:disabled { opacity: 0.4; }
 .sheet > button.danger { background: none; color: #ff8a8b; }
+.feel-label { font-size: 14px; color: #c4cbd6; }
+.feel { display: flex; gap: 8px; }
+.feel button { flex: 1; min-width: 0; min-height: 48px; padding: 0 4px; border-radius: 12px; background: #222938; font-size: 15px; }
+.feel button[aria-pressed="true"] { background: #4f9cf9; color: #0b1220; font-weight: 600; }
+.feedback {
+  width: 100%; min-height: 64px; padding: 10px 12px; border-radius: 12px; background: #222938;
+  color: inherit; font: inherit; font-size: 16px; resize: none; margin-bottom: 8px;
+}
+.feedback::placeholder { color: #8b95a7; }
+.feedback:focus-visible { outline: 2px solid #4f9cf9; outline-offset: 1px; }
 .workout .search { height: 48px; border-radius: 10px; background: #222938; text-align: left; padding: 0 14px; }
 .options { flex: 1; overflow-y: auto; min-height: 0; }
 .options button { display: block; width: 100%; text-align: left; min-height: 48px; padding: 0 8px; border-bottom: 1px solid #2a3140; }

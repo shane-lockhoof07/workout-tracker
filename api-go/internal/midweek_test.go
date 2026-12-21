@@ -64,7 +64,7 @@ func TestWeekSoFarReportsDoneMissedAndUnplanned(t *testing.T) {
 		activityAt(9, "2026-09-08T07:00:00", "run", 30), // unplanned
 	}
 
-	got := summariseWeekSoFar(sessions, acts, "2026-09-06", "2026-09-09")
+	got := summariseWeekSoFar(sessions, acts, "2026-09-06", "2026-09-09", nil)
 
 	if len(got) != 3 {
 		t.Fatalf("want the three days already lived, got %d: %v", len(got), got)
@@ -89,7 +89,7 @@ func TestWeekSoFarDoesNotDoubleCountLinkedActivities(t *testing.T) {
 	}
 	acts := []Activity{activityAt(9, "2026-09-06T07:00:00", "run", 40)}
 
-	got := summariseWeekSoFar(sessions, acts, "2026-09-06", "2026-09-09")
+	got := summariseWeekSoFar(sessions, acts, "2026-09-06", "2026-09-09", nil)
 	if len(got) != 1 {
 		t.Fatalf("the linked activity was counted twice: %v", got)
 	}
@@ -99,7 +99,7 @@ func TestWeekSoFarIsEmptyOnTheFirstDay(t *testing.T) {
 	sessions := []PlannedSession{
 		{Date: "2026-09-06", Sport: "run", Title: "Easy", DurationMin: 40, Status: "planned"},
 	}
-	if got := summariseWeekSoFar(sessions, nil, "2026-09-06", "2026-09-06"); got != nil {
+	if got := summariseWeekSoFar(sessions, nil, "2026-09-06", "2026-09-06", nil); got != nil {
 		t.Errorf("nothing has happened yet, got %v", got)
 	}
 }

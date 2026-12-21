@@ -367,3 +367,34 @@ func TestSupersetsMadeOnThePhone(t *testing.T) {
 		t.Errorf("%d %s", w.Code, w.Body)
 	}
 }
+
+func TestWhatTheAthleteSaysOnFinishingIsKept(t *testing.T) {
+	g := newGym(t)
+	l := g.log(8, true)
+	l.Feel, l.Feedback = "too_hard", "  Deadlifts felt heavy after the long run.  "
+	g.save(l, 200)
+	logs, _ := g.a.Workouts.ListWorkoutLogs(1)
+	if len(logs) != 1 || logs[0].Feel != "too_hard" || logs[0].Feedback != "Deadlifts felt heavy after the long run." {
+		t.Errorf("not kept as said: %+v", logs)
+	}
+}
+
+func TestFeedbackTheAppCannotMakeIsRefusedByName(t *testing.T) {
+	for field, change := range map[string]func(*internal.WorkoutLog){
+		"feel":     func(l *internal.WorkoutLog) { l.Feel = "meh" },
+		"feedback": func(l *internal.WorkoutLog) { l.Feedback = strings.Repeat("é", 2001) },
+	} {
+		g := newGym(t)
+		l := g.log(8, true)
+		change(&l)
+		w := g.call(g.a.SaveWorkout, "PUT", l.ID, "", l)
+		if w.Code != 400 || !strings.Contains(w.Body.String(), field+":") {
+			t.Errorf("%s: %d %s", field, w.Code, w.Body)
+		}
+	}
+	// The longest note the phone lets through is taken.
+	g := newGym(t)
+	l := g.log(8, true)
+	l.Feedback = strings.Repeat("é", 2000)
+	g.save(l, 200)
+}

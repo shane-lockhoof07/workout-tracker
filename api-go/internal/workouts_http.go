@@ -231,6 +231,12 @@ func checkLog(l *WorkoutLog, now time.Time) error {
 		return errors.New("the start time is not right")
 	case l.FinishedAt != nil && (l.FinishedAt.Before(l.StartedAt) || l.FinishedAt.After(soon)):
 		return errors.New("the finish time is not right")
+	case l.Feel != "" && !slices.Contains(workoutFeels, l.Feel):
+		return errors.New("feel: choose too easy, about right or too hard")
+	}
+	l.Feedback = strings.TrimSpace(l.Feedback)
+	if utf8.RuneCountInString(l.Feedback) > maxFeedback {
+		return fmt.Errorf("feedback: at most %d characters", maxFeedback)
 	}
 	for i := range l.Exercises {
 		e := &l.Exercises[i]

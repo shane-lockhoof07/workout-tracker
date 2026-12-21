@@ -729,6 +729,14 @@ def _marked_by_hand(brief: dict) -> bool:
     return any(isinstance(s, dict) and s.get("marked_by_hand") for s in _list(brief, "last_week"))
 
 
+def _has_feedback(brief: dict) -> bool:
+    return any(
+        isinstance(s, dict) and (s.get("feel") or s.get("feedback"))
+        for key in ("last_week", "last_week_actual", "this_week_so_far")
+        for s in _list(brief, key)
+    )
+
+
 def _strength(brief: dict) -> bool:
     return "strength" in sports_in_play(brief)
 
@@ -874,6 +882,15 @@ carries no duration or intensity, so do not read anything into the absence."""),
 - **unplanned sessions** — training they chose to do. If they keep adding \
 rides, that is information about what they want; work with it rather than \
 against it."""),
+
+    ("history_feedback", _has_feedback, """\
+- **feel** and **feedback** — what the athlete said as they finished a logged \
+workout: `feel` is too_easy, about_right or too_hard, and `feedback` is their \
+own words. Statuses and numbers say a session was done, not what it cost. Act \
+on a pattern rather than one session: too_hard twice for the same kind of \
+work means lighten it or give it more recovery around it; too_easy repeatedly \
+means progress it. Where `feedback` names a movement, a niggle or a pain, \
+plan around it, and never push through pain the athlete reported."""),
 
     ("history_trend", lambda b: bool(b.get("volume_trend")), """\
 - **volume_trend** is weekly hours across the whole lookback window: is this \

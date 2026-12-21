@@ -4331,8 +4331,9 @@ func (a *API) prepareWeekPlan(uid int, weekStart string) (*weekPlanSetup, error)
 	acts := a.activitiesLive(uid)
 	s.shifts = a.S.Shifts(uid)
 	s.ev = a.weekEvent(uid, s.bw, s.ev)
+	feedback := feedbackByActivity(a.workoutLogs(uid))
 	s.brief = BuildWeekBrief(weekStart, s.user, s.block, s.bw, s.ev, acts,
-		lastWeek, s.shifts, a.S.Blocks(uid), now)
+		lastWeek, s.shifts, a.S.Blocks(uid), now, feedback)
 	s.brief.Compliance = complianceSummary(a.complianceFor(uid, PlanningLookbackWeeks))
 	s.brief.VolumeTrend = summariseVolumeTrend(acts, weekStart, PlanningLookbackWeeks)
 	s.events, s.goals = a.liveEvents(uid), a.liveGoals(uid)
@@ -4352,7 +4353,7 @@ func (a *API) prepareWeekPlan(uid int, weekStart string) (*weekPlanSetup, error)
 	if todayS > weekStart && todayS <= weekEnd {
 		s.brief.PlanFrom = todayS
 		s.brief.DaysRemaining = daysBetweenDates(todayS, weekEnd) + 1
-		s.brief.ThisWeekSoFar = summariseWeekSoFar(existing, acts, weekStart, todayS)
+		s.brief.ThisWeekSoFar = summariseWeekSoFar(existing, acts, weekStart, todayS, feedback)
 		s.brief.Availability = markPastDaysUnavailable(s.brief.Availability, todayS)
 	}
 	return s, nil
