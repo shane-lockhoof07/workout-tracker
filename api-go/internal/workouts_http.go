@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // The workout screen's routes, and how a planned session is laid out on it.
@@ -89,7 +90,7 @@ func planExercises(blocks []StrengthBlock, last map[string]*LastTime, moves map[
 				le.Group = fmt.Sprint(bi + 1)
 			}
 			if i < len(tags) {
-				le.Tag = tags[i]
+				le.Tag = clip(tags[i], maxLabel)
 			}
 			set := plannedSet(e.Reps)
 			set.Planned, set.WeightKg = true, PoundsToKg(e.WeightLb)
@@ -201,6 +202,19 @@ func (a *API) workoutPlan(w http.ResponseWriter, r *http.Request) {
 
 var workoutIDRe = regexp.MustCompile(`^[A-Za-z0-9-]{8,64}$`)
 
+// maxLabel caps an exercise's tag and group. A plan's block labels have no
+// limit, so its tags are clipped to fit rather than refused.
+const maxLabel = 100
+
+// clip shortens s to at most n bytes without splitting a character.
+func clip(s string, n int) string {
+	for len(s) > n {
+		_, size := utf8.DecodeLastRuneInString(s)
+		s = s[:len(s)-size]
+	}
+	return s
+}
+
 // checkLog refuses what no phone would send, and tidies the rest.
 func checkLog(l *WorkoutLog, now time.Time) error {
 	l.Title = strings.TrimSpace(l.Title)
@@ -223,6 +237,9 @@ func checkLog(l *WorkoutLog, now time.Time) error {
 		e.Name, e.Last = strings.TrimSpace(e.Name), nil
 		if e.Name == "" || len(e.Name) > 100 || len(e.SwappedFrom) > 100 || len(e.Note) > 500 || len(e.Sets) > 50 {
 			return errors.New("each exercise needs a name, and at most 50 sets")
+		}
+		if len(e.Tag) > maxLabel || len(e.Group) > maxLabel {
+			return fmt.Errorf("%s: the superset label is too long", e.Name)
 		}
 		for _, s := range e.Sets {
 			if s.Reps < 0 || s.Reps > 1000 || s.WeightKg < 0 || s.WeightKg > 1000 || s.Seconds < 0 || s.Seconds > 4*3600 {

@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { api, errorText, me } from '../lib/api'
 import { dateLabel, duration, fromPounds, isoDate, mins, relativeDay, toPounds } from '../lib/format'
 import { parseSteps } from '../lib/steps'
+import { linkedToNext, setLinked } from '../lib/supersets'
 import {
   addRest, adopt, changed, discard, dropWaiting, finish, finishedCount, keepAwake, log, now, restEnds,
   restLeft, restTotal, retryWaiting, saveError, saveState, start, startRest, stopRest, unlockSound, waiting,
@@ -189,6 +190,20 @@ const lastText = (e) => {
   const same = sets.every(s => one(s) === one(sets[0]))
   return `Last time, ${dateLabel(e.last.date)}: ` +
     (same ? `${sets.length} sets of ${one(sets[0])}` : sets.map(one).join(', '))
+}
+
+// --- supersets ----------------------------------------------------------------------
+//
+// The link icon on an exercise is about it and the one after: done in rotation
+// or not. Asked in a sheet, so a stray tap changes nothing.
+
+const linking = ref(null) // the exercise's index
+const linkNext = computed(() => linking.value == null ? null : log.value?.exercises[linking.value + 1])
+const linked = computed(() => linking.value != null && linkedToNext(log.value?.exercises || [], linking.value))
+function setLink(on) {
+  setLinked(log.value.exercises, linking.value, on)
+  linking.value = null
+  changed()
 }
 
 // --- adding and renaming an exercise -------------------------------------------------
@@ -424,6 +439,10 @@ const today = computed(() => page.value?.today || isoDate(new Date()))
               <span v-if="e.tag" class="tag">{{ e.tag }}</span>
               <button class="rename" @click="openPicker(e)">{{ e.name }}</button>
               <span v-if="e.note" class="note">{{ e.note }}</span>
+              <button v-if="i < log.exercises.length - 1" class="link" :class="{ on: linkedToNext(log.exercises, i) }"
+                :aria-label="`Superset options for ${e.name}`" @click="linking = i">
+                <v-icon icon="mdi-link-variant" size="20" />
+              </button>
             </div>
             <div v-if="lastText(e)" class="last">{{ lastText(e) }}</div>
             <div class="row head">
@@ -473,7 +492,7 @@ const today = computed(() => page.value?.today || isoDate(new Date()))
       </footer>
 
       <!-- Sheets, rather than dialogs: they sit where the thumb is. -->
-      <div v-if="closing || picker" class="shade" @click.self="closing = picker = false">
+      <div v-if="closing || picker || linkNext" class="shade" @click.self="closing = picker = false; linking = null">
         <div v-if="closing" class="sheet" role="dialog" aria-label="Finish workout">
           <h2>Finish this workout?</h2>
           <p>
@@ -484,6 +503,14 @@ const today = computed(() => page.value?.today || isoDate(new Date()))
           <button class="primary" :disabled="!doneCount" @click="finishNow">Finish and save</button>
           <button @click="closing = false">Keep going</button>
           <button class="danger" @click="discardNow">Discard workout</button>
+        </div>
+        <div v-else-if="linkNext" class="sheet" role="dialog" aria-label="Superset">
+          <h2>{{ log.exercises[linking].name }}</h2>
+          <p v-if="linked">Done in rotation with {{ linkNext.name }}.</p>
+          <p v-else>Next: {{ linkNext.name }}</p>
+          <button v-if="linked" class="primary" @click="setLink(false)">Split from the next</button>
+          <button v-else class="primary" @click="setLink(true)">Superset with the next</button>
+          <button @click="linking = null">Cancel</button>
         </div>
         <div v-else class="sheet tall" role="dialog" :aria-label="renaming ? 'Change exercise' : 'Add exercise'">
           <h2>{{ renaming ? `Instead of ${renaming.name}` : 'Add exercise' }}</h2>
@@ -545,6 +572,8 @@ const today = computed(() => page.value?.today || isoDate(new Date()))
 .rename { font-size: 18px; font-weight: 600; text-align: left; min-height: 36px; }
 .tag { font-size: 13px; font-weight: 700; color: #a78bfa; }
 .note { font-size: 13px; color: #a3adbd; }
+.workout .link { margin-left: auto; width: 36px; height: 36px; flex: none; align-self: center; color: #5b667a; }
+.workout .link.on { color: #a78bfa; }
 .last { font-size: 13px; color: #a3adbd; margin-bottom: 4px; }
 
 .row { display: flex; align-items: center; gap: 8px; padding: 4px; border-radius: 12px; margin: 0 -4px; }
