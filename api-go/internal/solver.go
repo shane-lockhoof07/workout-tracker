@@ -9,7 +9,7 @@ import (
 // Sequence rules are ADVISORY. Nothing here refuses an arrangement or blocks a
 // user action — violations lower a quality score and surface as warnings.
 // Severity controls how loudly the UI complains and how strongly the solver
-// avoids the violation. See docs/architecture.md §4.
+// avoids the violation. See docs/training-model.md §3, Sequence rules.
 
 type Severity string
 

@@ -7,19 +7,20 @@ import (
 	"time"
 )
 
-// Stubbed planner.
+// Rule-based planner, with no model.
 //
-// Stands in for service-planner so the UI and the escalation flow can be
-// exercised without an API key or a network call. The shapes here are exactly
-// what the real provider must return, so swapping in a live model is a matter
-// of replacing the body of these functions — not the callers.
+// StubAdjust answers the Schedule page's Adjust note (/api/plan/adjust) and
+// StubReplan answers /api/plan/replan, which the app no longer calls; neither
+// calls a model, whatever is configured. The rest is the built-in fallback for
+// the onboarding chat and the first week when no planner answers. Requests to
+// change a week in words go through plan_chat.go instead.
 //
 // Responses are deliberately opinionated and specific: a vague stub hides UI
 // problems that a realistic one exposes.
 
 type PlanRequest struct {
 	UserID    int              `json:"user_id"`
-	Path      int              `json:"path"` // 2 = adjust, 3 = agentic replan
+	Path      int              `json:"path"` // 2 = adjust, 3 = replan
 	Reason    string           `json:"reason"`
 	Note      string           `json:"note"`
 	WeekStart string           `json:"week_start"`
@@ -139,7 +140,7 @@ func adjustSummary(changes []PlanChange, note string) string {
 		verb, len(changes), note)
 }
 
-// StubReplan simulates path 3: agentic, phase-scoped restructuring.
+// StubReplan rebuilds the week round the event's biggest lever, by rule.
 func StubReplan(req PlanRequest, ctx RuleContext, ev *EventReadiness) PlanResponse {
 	sessions := append([]PlannedSession(nil), req.Sessions...)
 	var changes []PlanChange
@@ -400,13 +401,6 @@ func StubOnboard(msg string, history []ChatMessage, profile map[string]any) Onbo
 	}
 }
 
-// firstWeekHours decides the opening volume.
-//
-// Recent volume alone is a poor guide: an experienced athlete three weeks into
-// a layoff has a low trailing average and a high ceiling, and handing them a
-// beginner week wastes everyone's time. Experience and stated capacity set the
-// target; recent volume caps how fast it is approached, because coming back
-// too hard is how people get injured.
 // experienceFromAnswers reads the background answer out of the conversation.
 func experienceFromAnswers(history []ChatMessage, latest string) string {
 	texts := []string{latest}
@@ -464,6 +458,13 @@ func copyProfile(p map[string]any) map[string]any {
 	return out
 }
 
+// firstWeekHours decides the opening volume.
+//
+// Recent volume alone is a poor guide: an experienced athlete three weeks into
+// a layoff has a low trailing average and a high ceiling, and handing them a
+// beginner week wastes everyone's time. Experience and stated capacity set the
+// target; recent volume caps how fast it is approached, because coming back
+// too hard is how people get injured.
 func firstWeekHours(recent float64, profile map[string]any) float64 {
 	experience, _ := profile["experience"].(string)
 	typical, _ := profile["typical_weekly_hours"].(float64)

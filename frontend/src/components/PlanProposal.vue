@@ -5,7 +5,7 @@ import WarningList from './WarningList.vue'
 
 // Every AI path proposes; the user applies. Nothing writes to the plan without
 // this review step — that is what makes the model's output reviewable rather
-// than automatic. See docs/architecture.md §4.
+// than automatic. See docs/training-model.md §3.
 const props = defineProps({ proposal: { type: Object, required: true } })
 defineEmits(['apply', 'dismiss', 'escalate'])
 

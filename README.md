@@ -15,8 +15,9 @@ weeks ahead, adapting when life gets in the way.
   altitude adjustment and a Riegel exponent fitted to the athlete's own time
   trials.
 - **Plans that adapt**: drag a session and get warnings rather than refusals;
-  reflow the week with a deterministic solver; or talk it through with a model
-  that rewrites the week, validated by the same rules.
+  reflow the week with a deterministic solver; or ask in plain words ("add a
+  mile time trial Monday", "I'm away Thursday"): a model reads the request, Go
+  makes the change and fits the week round it, and you confirm first.
 - **Garmin**: per-user sign-in, a daily sync plus hourly polls, file import as
   the fallback, and activities linked to planned sessions on a scored match.
 - **Workout logging on a phone**: planned sets filled in, a rest timer, works

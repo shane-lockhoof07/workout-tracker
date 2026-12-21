@@ -7,6 +7,7 @@
 | Training and health data | HRV, sleep, resting heart rate, weight, injuries, a shift pattern: health detail about identifiable people. |
 | Garmin tokens | They read (and write hydration to) someone's Garmin account. |
 | API keys saved in the app | They cost money. |
+| The model-hub and updater tokens | One queues work on the household GPU; the other installs a new version of the app. |
 | AI spend | A stolen session or a loop could run up a bill. |
 | The network the app runs on | Two services make outbound calls; neither may become a way into the LAN. |
 
@@ -83,7 +84,9 @@ the same rules as a manual edit and never executed.
   in `OUTBOUND_ALLOW_HOSTS`, which only the deployment can set. Checked when
   saved and again before every call.
 - Underneath, NetworkPolicies: the API reaches only Postgres and the two
-  services; those two reach only public addresses on 443.
+  services; those two reach only public addresses on 443. The exceptions are
+  named: the planner reaches model-hub's queue in its own namespace, and the
+  API reaches the app-updater only where an overlay allows it.
 
 ### Secrets and model calls
 - Keys saved in the app are sealed with AES-256-GCM under a master key held
@@ -98,7 +101,12 @@ the same rules as a manual edit and never executed.
   can open them, and each opening is in the audit log. Keys are never part of
   what is logged. Deleting a user deletes theirs.
 - Monthly spend limits per user, checked before every call, priced by the
-  API from token counts.
+  API from token counts. Local calls cost nothing, and a failed local call
+  falls back to the built-in planner, never to a paid model.
+- The model-hub token comes from the cluster Secret and, like provider keys,
+  goes to the planner per call. The updater token stays in the API, and only
+  an admin can start an update; the updater backs the database up first and
+  rolls back an unhealthy release.
 - CI runs gitleaks and a direct check for Anthropic-style keys over the full
   history.
 

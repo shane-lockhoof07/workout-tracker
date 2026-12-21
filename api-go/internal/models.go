@@ -13,7 +13,7 @@ var Disciplines = []string{"swim", "bike", "run", "ruck", "strength"}
 
 // Vectors is the fatigue cost of a session. Every sport, including strength
 // and rucking, scores into the same five so constraints are expressible in
-// one language across disciplines. See docs/architecture.md §2.
+// one language across disciplines. See docs/training-model.md §2.
 type Vectors struct {
 	AerobicLoad     float64 `json:"aerobic_load"`
 	Neuromuscular   float64 `json:"neuromuscular"`
@@ -268,7 +268,7 @@ type Plan struct {
 	UserID      int     `json:"user_id"`
 	WeekStart   string  `json:"week_start"`
 	GeneratedAt string  `json:"generated_at"`
-	Tier        int     `json:"tier"` // 0 manual | 1 solver | 2 adjust | 3 agentic
+	Tier        int     `json:"tier"` // 0 manual | 1 solver | 2 adjust | 3 a written week (model or Go)
 	Model       string  `json:"model,omitempty"`
 	Summary     string  `json:"summary"`
 	CostUSD     float64 `json:"cost_usd"`
@@ -421,7 +421,7 @@ type EventReadiness struct {
 
 // Warning is an advisory sequence-rule violation. Nothing in the system
 // blocks on these — they lower the quality score and surface in the UI.
-// See docs/architecture.md §4.
+// See docs/training-model.md §3, Sequence rules.
 type Warning struct {
 	Rule     string `json:"rule"`
 	Severity string `json:"severity"` // mild | moderate | strong

@@ -2,7 +2,7 @@
 
 A fixed set of athletes, each with one week to plan, and a fixed way of
 grading the weeks. Its job is to answer "is this better?" when comparing the
-built-in planner, a model, a prompt change, or per-sport specialist calls,
+built-in planner, a model, a prompt change, or the split planner's layout,
 with a number rather than an impression from one run. The design is in
 [docs/multi-goal-planning.md](../docs/multi-goal-planning.md), section 4.
 
@@ -196,11 +196,17 @@ endurance time moderate or hard.
 
 `-mode split` has Go lay out the week and the model write it up, as the app
 does by default; `-mode structure` skips the model; `-mode full`, the runner's
-default, has the model write whole weeks. `-chat ../eval/chat.json` runs plan-change messages
-instead of weeks and checks the resulting week (`-chat-full` uses the older
-chat, which rewrites the whole week). `chat-4.json` is adding sessions and tests; its first
-five messages are a real Replan conversation that failed on 2026-12-19. A case can carry the
-`history` before its message, and a file its own `today`.
+default, has the model write whole weeks. `-chat ../eval/chat.json` runs
+plan-change messages instead of weeks and checks the resulting week
+(`-chat-full` uses the older chat, which rewrites the whole week). A case can
+carry the `history` before its message, and a file its own `today`.
+
+`chat-4.json` is adding sessions and tests. Its first five messages are a real
+Replan conversation that failed on 2026-12-19; the rest check a swap, "leave
+the rest as it is", thanks and a question. On 2026-12-20, `gemma4:26b` got 10 of
+10, with the change shown in 13.7 s (median, 8-16 s) and the new sessions
+written by 33.5 s. A first run the same day, with another heavy job on the
+CPU, took about three times as long.
 
 Runs on 2026-12-11 (RTX 2070 8 GB, 48 GB DDR4). `chat-2.json` was written
 before any model saw it; `chat.json` was used while building.

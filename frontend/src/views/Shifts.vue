@@ -6,7 +6,8 @@ import { isoDate, addDays, monthStart, weekStart, SHIFTS } from '../lib/format'
 // Manual shift entry. Tapping a day cycles off -> day12 -> night12 -> pto,
 // with drag-across for a run of shifts. Entering a month should take under a
 // minute: this is the input the whole adjustment loop depends on, so friction
-// here undermines everything downstream. See docs/architecture.md §7.
+// here undermines everything downstream. See docs/training-model.md §3,
+// The shift-work problem.
 const anchor = ref(isoDate(new Date()))
 const shifts = ref({})
 const saving = ref(false)

@@ -180,7 +180,7 @@ function goToday() {
 
 // --- drag & drop (path 0) ---------------------------------------------
 // Manual moves ALWAYS succeed. The API returns advisory warnings which we
-// surface, but nothing is ever blocked. See docs/architecture.md §4.
+// surface, but nothing is ever blocked. See docs/training-model.md §3.
 function onDragStart(session, ev) {
   dragging.value = session
   ev.dataTransfer.effectAllowed = 'move'

@@ -13,11 +13,11 @@ still describe what the code does. Where a detail differs, the code wins.
 
 ## 1. What it does
 
-Four loops, running at different cadences:
+Five loops, running at different cadences:
 
 | Loop | Cadence | What happens |
 |---|---|---|
-| **Ingest** | Nightly (+ on demand) | Pull Garmin activities, sleep, HRV, Body Battery, training status. Pull Google Calendar and shift schedule. Link activities to planned sessions. |
+| **Ingest** | Nightly, hourly polls (+ on demand) | Pull Garmin activities, sleep, HRV and Body Battery, and Withings weight. Read the shift schedule and training windows the athlete entered. Link activities to planned sessions. |
 | **Plan** | Weekly (Sunday) + on demand | Compute training load and per-discipline fitness, then generate next week's sessions within a deterministic envelope. |
 | **Adapt** | Continuously | Schedule changed, session missed, feeling wrecked. Resolved by a free solver where possible, by a model where sequence genuinely needs rethinking. |
 | **Evaluate** | Weekly, after the week closes | Compare planned vs. actual — distinguishing missed, modified, and substituted. Feed the delta into the next plan. |
@@ -296,31 +296,27 @@ sandbagged.
 
 #### What it's actually for
 
-Readiness feeds the planner, not just the dashboard. `biggest_lever` — the
-discipline where a marginal training hour buys the most predicted-time improvement
-— goes into the path-3 brief. It's what turns "here's a balanced week" into "your
-swim is the constraint; here's a week that fixes it."
+`biggest_lever` — the discipline where a marginal training hour buys the most
+predicted-time improvement — is shown on the dashboard and goes to the replan
+chat, so "your swim is the constraint" can shape a requested change. How the
+weeks divide between goals is decided by the goal timeline (below), not by
+readiness.
 
 ### Goal phases
 
-Goals change through the year, so the plan is driven by a **phase timeline**:
-
-```
-2026-09 ── 2026-11   Hunt prep      (structural_lower ramp, rucking, Z2 base)
-2026-11 ── 2027-01   Off / recovery (maintain, rebuild strength)
-2027-01 ── 2027-06   Tri build      (aerobic ramp, strength → maintenance)
-2027-06             ── A-race
-```
-
-Each phase declares which vectors are ramping, which are maintenance, and which
-are deliberately suppressed. The planner never plans outside the current phase's
-envelope.
+Goals change through the year, so the plan is driven by a **goal timeline**
+computed from dates and priorities (`timeline.go`): every current event and goal
+gets a phase (prep, build, peak, taper, or ongoing for a goal with no date)
+and a share of each week. A
+block runs from now to the date that matters most, building toward each event
+on the way, tapering into it and recovering after. The design is in
+[multi-goal-planning.md](multi-goal-planning.md).
 
 ---
 
 ---
 
-## 3. AI design: three tiers, most adjustments free
+## 3. AI design: four paths, most adjustments free
 
 ### The shift-work problem
 
@@ -367,8 +363,8 @@ different rows of that table, and both are first-class.
 |---|---|---|---|---|
 | **0 — Manual move** | User drags a session in the UI | Go validator only. Accepts the move, shows a live warning if it breaks a sequence rule or the envelope — but **never blocks**. | **$0** | instant |
 | **1 — Auto-reflow** | Shift drop, single conflict | Go constraint solver. Same sessions, new times, best available sequence. Returns a *quality score* + warnings; suggests escalation below threshold. | **$0** | ~1ms |
-| **2 — Adjust** | Reflow scored poorly, 1-2 sessions missed, minor illness | Cheap model, modifying the existing week within the envelope. | ~$0.005 | ~3s |
-| **3 — Agentic replan** | User asks, or: multi-day disruption, 3+ missed sessions, block of shifts changed, returning from a hunt | Strong model + tools. Re-derives the *remaining phase*, not just the week. | ~$0.15 | ~40s |
+| **2 — Change a week** | User asks, in the week dialog or the Replan chat: days off, more or less, add a test, swap a workout | The model reads the request into a small set of changes; Go makes them and fits the rest of the week round them; the model writes up the sessions that changed (`plan_chat.go`). | $0 locally | ~10-15s to read |
+| **3 — Revise the block** | The Sunday assessment, a goal or event changed, or the user rebuilds the plan | The remaining weeks are laid out again by Go from the goal timeline (`season_block.go`); the weekly revision asks a model whether they should change, and the default is no (`revision.go`). | $0 locally | minutes, unattended |
 
 **Path 0 never blocks you.** It's your plan. The UI shows what a move costs
 ("moves intervals to 24h before your long run") and offers a one-click "let the
@@ -383,24 +379,27 @@ still handing you the arrangement. This is the mechanism that answers your conce
 directly: **when rearranging genuinely isn't the right answer, the system says so
 without taking the decision away from you.**
 
-**Path 3 is agentic and phase-scoped.** This is the important one for missed-block
-scenarios. Rather than patching one week, it gets tools (`get_load_state`,
-`get_discipline_fitness`, `get_remaining_phase`, `simulate_plan`) and reasons about
-the rest of the training block: given 9 weeks to the A-race, a week lost to
-mandatory overtime, and run fitness now behind schedule — does the phase boundary
-move? Does the taper shorten? Do we accept a lower peak?
+**Path 2 is a fixed pipeline, not an agent.** The model never edits the week: it
+reads the message, Go decides what the week becomes, and the athlete agrees
+before anything moves. A request is added and the week fitted round it; a
+planned session is replaced only when the athlete says swap. Because Go made
+the change, the reply can say truthfully what changed, and each step is one
+model call that a local model answers in seconds. An agent with tools, as first
+designed here, would need several calls a message and give the model room to
+claim changes it did not make.
 
-That's a genuinely different question from "where does Tuesday go," and it's worth
-both the tokens and the tool-use loop. **It's invocable from a button any time**,
-not only on system triggers — a user who knows their next three weeks are wrecked
-shouldn't have to wait for the system to notice.
+**Path 3 works on the rest of the block.** That's a different question from
+"where does Tuesday go": given 9 weeks to the A-race, a week lost to overtime and
+run fitness behind schedule, does the taper shorten, or do we accept a lower
+peak? Go lays the weeks out from the dates; the model's part is judgment, and
+`revision.go` validates what it returns. A week of low HRV, a load spike or
+mostly missed sessions also brings next week's hours down by 15% before it is
+written (`upkeep.go`).
 
-Critically, path 3 calls `simulate_plan`, which runs the *same Go envelope and
-sequence scorer*. The model proposes; Go scores. A plan that exceeds an envelope
-limit is returned to the model with the violation quoted (up to two retries);
-sequence-rule violations come back as warnings the model can weigh or accept.
-Anything that still exceeds an envelope limit after retries is surfaced to you
-with the violation named, not silently discarded.
+In every path the model proposes and Go scores, with the same sequence rules
+and validator. A week that is plainly off goes back to the model once with what
+is wrong in numbers (`corrections.go`); what still breaks a rule is shown to
+you as a warning, not silently discarded.
 
 **Night-shift handling is a tier-1 concern, and it deserves real modeling.** A
 night shift isn't just "busy 19:00–07:00" — it shifts the whole circadian picture.
@@ -408,231 +407,96 @@ Training immediately post-night-shift is low-quality and high-injury-risk; the
 first sleep block after a night run is the real recovery window. The Go solver
 encodes this directly as scheduling rules:
 
-- No key sessions within 4h of a night shift ending
-- No sessions during the primary post-shift sleep window
-- Day 1 of a night-shift block and day 1 back on days are both `easy_only`
-- Consecutive night shifts suppress the weekly `aerobic_load` ceiling by ~15%
+- A night shift (19:00-07:00) leaves the athlete unavailable from 18:00 to 08:00
+  the next morning, so training on those days falls in the middle of the day;
+  a day shift (07:00-19:00) leaves only the early morning
+- No key session before 11:00 the morning a night shift ends
+- No hard session on a 12-hour shift day, nothing of two hours or more, and no
+  more than 150 minutes in all
 
 These are exactly the rules you want deterministic and inspectable, not
 re-derived probabilistically by a model on every call.
 
 ### Sequence rules
 
-The solver's rule set, stored as data so it's inspectable and tunable rather than
-buried in code:
+The solver's rule set is one list in `solver.go`, each rule a name, a severity,
+a weight and a check, so it's inspectable and tunable in one place:
 
 ```go
 type SequenceRule struct {
     Name     string
-    Kind     RuleKind  // MinGap | MaxGap | Precedence | Forbidden | Preferred
-    A, B     SessionMatcher
-    Hours    int
     Severity Severity  // mild | moderate | strong — warning loudness
     Weight   float64   // contribution to the quality score
+    Check    func(sessions []PlannedSession, i int, ctx RuleContext) string
 }
 ```
 
-Starting rule set:
-
-| Rule | Kind | Severity | Weight |
-|---|---|---|---|
-| ≥48h between quality aerobic sessions | MinGap | strong | 1.0 |
-| ≥24h between heavy lower lifting and key run | Precedence (lift after) | strong | 0.9 |
-| Long session preceded by easy/rest day | Preferred | moderate | 0.8 |
-| No two consecutive rest days mid-block | Forbidden | mild | 0.5 |
-| ≥72h between max-effort strength sessions | MinGap | strong | 0.9 |
-| Key session ≥4h after a night shift ends | MinGap | strong | 1.0 |
-| Post-hunt: 3 days easy-only | Forbidden | strong | 1.0 |
-| Swim may follow anything (low structural cost) | — | — | — |
+| Rule | Severity | Weight |
+|---|---|---|
+| ≥48h between quality sessions | strong | 1.0 |
+| ≥24h between heavy lower lifting and the key run after it | strong | 0.9 |
+| A long session (100 min+) not within 30h of a hard or 90-minute one | moderate | 0.8 |
+| ≥72h between max-effort strength sessions | strong | 0.9 |
+| No key session before 11:00 after a night shift | strong | 1.0 |
+| No hard session on a 12-hour shift day | strong | 1.1 |
+| Nothing of 2 hours or more on a shift day | moderate | 0.9 |
+| No more than 150 minutes on a shift day | mild | 0.6 |
+| Two sessions in the same slot | strong | 1.2 |
+| No two clear days mid-week | mild | 0.5 |
 
 **No rule is hard.** Every rule is advisory: violations reduce the quality score
 and surface as warnings, but nothing is ever refused or blocked. Severity controls
 how loudly the UI complains and how strongly the solver avoids it — not whether an
 arrangement is permitted.
 
-This applies uniformly across all four paths:
+This applies across all four paths:
 
 - **Path 0** shows the warning and accepts the move.
 - **Path 1** prefers high-scoring arrangements, and escalates when the best it can
   find scores poorly — escalation means *"a model should look at this"*, not
   *"rejected"*. If escalation isn't wanted, the low-scoring arrangement is still
   returned, with its warnings attached.
-- **Paths 2/3** receive violations in the brief as context ("this arrangement puts
-  intervals 24h before the long run") so the model can weigh them, and its output
-  is scored the same way rather than rejected.
+- **Paths 2/3**: Go lays out the week and fits changes with the same rules in its
+  cost, so the model is not asked to weigh them. Whatever comes out is scored the
+  same way rather than rejected.
 
-**The envelope limits in §4 are the one exception** — ACWR ceilings and weekly
-ramp caps are still enforced against model output, because those are injury
-thresholds rather than sequencing preferences. Even those surface as an override
-prompt in the UI rather than a silent refusal. You can always decide to do
-something the system thinks is a bad idea; it just won't let that happen by
-accident.
+**Load is handled before the week is written, not by refusing it.** Go sets each
+week's hours from the block, and a load spike (acute:chronic above its limit),
+a week of low HRV or mostly missed sessions brings next week's hours down by 15%
+(`upkeep.go`). When the athlete set the plan's peak, that waits for their
+approval. You can always decide to do something the system thinks is a bad
+idea; it just won't let that happen by accident.
 
-Expected steady-state: **~65% path 0/1** (free), ~20% path 2, ~15% path 3 — path 3
-higher than a typical setup because shift work produces genuine multi-day
-disruptions, which is exactly what it's for.
+### Models
 
-### Model selection
+Which model answers each route is set in the app (Admin > AI), with an optional
+backup provider per route; the defaults and the reasons for them are in
+[architecture.md](architecture.md#ai). Everything runs on a local model by
+default, at no cost, and a cloud model runs only where an admin picks one. The
+planner service speaks to Anthropic, Google, an OpenAI-compatible server or
+Ollama, holds no keys or settings of its own, and returns schema-valid JSON
+(structured outputs) for Go to validate.
 
-Current pricing (Sept 2026), per million tokens:
+**Benchmark rather than trust a price table.** `api-go/cmd/planner-eval` runs
+recorded scenarios and real replan conversations against any provider and scores
+the answers in Go ([eval/README.md](../eval/README.md)). That, not a model's
+reputation, decides which model a route uses.
 
-| Model | Input | Output | Structured outputs | Notes |
-|---|---|---|---|---|
-| `claude-opus-5` | $5.00 | $25.00 | yes | Strongest reasoning; adaptive thinking |
-| `claude-sonnet-5` | $2.00 | $10.00 | yes | |
-| `claude-haiku-4-5` | $1.00 | $5.00 | yes | 200K context |
-| Gemini 3.8 Flash | $0.75 | $3.75 | yes | Promo pricing through 2026-12-31 |
-| Gemini 3.5 Flash-Lite | $0.30 | $2.50 | yes | |
-| Gemini 3.1 Flash-Lite | $0.25 | $1.50 | yes | |
-| GPT-5 mini | $0.25 | $2.00 | yes | |
-| GPT-5 nano | $0.05 | $0.40 | yes | |
+### What the model is given
 
-### Multi-provider design
+Go does the analysis and hands the model a pre-digested brief; the model never
+sees raw activity rows and never computes a training metric. The brief carries
+the athlete's zones and maxes, the week's phase, hours and sports split,
+training windows and shifts, recent weeks planned against done, goals and their
+phases, this week's tests, and the athlete's own preferences and notes.
+Only the rules that apply to this athlete are sent
+(`service-planner/app/prompts.py`).
 
-You're fine with a multi-model solution, so `service-planner` is built
-provider-agnostic from the start rather than retrofitted.
-
-```python
-class PlanProvider(Protocol):
-    def generate(self, brief: dict, schema: dict, effort: str) -> dict: ...
-    def generate_agentic(self, brief: dict, tools: list, schema: dict) -> dict: ...
-
-PROVIDERS = {"anthropic": AnthropicProvider,
-             "google":    GeminiProvider,
-             "openai":    OpenAIProvider}
-```
-
-Which provider and model answer each route is set in the app (Admin > AI),
-with an optional backup provider per route; the Go API sends the chosen
-attempts, keys included, with every request, and the Python service holds no
-configuration of its own. See [architecture.md](architecture.md#ai).
-
-**Recommended assignment:**
-
-- **Path 3 (agentic replan): `claude-opus-5`.** This is the call that matters —
-  multi-week reasoning across three sports, a rotating shift schedule, and a phase
-  envelope, with tool use. Adaptive thinking and the strongest available reasoning
-  earn their cost here. ~2-6×/week → **~$30/year**.
-
-- **Path 2 (adjustments): `gemini-3.1-flash-lite`** ($0.25/$1.50). The envelope
-  validator does the safety work, so this path only needs a plausible swap within
-  stated constraints — well within Flash-Lite's range, at ~4× cheaper than Haiku.
-  **~$1/year.**
-
-- **Fallback:** if a provider errors or rate-limits, fall through to the other.
-  Two providers means an outage degrades rather than breaks. Worth having given
-  the nurse may need a replan at 03:00.
-
-**Total: ~$30-45/year.**
-
-**Why not go cheaper on path 3?** [Gemini 3.1 Pro](https://ai.google.dev/gemini-api/docs/pricing)
-($2/$12) and the GPT-5 tier are credible alternatives. But path 3 runs a few times
-a week, and the difference between a good and a mediocre 9-week block restructure
-is worth far more than $20/year. Keep the strongest model where judgment
-concentrates; economize everywhere else.
-
-**Benchmark rather than trust this table.** Once path 2 and 3 are live, capture 30
-real requests and run them across providers. Structured outputs make the diffs
-mechanical to compare, and `plans.brief`/`plans.response` retain everything needed
-to replay. That's an afternoon's work and a much better basis than my estimate.
-
-**One caution:** each provider's structured-output implementation differs in
-enforcement strictness and how it handles nested optional fields. Validate every
-response against the JSON schema in Python *before* returning it to Go, regardless
-of provider guarantees.
-
-### Phase 1 — deterministic constraints, LLM scheduling
-
-The plan generation call is a single structured-output request. Go does the
-analysis and hands Claude a pre-digested brief; Claude never sees raw activity
-rows and never computes a training metric.
-
-**What Go computes and sends:**
-
-```jsonc
-{
-  "athlete": { "name": "the athlete", "age": 30, "ftp": 245, "threshold_pace": "7:12/mi",
-               "swim_css": "1:48/100m", "max_hr": 186 },
-  "phase":   { "name": "hunt_prep", "week": 6, "of": 12,
-               "ramping": ["structural_lower", "aerobic_load"],
-               "maintenance": ["neuromuscular"],
-               "suppressed": ["metabolic_strain"] },
-  "load_state": {
-    "aerobic":          { "ctl": 62.4, "atl": 71.2, "tsb": -8.8, "acwr": 1.14 },
-    "structural_lower": { "ctl": 41.0, "atl": 39.8, "tsb":  1.2, "acwr": 0.97 },
-    "neuromuscular":    { "ctl": 22.1, "atl": 18.0, "tsb":  4.1, "acwr": 0.81 }
-  },
-  "envelope": {                        // injury-threshold limits (Go computed);
-    "max_weekly_hours": 11.5,           //   enforced, overridable by the user
-    "max_aerobic_load": 520,
-    "max_structural_lower_gain_pct": 10,
-    "min_rest_days": 1
-  },
-  "sequence_rules": [                   // advisory — scored, never blocking
-    { "rule": "48h_between_quality", "severity": "strong" },
-    { "rule": "lift_after_key_run",  "severity": "strong" }
-  ],
-  "availability": [                    // from Google Calendar free/busy
-    { "date": "2026-09-07", "windows": [["05:30","07:00"], ["18:00","20:00"]] },
-    { "date": "2026-09-08", "windows": [["05:30","07:00"]], "note": "travel PM" }
-  ],
-  "recent_weeks": [ /* 4 weeks of session summaries, planned vs actual */ ],
-  "recovery": { "hrv_7d_avg": 68, "hrv_baseline": 71, "sleep_7d_avg_h": 6.9,
-                "body_battery_trend": "declining" },
-  "events": [ { "date": "2026-11-02", "name": "Elk — High Country",
-                "type": "hunt", "priority": "A", "duration_days": 7 } ],
-  "user_notes": "Left achilles slightly sore after Sunday's ruck."
-}
-```
-
-**What Claude returns** (enforced via `output_config.format` structured outputs):
-
-```jsonc
-{
-  "week_summary": "Sixth week of hunt prep...",
-  "sessions": [
-    { "date": "2026-09-07", "start": "05:30", "sport": "ruck",
-      "duration_min": 75, "description": "45lb pack, 1200ft vert, Z2 HR cap 145",
-      "vectors": { "aerobic_load": 78, "structural_lower": 62 },
-      "rationale": "Primary structural stimulus. Achilles note → flat approach, no downhill." }
-  ],
-  "warnings": ["HRV 4% below baseline — Wednesday is intentionally easy."],
-  "phase_notes": "..."
-}
-```
-
-**Go scores the returned plan before persisting it.** Sequence violations are
-recorded as warnings and shown alongside the plan. An exceeded *envelope* limit —
-an injury threshold, not a preference — is quoted back for one retry, and if it
-persists, the plan is surfaced with the violation named rather than discarded.
-This is the guardrail that makes the whole thing safe without making it
-paternalistic: the model is a *scheduler working within constraints*, not the
+In the split planner (the default) Go fixes each session's day, start, sport,
+length and intensity, and the model picks from a menu of workouts and writes the
+words. With `PLANNER_MODE=full` the model writes whole weeks and Go checks
+them. Either way the model is a *scheduler working within constraints*, not the
 authority on training load, and you remain the authority over both.
-
-**Model choice:** `claude-opus-5` ($5/$25 per MTok) with adaptive thinking. The
-brief is ~4-6K input tokens and the plan ~3-4K output, so a weekly plan for two
-users is roughly **$0.25/week — about $13/year**. Not worth optimizing. Reach for
-`claude-sonnet-5` ($2/$10) only if you end up regenerating plans constantly while
-tuning prompts.
-
-Effort `high` for weekly plans; `low` for trivial regenerations like "shift
-Thursday to Friday."
-
-### Phase 2 — agentic chat (later)
-
-Once the hybrid generator works, add a chat endpoint using the Anthropic SDK's
-tool runner, with tools that are thin wrappers over the Go API:
-
-`get_activities` · `get_load_state` · `get_plan` · `propose_plan_change` ·
-`get_calendar` · `get_event_details`
-
-The important design decision: **`propose_plan_change` runs the same Go envelope
-validator.** The chat can't talk its way past a constraint the weekly generator
-enforces. It returns a diff you approve in the UI rather than writing directly.
-
-This is deliberately deferred — it's a strictly additive layer, and building it
-before the deterministic core exists means the constraint validator gets designed
-around chat rather than the other way round.
 
 ---
 
@@ -640,25 +504,20 @@ around chat rather than the other way round.
 
 ## 4. Garmin ingest
 
-`service-garmin`, Python, using `garth` (the modern successor to
-`python-garminconnect`; it handles Garmin's OAuth1→OAuth2 token dance and
-persists tokens so you're not logging in nightly).
+`service-garmin`, Python, using `garminconnect` (which uses `garth` underneath
+for Garmin's token exchange and persists tokens, so nobody logs in nightly).
 
-**What it pulls:** activities + full detail, daily sleep, HRV, Body Battery,
-stress, resting HR, VO2max, training status/load, body composition.
-
-**Token handling:** log in once with credentials, persist the OAuth token bundle
-to the PVC. Tokens last ~1 year. Credentials are stored encrypted only as a
-fallback for re-auth. **MFA on the Garmin account will require an interactive
-first login** — plan a one-time `kubectl exec` for that.
+**What it pulls:** activities with their detail, and daily sleep, HRV, resting
+HR, stress, Body Battery and weight; hydration both ways. Withings weight comes
+in through the same service.
 
 **Failure mode to design for:** this is an unofficial API. It *will* break. So:
 
-- Ingest is idempotent and incremental (`garmin_activity_id` unique)
-- Raw JSON is stored verbatim in `raw_json`, so a parsing change can be
-  re-run against history without re-fetching
-- A failed sync raises a visible banner in the UI, doesn't silently serve stale data
-- `.fit` upload endpoint as a manual fallback path from day one
+- Ingest is idempotent and incremental (one row per user and Garmin activity id)
+- A failed sync shows in the app's Garmin status, rather than silently serving
+  stale data
+- File import (`.fit`, a CSV, or a full export `.zip`) is the manual fallback
+- Field names come from live responses, and the tests use captured payloads
 
 **Scheduling:** the API's own scheduler syncs daily at 04:00 local time and
 polls hourly through the day, plus a manual "sync now" button.
@@ -667,10 +526,11 @@ polls hourly through the day, plus a manual "sync now" button.
 (MFA codes included). The password is exchanged for a token bundle and never
 stored; the token lives on a volume, one directory per user.
 
-**Initial backfill: 3 years, both users.** Run once as a `Job`, not the nightly
-`CronJob` — Garmin rate-limits aggressively, so it paces itself (~1 req/2s) and
-checkpoints progress so an interruption resumes rather than restarts. Expect a few
-hours per user. Three years is well beyond what CTL needs, but it gives the
+**Initial backfill: 3 years.** It runs in the background in the Garmin service,
+started from the app — Garmin rate-limits aggressively, so it paces itself
+(one request every two seconds, backing off on 429) and buffers as it goes, so a
+failure late in a long pull loses nothing already fetched. Expect a few hours
+per user. Three years is well beyond what CTL needs, but it gives the
 per-discipline fitness model real seasonal structure to work with, makes the
 Riegel exponent fit meaningful, and costs nothing but patience once.
 
@@ -690,11 +550,12 @@ The editing model:
 - `source` distinguishes `garmin` / `user` / `plan` so the evaluator knows how much
   it can trust the numbers
 
-**Prefilling from the plan.** Since you'll usually be following a planned strength
-session, opening an unlinked strength activity offers "prefill from planned
-session" — the planned exercises, sets, and target weights populate immediately,
-and you adjust only what differed. That turns logging from data entry into
-confirmation, which is the difference between doing it and not.
+**Logging from the plan.** Since you'll usually be following a planned strength
+session, it is logged on the phone with the planned exercises, sets and weights
+already filled in, and you change only what differed. That turns logging from
+data entry into confirmation, which is the difference between doing it and not.
+The finished log joins the watch's recording of the same workout, and its sets
+win over Garmin's ([architecture.md](architecture.md#logging-a-workout-on-the-phone)).
 
 ### Linking activities to planned sessions
 
@@ -735,8 +596,8 @@ overwritten by the matcher.
 
 **Unlinked activities still count.** They contribute cost vectors and fitness via
 the transfer matrix — an unplanned Saturday ruck builds real fitness and carries
-real cost. They're simply reported separately from plan compliance, and path 3
-sees both.
+real cost. They're simply reported separately from plan compliance, and the weekly
+assessment sees both.
 
 The evaluator uses linkage to distinguish cases that look identical in a session
 count but mean opposite things: *missed* (planned, nothing linked), *modified*
