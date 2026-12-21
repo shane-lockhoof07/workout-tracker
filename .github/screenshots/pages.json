@@ -1,5 +1,5 @@
 {
-  "_comment": "Pages the screenshot workflow can take. A page is taken when its view, or anything the view imports, changed. 'click' presses the button with that exact text first. 'wide' adds a 1280px shot. 'default' is used when a file every page uses changed.",
+  "_comment": "Pages the screenshot workflow can take. A page is taken when its view, or anything the view imports, changed. 'click' presses the button with that exact text first, or each in a list in turn. 'wide' adds a 1280px shot. 'default' is used when a file every page uses changed.",
   "default": ["dashboard", "workout"],
   "max": 3,
   "pages": [
@@ -7,6 +7,7 @@
     { "name": "schedule", "route": "/schedule", "view": "Schedule.vue", "wide": true },
     { "name": "workout", "route": "/workout", "view": "Workout.vue" },
     { "name": "workout-logging", "route": "/workout", "view": "Workout.vue", "click": "Start" },
+    { "name": "workout-finish", "route": "/workout", "view": "Workout.vue", "click": ["Start", "Finish"] },
     { "name": "combined", "route": "/combined", "view": "Combined.vue", "wide": true },
     { "name": "activities", "route": "/activities", "view": "Activities.vue" },
     { "name": "readiness", "route": "/readiness", "view": "Readiness.vue", "wide": true },

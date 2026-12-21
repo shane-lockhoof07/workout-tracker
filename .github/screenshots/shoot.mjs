@@ -42,10 +42,14 @@ try {
     if (!login.ok()) throw new Error(`demo sign-in: ${login.status()}`)
 
     const page = await context.newPage()
+    // A page taken earlier may have left something open, such as a started
+    // workout, and the app then asks before replacing it. This is the demo's
+    // throwaway data, so the answer is always yes.
+    page.on('dialog', d => d.accept())
     for (const p of pages) {
       await page.goto(`${base}${p.route}`, { waitUntil: 'networkidle' })
-      if (p.click) {
-        await page.getByRole('button', { name: p.click, exact: true }).first().click()
+      for (const name of [p.click || []].flat()) {
+        await page.getByRole('button', { name, exact: true }).first().click()
         await page.waitForLoadState('networkidle')
       }
       // Let transitions and charts settle.
