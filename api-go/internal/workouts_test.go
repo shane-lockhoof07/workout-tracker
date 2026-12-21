@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"workout-tracker/demo"
 	"workout-tracker/internal"
@@ -332,5 +333,37 @@ func TestTrainingAdaptsToTheLog(t *testing.T) {
 	g.call(g.a.UndoSwap, "POST", "", "", map[string]string{"from": "Step-up"})
 	if read(); len(page.Swaps) != 0 {
 		t.Errorf("%+v", page.Swaps)
+	}
+}
+
+// A superset made on the phone is saved as the phone has it. A plan's labels
+// have no limit, so a long one still logs; only a label no plan could give is
+// refused, and the message says why.
+func TestSupersetsMadeOnThePhone(t *testing.T) {
+	g := newGym(t)
+	l := g.log(0, false)
+	l.Exercises[0].Group, l.Exercises[1].Group, l.Exercises[2].Group = "s1", "s1", "s1"
+	l.Exercises[0].Tag, l.Exercises[1].Tag, l.Exercises[2].Tag = "A1", "A2", "A3"
+	if saved := g.save(l, 200); saved.Exercises[2].Group != "s1" || saved.Exercises[0].Tag != "A1" {
+		t.Errorf("the superset was not kept: %+v", saved.Exercises)
+	}
+
+	ss := g.st.Sessions(1)
+	long := strings.Repeat("Superset with a long name ", 6) // 156 bytes
+	ss[0].Blocks[1].Label = long + "/é" + strings.Repeat("é", 60)
+	g.st.SetSessions(1, ss)
+	l = g.log(0, false)
+	if tag := l.Exercises[1].Tag; len(tag) > 100 || !strings.HasPrefix(long, tag) {
+		t.Errorf("tag %q", tag)
+	}
+	if tag := l.Exercises[2].Tag; len(tag) > 100 || !utf8.ValidString(tag) {
+		t.Errorf("tag %q", tag)
+	}
+	l.Rev = 5
+	g.save(l, 200)
+
+	l.Rev, l.Exercises[0].Tag = 6, strings.Repeat("x", 101)
+	if w := g.call(g.a.SaveWorkout, "PUT", l.ID, "", l); w.Code != 400 || !strings.Contains(w.Body.String(), "label is too long") {
+		t.Errorf("%d %s", w.Code, w.Body)
 	}
 }
