@@ -208,10 +208,15 @@ the rest as it is", thanks and a question. On 2026-12-20, `gemma4:26b` got 10 of
 written by 33.5 s. A first run the same day, with another heavy job on the
 CPU, took about three times as long.
 
-`chat-5.json` is the suggestions the Replan chat opens with, word for word. On
-2026-12-21, `gemma4:26b` got 4 of 5, with the change shown in 8.6 s (median).
-It read "I'm confident in the swim but worried about the bike" as a reason to
-ask, not to add riding, and its question offered less bike.
+`chat-5.json` is the suggestions the Replan chat opens with, word for word.
+"I'm confident in the swim but worried about the bike" could mean more riding
+or less, so its right answer is a question (`asks`); the next case answers it.
+At first `gemma4:26b` asked only "less, or remove some?". Once the reader was
+told to offer each reading, more and less, it asked "more or less bike
+training this week?", and on 2026-12-21 got 6 of 6 and chat-4's 10 of 10,
+with the change shown in 8.7 s and 12.2 s (median). With the first wording of
+that rule, `chat.json`, `chat-2.json` and `chat-3.json` stayed at 20, 20 and 8
+right: it asked about no message that said what it wanted.
 
 Runs on 2026-12-11 (RTX 2070 8 GB, 48 GB DDR4). `chat-2.json` was written
 before any model saw it; `chat.json` was used while building.
