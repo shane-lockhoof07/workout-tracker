@@ -42,7 +42,9 @@ is public. Read `docs/architecture.md` before changing how parts talk to each ot
   `go test -p 1 ./...`. The store tests need Postgres in `TEST_DATABASE_URL` and skip without it,
   so a green run without one has not tested the store.
 - `frontend/`: `npm ci`, `npm run build`. There are no frontend tests: say what you checked by
-  hand, and what you could not (how it looks on a phone).
+  hand, and what you could not (how it looks on a phone). A PR that changes `frontend/` gets
+  before/after screenshots of the demo in a comment (`.github/screenshots/`); say which page to
+  look at, and if a new view needs adding to `pages.json`.
 - Python services: `pip install --require-hashes -r requirements.lock`, `python -m pytest -q tests`.
 
 ## Style

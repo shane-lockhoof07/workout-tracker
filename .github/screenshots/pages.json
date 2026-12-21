@@ -1,0 +1,20 @@
+{
+  "_comment": "Pages the screenshot workflow can take. A page is taken when its view, or anything the view imports, changed. 'click' presses the button with that exact text first. 'wide' adds a 1280px shot. 'default' is used when a file every page uses changed.",
+  "default": ["dashboard", "workout"],
+  "max": 3,
+  "pages": [
+    { "name": "dashboard", "route": "/dashboard", "view": "Dashboard.vue", "wide": true },
+    { "name": "schedule", "route": "/schedule", "view": "Schedule.vue", "wide": true },
+    { "name": "workout", "route": "/workout", "view": "Workout.vue" },
+    { "name": "workout-logging", "route": "/workout", "view": "Workout.vue", "click": "Start" },
+    { "name": "combined", "route": "/combined", "view": "Combined.vue", "wide": true },
+    { "name": "activities", "route": "/activities", "view": "Activities.vue" },
+    { "name": "readiness", "route": "/readiness", "view": "Readiness.vue", "wide": true },
+    { "name": "goals", "route": "/goals", "view": "Goals.vue" },
+    { "name": "testing", "route": "/testing", "view": "Testing.vue", "wide": true },
+    { "name": "shifts", "route": "/shifts", "view": "Shifts.vue" },
+    { "name": "fluid", "route": "/fluid", "view": "Fluid.vue" },
+    { "name": "account", "route": "/account", "view": "Account.vue" },
+    { "name": "admin", "route": "/admin", "view": "Admin.vue", "wide": true }
+  ]
+}
