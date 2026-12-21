@@ -290,7 +290,6 @@ export const api = {
     http.get('/availability', { params: withUser({ week_start: weekStart }) }).then(r => r.data),
   reflow: (weekStart) =>
     http.post('/sessions/reflow', { week_start: weekStart }, { params: withUser() }).then(r => r.data),
-  adjust: (body) => http.post('/plan/adjust', body, { params: withUser() }).then(r => r.data),
   chat: (body) => http.post('/plan/chat', body, { params: withUser() }).then(r => r.data),
   combinedSchedule: (from, to) =>
     http.get('/schedule/combined', { params: { from, to } }).then(r => r.data),

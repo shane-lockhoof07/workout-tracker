@@ -11,9 +11,8 @@ defineEmits(['apply', 'dismiss', 'escalate'])
 
 const kindMeta = {
   reflow: { icon: 'mdi-auto-fix', color: 'secondary', label: 'Solver · free · ~1ms' },
-  adjust: { icon: 'mdi-tune', color: 'info', label: 'Adjustment' },
 }
-const meta = computed(() => kindMeta[props.proposal.kind] || kindMeta.adjust)
+const meta = computed(() => kindMeta[props.proposal.kind] || kindMeta.reflow)
 
 const changeIcon = {
   moved: 'mdi-arrow-right', swapped: 'mdi-swap-horizontal',

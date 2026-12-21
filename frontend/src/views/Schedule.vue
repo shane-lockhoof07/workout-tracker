@@ -34,8 +34,6 @@ const compactActions = computed(() => mobile.value || width.value < 1430)
 const busy = ref(false)
 const proposal = ref(null)
 const snack = ref({ show: false, text: '', color: 'success' })
-const noteDialog = ref(false)
-const note = ref('')
 
 // Drag state. Kept deliberately simple — HTML5 DnD, no library.
 const dragging = ref(null)
@@ -266,18 +264,6 @@ async function reflow() {
   }
 }
 
-async function runAdjust() {
-  noteDialog.value = false
-  busy.value = true
-  try {
-    const res = await api.adjust({ note: note.value, week_start: weekStart(anchor.value) })
-    proposal.value = { kind: 'adjust', title: 'Adjustment', ...res }
-  } finally {
-    busy.value = false
-    note.value = ''
-  }
-}
-
 // Replan is a conversation rather than a one-shot call: "confident in the swim,
 // worried about the bike" is how people actually describe what they want, and
 // the follow-ups matter as much as the opening ask.
@@ -363,12 +349,6 @@ const currentPlan = computed(() => {
           </v-tooltip>
         </v-btn>
         <v-btn
-          size="small" variant="tonal" color="info" prepend-icon="mdi-tune"
-          :loading="busy" @click="noteDialog = true"
-        >
-          Adjust
-        </v-btn>
-        <v-btn
           size="small" variant="tonal" color="primary" prepend-icon="mdi-message-text-outline"
           @click="runReplan"
         >
@@ -387,10 +367,6 @@ const currentPlan = computed(() => {
           <v-list-item
             prepend-icon="mdi-auto-fix" title="Reflow"
             subtitle="Free, instant" :disabled="busy" @click="reflow"
-          />
-          <v-list-item
-            prepend-icon="mdi-tune" title="Adjust"
-            :disabled="busy" @click="noteDialog = true"
           />
           <v-list-item
             prepend-icon="mdi-message-text-outline" title="Replan"
@@ -600,36 +576,6 @@ const currentPlan = computed(() => {
         />
       </div>
     </div>
-
-    <!-- Adjust dialog -->
-    <v-dialog v-model="noteDialog" max-width="520">
-      <v-card color="surface">
-        <v-card-title class="text-body-1">What changed?</v-card-title>
-        <v-card-text>
-          <p class="text-caption text-medium-emphasis mb-3">
-            Describe it in your own words. This runs the cheap adjustment path —
-            small changes within this week, keeping key sessions intact.
-          </p>
-          <v-textarea
-            v-model="note" rows="3" variant="outlined" density="compact" autofocus
-            placeholder="e.g. left achilles is sore / got called in Thursday / feeling run down"
-          />
-          <div class="d-flex ga-2 flex-wrap">
-            <v-chip
-              v-for="ex in ['Left achilles is sore', 'Got called in Thursday', 'Feeling run down / sick']"
-              :key="ex" size="x-small" variant="tonal" @click="note = ex"
-            >{{ ex }}</v-chip>
-          </div>
-        </v-card-text>
-        <v-card-actions>
-          <v-spacer />
-          <v-btn variant="text" size="small" @click="noteDialog = false">Cancel</v-btn>
-          <v-btn color="info" variant="flat" size="small" :disabled="!note" @click="runAdjust">
-            Adjust
-          </v-btn>
-        </v-card-actions>
-      </v-card>
-    </v-dialog>
 
     <PlanProposal
       v-if="proposal" :proposal="proposal"

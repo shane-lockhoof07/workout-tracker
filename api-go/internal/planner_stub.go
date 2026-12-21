@@ -7,23 +7,12 @@ import (
 	"time"
 )
 
-// Rule-based planner, with no model.
-//
-// StubAdjust answers the Schedule page's Adjust note (/api/plan/adjust); it
-// does not call a model, whatever is configured. The rest is the built-in fallback for
-// the onboarding chat and the first week when no planner answers. Requests to
-// change a week in words go through plan_chat.go instead.
+// Rule-based planner, with no model: the built-in fallback for the onboarding
+// chat and the first week when no planner answers. Requests to change a week
+// in words go through plan_chat.go.
 //
 // Responses are deliberately opinionated and specific: a vague stub hides UI
 // problems that a realistic one exposes.
-
-type PlanRequest struct {
-	UserID    int              `json:"user_id"`
-	Path      int              `json:"path"` // 2 = adjust
-	Note      string           `json:"note"`
-	WeekStart string           `json:"week_start"`
-	Sessions  []PlannedSession `json:"sessions"`
-}
 
 type PlanResponse struct {
 	Path         int              `json:"path"`
@@ -46,96 +35,6 @@ type PlanChange struct {
 	From    string `json:"from,omitempty"`
 	To      string `json:"to,omitempty"`
 	Why     string `json:"why"`
-}
-
-// StubAdjust simulates path 2: small changes within the existing week.
-func StubAdjust(req PlanRequest, ctx RuleContext) PlanResponse {
-	sessions := append([]PlannedSession(nil), req.Sessions...)
-	var changes []PlanChange
-
-	note := strings.ToLower(req.Note)
-	switch {
-	case strings.Contains(note, "sore") || strings.Contains(note, "achilles") || strings.Contains(note, "knee"):
-		// Swap the highest-impact session for something structurally cheaper.
-		for i := range sessions {
-			if sessions[i].Sport == "run" && sessions[i].Status == "planned" {
-				changes = append(changes, PlanChange{
-					Kind: "swapped", Session: sessions[i].Title,
-					From: "run", To: "bike",
-					Why: "Same aerobic stimulus at roughly a third of the structural cost while the achilles settles.",
-				})
-				sessions[i].Sport = "bike"
-				sessions[i].Title = "Zone 2 ride (swapped from run)"
-				sessions[i].Description = "Equivalent aerobic work, minimal impact. Keep it flat and easy."
-				sessions[i].Vectors = ScoreVectors("bike", sessions[i].Intensity, sessions[i].DurationMin, 0, 78, 0)
-				break
-			}
-		}
-	case strings.Contains(note, "sick") || strings.Contains(note, "ill") || strings.Contains(note, "flu"):
-		for i := range sessions {
-			if sessions[i].Status == "planned" && sessions[i].Intensity != "easy" {
-				changes = append(changes, PlanChange{
-					Kind: "shortened", Session: sessions[i].Title,
-					From: fmt.Sprintf("%dmin %s", sessions[i].DurationMin, sessions[i].Intensity),
-					To:   "30min easy",
-					Why:  "Training through illness costs more than it builds. Intensity comes back when symptoms are gone.",
-				})
-				setDuration(&sessions[i], 30)
-				sessions[i].Intensity = "easy"
-				sessions[i].Key = false
-			}
-		}
-	case strings.Contains(note, "called in") || strings.Contains(note, "overtime") || strings.Contains(note, "shift"):
-		for i := range sessions {
-			if sessions[i].Status == "planned" && !sessions[i].Key {
-				changes = append(changes, PlanChange{
-					Kind: "dropped", Session: sessions[i].Title,
-					Why: "Lowest-value session this week. The key sessions are protected instead.",
-				})
-				sessions = append(sessions[:i], sessions[i+1:]...)
-				break
-			}
-		}
-	default:
-		for i := range sessions {
-			if sessions[i].Status == "planned" && !sessions[i].Key {
-				changes = append(changes, PlanChange{
-					Kind: "shortened", Session: sessions[i].Title,
-					From: fmt.Sprintf("%dmin", sessions[i].DurationMin),
-					To:   fmt.Sprintf("%dmin", sessions[i].DurationMin*3/4),
-					Why:  "Trimmed to bring the week back inside its load ceiling.",
-				})
-				setDuration(&sessions[i], sessions[i].DurationMin*3/4)
-				break
-			}
-		}
-	}
-
-	score, warnings := EvaluateWeek(sessions, ctx)
-	return PlanResponse{
-		Path: 2, Provider: "google", Model: "gemini-3.1-flash-lite",
-		CostUSD: 0.0047, LatencyMs: 2900, Stubbed: true,
-		Summary: adjustSummary(changes, req.Note),
-		Reasoning: []string{
-			"Kept both key sessions — they carry the week's primary stimulus.",
-			"Stayed inside the existing weekly load ceiling rather than redistributing volume.",
-			"No change to the phase structure; this is a within-week adjustment only.",
-		},
-		Sessions: sessions, Warnings: warnings, QualityScore: score,
-		Changes: changes,
-	}
-}
-
-func adjustSummary(changes []PlanChange, note string) string {
-	if len(changes) == 0 {
-		return "No change needed — the week already fits."
-	}
-	verb := map[string]string{
-		"swapped": "Swapped", "shortened": "Shortened", "dropped": "Dropped",
-		"moved": "Moved", "added": "Added",
-	}[changes[0].Kind]
-	return fmt.Sprintf("%s %d session(s) in response to: %q. Key sessions preserved.",
-		verb, len(changes), note)
 }
 
 // StubOnboard is the deterministic onboarding fallback.
