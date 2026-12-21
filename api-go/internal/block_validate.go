@@ -35,9 +35,11 @@ type BlockWarning struct {
 
 // MaxWeeklyRampPct is how fast weekly volume may rise before the load starts
 // outrunning connective-tissue adaptation. Ten percent is the number usually
-// quoted; the evidence behind it is thin, but the direction is not, and 8%
-// leaves room for the model to be slightly wrong without being harmful.
-const MaxWeeklyRampPct = 8.0
+// quoted; the evidence behind it is thin, but the direction is not. It was 8%
+// for a margin, which held a trained athlete coming back from a race under
+// the volume they had held weeks before; the recovery weeks every block keeps
+// are the margin now.
+const MaxWeeklyRampPct = 10.0
 
 // ValidateBlock checks a designed block and returns advisory warnings.
 func ValidateBlock(b TrainingBlock, ev *Event, user User) []BlockWarning {

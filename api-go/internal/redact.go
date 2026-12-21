@@ -200,6 +200,7 @@ func (r *Redactor) RedactRevisionBrief(b RevisionBrief) RevisionBrief {
 	b.RemainingWeeks = weeks
 	b.Preferences = r.Preferences(b.Preferences)
 	b.Priorities, b.SeasonOutline = r.Timeline(b.Priorities, b.SeasonOutline)
+	b.PostRace = r.Text(b.PostRace)
 	return b
 }
 

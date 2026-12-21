@@ -48,6 +48,14 @@ type blockPlan struct {
 	// Busy names smaller events inside the block, by week start: a good week
 	// to make the recovery week.
 	Busy map[string]string
+	// Recover is the easy weeks a race just before the block still owes,
+	// RecoverFrom its name and RecoverPeak the volume before its taper.
+	Recover     int
+	RecoverFrom string
+	RecoverPeak float64
+	// Normal is the volume the first leg climbs back to at the full ramp
+	// when it opens after a race: the athlete's usual week.
+	Normal float64
 }
 
 const (
@@ -101,9 +109,10 @@ func weeksUntil(from time.Time, date string) (int, error) {
 func layoutBlock(p blockPlan, limit int) []BlockWeek {
 	var weeks []BlockWeek
 	level := p.StartingHours // where the next leg opens
-	recovery := 0            // easy weeks owed for the last race
-	recoverFrom := ""
-	lastPeak := 0.0
+	recovery := p.Recover    // easy weeks owed for the last race
+	recoverFrom := p.RecoverFrom
+	lastPeak := p.RecoverPeak
+	normal := p.Normal // where the next leg climbs back to at the full ramp
 	for li, leg := range p.Legs {
 		if len(weeks) >= limit {
 			break
@@ -143,6 +152,11 @@ func layoutBlock(p blockPlan, limit int) []BlockWeek {
 			peak = math.Min(peak, math.Max(open, ReachablePeakHours(open, steps)))
 		}
 
+		// Never all the way to the peak: the build after it is what makes the
+		// peak a peak, and a leg that got there in base would hold it flat.
+		back := math.Min(normal, peak*reopenShare)
+		fast := catchUpSteps(open, back, steps)
+
 		step := 0
 		for i := 1; i <= total; i++ {
 			w := BlockWeek{WeekStart: at(i), Toward: leg.Name, TowardKey: leg.Key}
@@ -164,7 +178,7 @@ func layoutBlock(p blockPlan, limit int) []BlockWeek {
 			if i > 1 && !w.Recovery {
 				step++
 			}
-			w.Hours = round1(climb(open, peak, step, steps))
+			w.Hours = round1(climbBack(open, back, peak, step, steps, fast))
 			if w.Recovery {
 				w.Hours = round1(w.Hours * recoveryShare)
 			}
@@ -181,6 +195,12 @@ func layoutBlock(p blockPlan, limit int) []BlockWeek {
 				w.Focus = "Highest specific load"
 				w.Note = "The hardest weeks of the block. Recovery matters more than usual."
 			}
+			if fast > 0 && step <= fast && i > 1 && w.Phase == PhaseBase {
+				w.Focus = "Back to normal volume"
+				w.Note = fmt.Sprintf("Climbing back to the %.1f hours you held before %s, "+
+					"as fast as the ramp allows. The fitness is still there; the volume is not yet.",
+					back, recoverFrom)
+			}
 			if w.Recovery {
 				w.Focus = "Recovery week"
 				w.Note = "Deliberately light. Adaptation happens now, not during the hard weeks."
@@ -190,12 +210,10 @@ func layoutBlock(p blockPlan, limit int) []BlockWeek {
 
 		level = math.Max(p.StartingHours, peak*reopenShare)
 		lastPeak = peak
-		recovery, recoverFrom = 0, leg.Name
+		recovery, recoverFrom, normal = 0, leg.Name, 0
 		if leg.Event {
-			recovery = 1
-			if leg.Taper >= 3 {
-				recovery = 2
-			}
+			normal = peak
+			recovery = recoveryAfter(leg.Taper)
 			// The rest of a multi-day event is not training time either.
 			if n := daysBetween(leg.Date, leg.End); n > 0 {
 				recovery += (n + 6) / 7
@@ -212,6 +230,39 @@ func layoutBlock(p blockPlan, limit int) []BlockWeek {
 		}
 	}
 	return weeks
+}
+
+// recoveryAfter is the easy weeks after a race with a taper this long.
+func recoveryAfter(taper int) int {
+	if taper >= 3 {
+		return 2
+	}
+	return 1
+}
+
+// catchUpSteps is how many steps at the full ramp it takes to climb from open
+// back to normal; zero when there is nothing to climb back to.
+func catchUpSteps(open, normal float64, steps int) int {
+	if normal <= open || open <= 0 {
+		return 0
+	}
+	n := int(math.Ceil(math.Log(normal/open) / math.Log(1+MaxWeeklyRampPct/100)))
+	return min(n, steps)
+}
+
+// climbBack is the hours at one step of a build that opens after a race:
+// back to the athlete's normal week at the full ramp over the first fast
+// steps, then evenly on to the peak. A trained athlete's fitness outlasts a
+// fortnight's rest; spreading the whole climb evenly from the trough kept them
+// below their usual week for two months.
+func climbBack(open, normal, peak float64, step, steps, fast int) float64 {
+	if fast <= 0 {
+		return climb(open, peak, step, steps)
+	}
+	if step <= fast {
+		return math.Min(normal, open*math.Pow(1+MaxWeeklyRampPct/100, float64(step)))
+	}
+	return climb(normal, peak, step-fast, steps-fast)
 }
 
 // climb is the hours at one step of a build.
@@ -479,6 +530,43 @@ func legDisciplines(keys []string, events []Event, goals []Goal) []string {
 	return out
 }
 
+// volumeDisciplines is the sports whose hours count in full toward the
+// volume a block plans from: its legs' and those of the athlete's other A and
+// B events and goals, which the weeks train too. Counting only the lead
+// leg's put a triathlete's swimming and riding at half credit in a block
+// toward a 100k, though the weeks it wrote held all three.
+// today drops events and goals that are over.
+func volumeDisciplines(keys []string, events []Event, goals []Goal, today string) []string {
+	out := legDisciplines(keys, events, goals)
+	if out == nil {
+		return nil // a leg with no sport of its own: everything counts
+	}
+	seen := map[string]bool{}
+	for _, d := range out {
+		seen[d] = true
+	}
+	add := func(ds ...string) {
+		for _, d := range ds {
+			if d != "" && !seen[d] {
+				seen[d] = true
+				out = append(out, d)
+			}
+		}
+	}
+	live := currentEvents(events, today)
+	for i := range live {
+		if live[i].Priority == "A" || live[i].Priority == "B" {
+			add(planDisciplines(&live[i])...)
+		}
+	}
+	for _, g := range currentGoals(goals, events, today) {
+		if g.Active && (g.Priority == "A" || g.Priority == "B") {
+			add(g.Discipline)
+		}
+	}
+	return out
+}
+
 // blockKeys is the objectives a block's weeks build toward.
 func blockKeys(b TrainingBlock) []string {
 	var out []string
@@ -496,7 +584,7 @@ func blockKeys(b TrainingBlock) []string {
 // blocks had legs is judged by its event.
 func (a *API) blockDisciplines(uid int, b TrainingBlock, ev *Event) []string {
 	if keys := blockKeys(b); len(keys) > 0 {
-		return legDisciplines(keys, a.S.Events(uid), a.S.Goals(uid))
+		return volumeDisciplines(keys, a.S.Events(uid), a.S.Goals(uid), a.S.Now().Format("2006-01-02"))
 	}
 	return planDisciplines(ev)
 }

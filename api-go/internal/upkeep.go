@@ -249,8 +249,9 @@ func (a *API) easeNextWeek(uid int, block *TrainingBlock, bw *BlockWeek, now tim
 	rev.Rejected = ValidateRevision(rev, block, ws.Format("2006-01-02"), ev)
 	if !tired && !spiked {
 		// Only behind, not worn out: no lower than what they do anyway.
-		rev.Rejected = append(rev.Rejected, FloorRevisionToRecentVolume(rev, block,
-			RecentDisciplineHours(a.activitiesLive(uid), a.blockDisciplines(uid, *block, ev), ws, 4))...)
+		ref, _ := ReferenceHours(a.activitiesLive(uid), a.blockDisciplines(uid, *block, ev),
+			a.S.Events(uid), ws, false)
+		rev.Rejected = append(rev.Rejected, FloorRevisionToRecentVolume(rev, block, ref)...)
 	}
 	if len(rev.Revisions) == 0 || *rev.Revisions[0].Hours >= was {
 		return true // looked at, and nothing to take away

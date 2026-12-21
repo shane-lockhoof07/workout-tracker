@@ -309,7 +309,7 @@ hours in the block, and its emphasis should match the block's first phase. \
 Handing someone a gentle first week inside a block that jumps 40% in week two \
 is worse than either alone.
 
-Ramp constraint: about 8% per week. A well-trained athlete regains fitness \
+Ramp constraint: about 10% per week. A well-trained athlete regains fitness \
 faster than their tendons and bone adapt, and the first block back is where \
 that gap does the damage.
 
@@ -528,7 +528,7 @@ first week is the biggest step in the plan. If the peak cannot be reached \
 from there at a sensible ramp, spread the extra across the build and name the \
 steep weeks in `risks`, rather than opening high.
 - Weekly hours. Ramp toward the peak, but the ramp is a real constraint: \
-roughly 8% per week is what tendon and bone tolerate, and a well-trained \
+roughly 10% per week is what tendon and bone tolerate, and a well-trained \
 athlete regains fitness faster than their connective tissue does.
 - Shift patterns, where the athlete works them. A week with four night shifts \
 holds far less real training than its hour count suggests, and planning to the \
@@ -1206,6 +1206,12 @@ is not a missed swim made up. \
 `recent_weekly_hours_in_plan_disciplines` is the honest number for "what are \
 they actually doing". Do not set a non-recovery week much below it — the \
 system will hold any such cut at about 90% of it.
+
+  `post_race`, when present, means the recent weeks are a taper, a race and \
+the rest after it. Low completion, missed sessions and walking or other sports \
+in those weeks are planned recovery, not under-completion and not runs being \
+replaced. Never cut volume for them; the athlete's real level is the volume \
+they held before the taper.
 - **Consistent over-completion.** Finishing everything comfortably, recovery \
 markers steady, fitness climbing. There is room to ask for more.
 - **A discipline falling behind.** Behind and flat, not merely lowest. Shift \
@@ -1227,7 +1233,7 @@ most common way to arrive at a race tired.
 - Keep the phase structure. You are adjusting volume and emphasis inside the \
 arc, not redesigning the arc — unless the arc itself is what is wrong, in \
 which case say so plainly.
-- Move volume in the range the ramp allows: about 8% per week, up or down.
+- Move volume in the range the ramp allows: about 10% per week, up or down.
 - Keep the arc's shape. Build and peak weeks should rise toward the peak, and \
 no build week should end up far below a taper week — a taper is a reduction \
 from the peak, so a plan whose taper is its biggest week has been cut out of \
