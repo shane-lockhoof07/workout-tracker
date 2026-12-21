@@ -293,3 +293,28 @@ func TestAFailedSyncStillWritesAnEmptyWeek(t *testing.T) {
 		t.Error("judged the week on data that did not arrive")
 	}
 }
+
+// Feedback does not change a week's shape, so Saturday's look reads it on its
+// own: something said after Friday's draft gets the week written again.
+func TestFeedbackGivenAfterFridaysDraftIsReadOnSaturday(t *testing.T) {
+	a, store, calls := keptApp(t)
+	a.Workouts = internal.NewMemWorkouts()
+	start := time.Date(2026, 12, 10, 18, 0, 0, 0, mst)
+	end := start.Add(time.Hour)
+	store.SetActivities(1, []internal.Activity{{ID: 777, UserID: 1, Sport: "strength", StartTime: start,
+		DurationS: 3600, Intensity: "moderate", Name: "Strength"}})
+	l := internal.WorkoutLog{ID: "phone-0777", StartedAt: start, FinishedAt: &end, ActivityID: 777, Title: "Strength"}
+	a.Workouts.SaveWorkoutLog(1, l)
+	keep(t, a, "wrote next week")
+
+	store.SetNow(saturday)
+	*calls = nil
+	keep(t, a, "nothing has changed")
+	l.Feel, l.Feedback = "too_hard", "Wiped out for two days"
+	a.Workouts.SaveWorkoutLog(1, l)
+	keep(t, a, "rewrote next week")
+	if len(*calls) == 0 {
+		t.Error("the week was not written again")
+	}
+	keep(t, a, "nothing has changed")
+}

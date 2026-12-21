@@ -26,6 +26,12 @@ export const waiting = ref([])
 const waitingKey = () => `wt.workout.waiting.${uid()}`
 // Ids discarded with no signal, for the server to drop its copy later.
 const droppedKey = () => `wt.workout.dropped.${uid()}`
+// Feedback given on a finished workout after the fact, by id, until the
+// server has it. Only the latest for each workout is kept.
+export const feedbackWaiting = ref({})
+const feedbackKey = () => `wt.workout.feedback.${uid()}`
+// Goes up each time such feedback reaches the server, for pages to reload.
+export const feedbackSent = ref(0)
 
 function read(k) {
   try { return JSON.parse(localStorage.getItem(k)) } catch { return null }
@@ -56,10 +62,12 @@ export function load() {
   loadedFor = uid()
   log.value = read(key())
   waiting.value = read(waitingKey()) || []
+  feedbackWaiting.value = read(feedbackKey()) || {}
   if (pending()) schedule(0)
 }
 
-const pending = () => log.value || read(droppedKey()) || waiting.value.some(w => !w.refused)
+const pending = () => log.value || read(droppedKey()) || waiting.value.some(w => !w.refused) ||
+  Object.keys(feedbackWaiting.value).length
 
 // adopt takes the server's unfinished workout when this phone has none, or an
 // older copy of the same one.
@@ -116,6 +124,22 @@ async function send() {
         setWaiting(waiting.value.map(x => x.id === w.id ? { ...x, refused: errorText(e) } : x))
       }
     }
+    // After the finished workouts, as feedback can be on one that was waiting.
+    for (const [id, f] of Object.entries(feedbackWaiting.value)) {
+      try {
+        await api.workoutFeedback(user, id, f)
+        feedbackSent.value++
+      } catch (e) {
+        if (retry(e)) throw e
+        saveError.value = errorText(e) // refused: said, and let go
+      }
+      // Feedback changed again while this was sent is kept for the next go.
+      if (feedbackWaiting.value[id] === f) {
+        const rest = { ...feedbackWaiting.value }
+        delete rest[id]
+        setFeedbackWaiting(rest)
+      }
+    }
     if (log.value) {
       const rev = log.value.rev
       const id = log.value.id
@@ -147,6 +171,19 @@ async function send() {
     sending = false
     if (again) { again = false; schedule(0) }
   }
+}
+
+function setFeedbackWaiting(map) {
+  feedbackWaiting.value = map
+  write(feedbackKey(), Object.keys(map).length ? map : null)
+}
+
+// giveFeedback changes what the athlete said about a finished workout. Like a
+// set, it is safe on this phone from here, and sent when there is signal.
+export function giveFeedback(id, feel, feedback) {
+  setFeedbackWaiting({ ...feedbackWaiting.value, [id]: { feel: feel || '', feedback: (feedback || '').trim() } })
+  saveState.value = 'saving'
+  schedule(0)
 }
 
 function setWaiting(list) {

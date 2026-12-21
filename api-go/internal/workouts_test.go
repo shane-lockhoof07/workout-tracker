@@ -398,3 +398,40 @@ func TestFeedbackTheAppCannotMakeIsRefusedByName(t *testing.T) {
 	l.Feedback = strings.Repeat("é", 2000)
 	g.save(l, 200)
 }
+
+func TestFeedbackCanBeGivenAfterFinishing(t *testing.T) {
+	g := newGym(t)
+	g.save(g.log(8, true), 200)
+	before := g.one()
+	w := g.call(g.a.WorkoutFeedback, "PUT", "phone-0001", "", map[string]string{"feel": "too_hard", "feedback": " Knee ached later "})
+	if w.Code != 200 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	logs, _ := g.a.Workouts.ListWorkoutLogs(1)
+	if logs[0].Feel != "too_hard" || logs[0].Feedback != "Knee ached later" || logs[0].FinishedAt == nil || logs[0].ActivityID != before.ID {
+		t.Errorf("%+v", logs[0])
+	}
+	if after := g.one(); len(after.StrengthSets) != len(before.StrengthSets) {
+		t.Error("giving feedback changed the activity")
+	}
+	// Changed again, or taken back.
+	g.call(g.a.WorkoutFeedback, "PUT", "phone-0001", "", map[string]string{})
+	if logs, _ := g.a.Workouts.ListWorkoutLogs(1); logs[0].Feel != "" || logs[0].Feedback != "" {
+		t.Errorf("not cleared: %+v", logs[0])
+	}
+}
+
+func TestFeedbackLaterIsOnlyForAFinishedWorkoutAndIsChecked(t *testing.T) {
+	g := newGym(t)
+	g.save(g.log(3, false), 200)
+	if w := g.call(g.a.WorkoutFeedback, "PUT", "phone-0001", "", map[string]string{"feel": "too_easy"}); w.Code != 404 {
+		t.Errorf("a workout in progress: %d %s", w.Code, w.Body)
+	}
+	if w := g.call(g.a.WorkoutFeedback, "PUT", "nobody-0001", "", map[string]string{"feel": "too_easy"}); w.Code != 404 {
+		t.Errorf("no such workout: %d", w.Code)
+	}
+	if w := g.call(g.a.WorkoutFeedback, "PUT", "phone-0001", "", map[string]string{"feel": "meh"}); w.Code != 400 ||
+		!strings.Contains(w.Body.String(), "feel:") {
+		t.Errorf("a bad feel: %d %s", w.Code, w.Body)
+	}
+}

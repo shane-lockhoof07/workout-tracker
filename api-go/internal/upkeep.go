@@ -37,6 +37,11 @@ type WeekDraft struct {
 	// Eased says the week's hours were already judged against how training
 	// is going, so it is not eased twice.
 	Eased bool `json:"eased,omitempty"`
+	// Feedback identifies what the athlete had said about their workouts
+	// when the week was written. Their words do not change the week's
+	// shape, so without this a "too hard" given after Friday's draft would
+	// not be read until the week after.
+	Feedback string `json:"feedback,omitempty"`
 }
 
 const (
@@ -119,7 +124,8 @@ func (a *API) KeepPlan(uid int, synced bool) (string, error) {
 		return "", err
 	}
 	shape := sessionsKey(StructureWeek(setup.brief, setup.kept, setup.shifts), false)
-	if draft != nil && draft.Shape == shape && !draft.Rough {
+	said := feedbackKey(setup.brief)
+	if draft != nil && draft.Shape == shape && draft.Feedback == said && !draft.Rough {
 		return "nothing has changed; next week stands as drafted", nil
 	}
 
@@ -148,7 +154,7 @@ func (a *API) KeepPlan(uid int, synced bool) (string, error) {
 		if w := b.CurrentWeek(next); w != nil {
 			w.Generated = true
 			w.Draft = &WeekDraft{WrittenAt: plan.GeneratedAt, Shape: shape,
-				Saved: sessionsKey(a.liveWeek(uid, next), true), Rough: res.StubReason != "", Eased: eased}
+				Saved: sessionsKey(a.liveWeek(uid, next), true), Rough: res.StubReason != "", Eased: eased, Feedback: said}
 			a.S.SaveTrainingBlock(uid, *b)
 		}
 	}
@@ -157,6 +163,26 @@ func (a *API) KeepPlan(uid int, synced bool) (string, error) {
 		verb = "rewrote"
 	}
 	return fmt.Sprintf("%s next week: %d sessions, %.1f hours", verb, len(sessions), sessionHours(sessions)), nil
+}
+
+// feedbackKey identifies the athlete's feedback in a brief: "" when there is
+// none, so a week written before feedback existed is not rewritten for it.
+func feedbackKey(b WeekBrief) string {
+	h := sha256.New()
+	found := false
+	for _, list := range [][]map[string]any{b.LastWeek, b.LastWeekActual, b.ThisWeekSoFar} {
+		for _, m := range list {
+			if m["feel"] == nil && m["feedback"] == nil {
+				continue
+			}
+			found = true
+			fmt.Fprintf(h, "%v|%v|%v|%v\n", m["date"], m["sport"], m["feel"], m["feedback"])
+		}
+	}
+	if !found {
+		return ""
+	}
+	return hex.EncodeToString(h.Sum(nil)[:8])
 }
 
 // liveWeek is the live sessions dated in a week.

@@ -173,6 +173,7 @@ func (a *API) routeTable() []Route {
 		{"DELETE", "/api/workouts/{id}", Data, a.discardWorkout},
 		{"POST", "/api/workouts/{id}/match", Data, a.matchWorkout},
 		{"POST", "/api/workouts/{id}/max", Data, a.decideMax},
+		{"PUT", "/api/workouts/{id}/feedback", Data, a.workoutFeedback},
 		{"POST", "/api/workouts/swaps/undo", Data, a.undoSwap},
 		{"", "/api/sessions/move", Data, a.moveSession},
 		{"", "/api/sessions/reflow", Data, a.reflow},

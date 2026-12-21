@@ -231,12 +231,9 @@ func checkLog(l *WorkoutLog, now time.Time) error {
 		return errors.New("the start time is not right")
 	case l.FinishedAt != nil && (l.FinishedAt.Before(l.StartedAt) || l.FinishedAt.After(soon)):
 		return errors.New("the finish time is not right")
-	case l.Feel != "" && !slices.Contains(workoutFeels, l.Feel):
-		return errors.New("feel: choose too easy, about right or too hard")
 	}
-	l.Feedback = strings.TrimSpace(l.Feedback)
-	if utf8.RuneCountInString(l.Feedback) > maxFeedback {
-		return fmt.Errorf("feedback: at most %d characters", maxFeedback)
+	if err := checkFeedback(&l.Feel, &l.Feedback); err != nil {
+		return err
 	}
 	for i := range l.Exercises {
 		e := &l.Exercises[i]
@@ -254,6 +251,59 @@ func checkLog(l *WorkoutLog, now time.Time) error {
 		}
 	}
 	return nil
+}
+
+// checkFeedback refuses a feel the finish sheet does not offer, and a note
+// longer than it lets through, and tidies the note.
+func checkFeedback(feel, feedback *string) error {
+	if *feel != "" && !slices.Contains(workoutFeels, *feel) {
+		return errors.New("feel: choose too easy, about right or too hard")
+	}
+	*feedback = strings.TrimSpace(*feedback)
+	if utf8.RuneCountInString(*feedback) > maxFeedback {
+		return fmt.Errorf("feedback: at most %d characters", maxFeedback)
+	}
+	return nil
+}
+
+// workoutFeedback changes what the athlete said about a finished workout, and
+// nothing else. A finished log is otherwise never saved again (saveWorkout),
+// so feeling, or a note remembered later, needs its own way in.
+func (a *API) workoutFeedback(w http.ResponseWriter, r *http.Request) {
+	if !a.workoutsReady(w) {
+		return
+	}
+	uid := userID(r)
+	var in struct {
+		Feel     string `json:"feel"`
+		Feedback string `json:"feedback"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "Invalid request"})
+		return
+	}
+	if err := checkFeedback(&in.Feel, &in.Feedback); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
+		return
+	}
+	defer a.trainingLock(uid)()
+	logs, err := a.Workouts.ListWorkoutLogs(uid)
+	if err != nil {
+		workoutsFailed(w, err)
+		return
+	}
+	at := slices.IndexFunc(logs, func(l WorkoutLog) bool { return l.ID == r.PathValue("id") && l.FinishedAt != nil })
+	if at < 0 {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "No finished workout with that id"})
+		return
+	}
+	l := logs[at]
+	l.Feel, l.Feedback = in.Feel, in.Feedback
+	if err := a.Workouts.SaveWorkoutLog(uid, l); err != nil {
+		workoutsFailed(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, l)
 }
 
 // saveWorkout takes the phone's whole log each time. Finished, it becomes an
