@@ -1,2 +1,3 @@
--r requirements.lock
+# Test tools, installed after the hash-locked requirements.lock. Kept apart from
+# the lock because pip refuses a file that mixes hashed and unhashed lines.
 pytest==9.0.3

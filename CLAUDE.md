@@ -43,7 +43,8 @@ is public. Read `docs/architecture.md` before changing how parts talk to each ot
   so a green run without one has not tested the store.
 - `frontend/`: `npm ci`, `npm run build`. There are no frontend tests: say what you checked by
   hand, and what you could not (how it looks on a phone).
-- Python services: `pip install --require-hashes -r requirements.lock`, `python -m pytest -q tests`.
+- Python services: `pip install --require-hashes -r requirements.lock`, `pip install -r requirements-dev.txt`,
+  `python -m pytest -q tests`.
 
 ## Style
 
