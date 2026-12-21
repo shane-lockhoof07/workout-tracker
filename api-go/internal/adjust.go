@@ -27,7 +27,18 @@ type WeekAdjust struct {
 	// changes in them, from each one's menu (a second, short call).
 	Workouts []int          `json:"change_workouts,omitempty"`
 	Picks    []SessionPicks `json:"picks,omitempty"`
-	Question string         `json:"question,omitempty"`
+	// Add is sessions and tests to put in (additions.go). Ease, Shift and
+	// Trim are what Go changes to fit them in (fit.go), unless the athlete
+	// said to leave the rest of the week alone. Note is what to know about it.
+	Add      []SessionAdd   `json:"add,omitempty"`
+	KeepRest bool           `json:"keep_rest,omitempty"`
+	Ease     []SessionEase  `json:"ease,omitempty"`
+	Shift    []SessionShift `json:"shift,omitempty"`
+	Trim     []SessionTrim  `json:"trim,omitempty"`
+	Note     string         `json:"note,omitempty"`
+	// Skipped is what was asked for and cannot be done, to tell the athlete.
+	Skipped  []string `json:"skipped,omitempty"`
+	Question string   `json:"question,omitempty"`
 	// Reply answers a message that asks something instead of for a change.
 	Reply   string  `json:"reply,omitempty"`
 	CostUSD float64 `json:"cost_usd"`
@@ -59,10 +70,12 @@ type AdjustRequest struct {
 	Message  string           `json:"message"`
 	Days     []string         `json:"days"` // "2026-12-13 Sunday"
 	Sessions []map[string]any `json:"sessions"`
+	// Conversation is what was said before Message, oldest first.
+	Conversation []ChatTurn `json:"conversation,omitempty"`
 }
 
 func adjustRequest(b WeekBrief, sessions []PlannedSession, msg string) AdjustRequest {
-	r := AdjustRequest{Message: msg}
+	r := AdjustRequest{Message: msg, Conversation: b.Conversation}
 	days := map[string]string{}
 	for _, d := range b.Availability {
 		days[d.Date] = d.Weekday
@@ -98,6 +111,7 @@ var substitutes = []string{"bike", "swim", "strength", "run"}
 func ApplyAdjust(b WeekBrief, sessions []PlannedSession, adj WeekAdjust, kept []PlannedSession,
 	shifts map[string]Shift) AdjustedWeek {
 
+	cleanAdds(b, sessions, kept, &adj)
 	type item struct {
 		slotSession
 		stay, pin string
@@ -138,6 +152,41 @@ func ApplyAdjust(b WeekBrief, sessions []PlannedSession, adj WeekAdjust, kept []
 		if n >= 1 && n <= len(items) {
 			gone[n-1] = true
 			note("Removed %q.", items[n-1].Title)
+		}
+	}
+	for _, e := range adj.Ease {
+		if e.Session < 1 || e.Session > len(items) || items[e.Session-1].TestKind != "" {
+			continue
+		}
+		it := items[e.Session-1]
+		note("%s made easy: %s.", it.Title, e.Why)
+		it.Intensity, it.Key, it.dirty, it.purpose = "easy", false, true, purposeEasy
+		if it.Sport == "strength" {
+			it.purpose = purposeSupport
+		}
+	}
+	for _, t := range adj.Trim {
+		if t.Session >= 1 && t.Session <= len(items) && items[t.Session-1].TestKind == "" &&
+			t.Minutes >= shortestSession && t.Minutes < items[t.Session-1].DurationMin {
+			it := items[t.Session-1]
+			note("%s cut to %d min %s.", it.Title, t.Minutes, t.Why)
+			it.DurationMin, it.dirty = t.Minutes, true
+			if it.purpose == purposeLong {
+				it.purpose = purposeEasy
+			}
+		}
+	}
+	for _, m := range adj.Shift {
+		if m.Session >= 1 && m.Session <= len(items) && inWeek[m.To] && clock(m.Start) > 0 {
+			it := items[m.Session-1]
+			note("Moved %q to %s %s.", it.Title, m.To, m.Why)
+			it.Date, it.StartTime = m.To, hhmm(clock(m.Start))
+			it.stay, it.pin = m.To+" "+it.StartTime, m.To
+		}
+	}
+	for _, s := range adj.Add {
+		if s.Replaces > 0 {
+			gone[s.Replaces-1] = true
 		}
 	}
 	live := items[:0:0]
@@ -314,6 +363,24 @@ func ApplyAdjust(b WeekBrief, sessions []PlannedSession, adj WeekAdjust, kept []
 	} else {
 		out = placeSessions(nb, slots, kept, shifts, stay, pin, limit)
 	}
+	// What is added goes on its own day, round what is there.
+	for _, s := range adj.Add {
+		var replaced *PlannedSession
+		if s.Replaces > 0 {
+			replaced = &sessions[s.Replaces-1]
+		}
+		ps, purpose := addedSession(b, s, replaced, append(append([]PlannedSession(nil), kept...), out...))
+		if ps.PlanID == 0 && len(sessions) > 0 {
+			ps.PlanID = sessions[0].PlanID
+		}
+		items = append(items, &item{slotSession: slotSession{ps, purpose}, dirty: !s.isTest()})
+		ps.ID = len(items) // found again below; it has no id of its own yet
+		out = append(out, ps)
+		note("%s.", describeAdd(s, sessions))
+	}
+	if len(adj.Add) > 0 {
+		SortSessions(out)
+	}
 	// A short day that still holds too much loses its least important work.
 	for date, m := range limit {
 		for {
@@ -365,7 +432,7 @@ func ApplyAdjust(b WeekBrief, sessions []PlannedSession, adj WeekAdjust, kept []
 				before = true
 			}
 		}
-		if !before {
+		if !before && out[i].TestKind == "" { // a test's text is its protocol
 			res.Rewrite = append(res.Rewrite, i)
 		}
 	}
@@ -373,10 +440,10 @@ func ApplyAdjust(b WeekBrief, sessions []PlannedSession, adj WeekAdjust, kept []
 	return res
 }
 
-// keepsLayout is whether an adjustment only drops sessions or changes what is
-// in them. The others then stay where they are: the athlete was not told that
+// keepsLayout is whether an adjustment only adds or drops sessions, changes
+// what is in them, or fits them round an addition as it was read back. The others then stay where they are: the athlete was not told that
 // anything would move.
 func (w WeekAdjust) keepsLayout() bool {
-	w.Remove, w.Picks = nil, nil
+	w.Remove, w.Picks, w.Add, w.Ease, w.Shift, w.Trim = nil, nil, nil, nil, nil, nil
 	return w.Empty()
 }

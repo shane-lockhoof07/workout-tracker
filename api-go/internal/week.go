@@ -106,6 +106,9 @@ type WeekBrief struct {
 	Background bool `json:"-"`
 	// Call is who the week's model calls are for (call_log.go).
 	Call Call `json:"-"`
+	// Conversation is the chat before AthleteRequest, for reading it
+	// (plan_chat.go).
+	Conversation []ChatTurn `json:"-"`
 	// Answers are the athlete's replies to questions the planner asked on
 	// an earlier round, paired with the questions. They are as strong as
 	// AthleteRequest: the planner asked because it could not tell.

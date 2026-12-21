@@ -8,6 +8,7 @@ def test_dates_are_limited_to_the_week():
     dates = ["2026-12-13", "2026-12-14"]
     assert s["properties"]["free_days"]["items"]["enum"] == dates
     assert s["properties"]["moves"]["items"]["properties"]["to"]["enum"] == dates
+    assert s["properties"]["add"]["items"]["properties"]["date"]["enum"] == dates
     assert s["properties"]["day_limits"]["items"]["properties"]["date"]["enum"] == dates
 
 
@@ -30,3 +31,10 @@ def test_a_change_inside_a_workout_is_read_then_picked():
     assert "change_workouts" in split.ADJUST_SCHEMA["required"]
     assert set(split.ADJUST_SCHEMA["required"]) == set(split.ADJUST_SCHEMA["properties"])
     assert any(getattr(r, "path", "") == "/repick" for r in main.app.routes)
+
+
+def test_every_test_that_can_be_added_is_explained():
+    tests = split.ADJUST_SCHEMA["properties"]["add"]["items"]["properties"]["test"]["enum"]
+    assert tests == ["none", *split.TESTS]
+    for t in tests:
+        assert f"`{t}`" in split.ADJUST_SYSTEM

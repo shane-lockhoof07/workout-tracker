@@ -25,7 +25,8 @@ import (
 func (w WeekAdjust) Empty() bool {
 	return len(w.FreeDays) == 0 && len(w.AvoidSports) == 0 && len(w.Sports) == 0 &&
 		(w.Volume == "" || w.Volume == "same") && !w.NoHard && len(w.DayLimits) == 0 &&
-		len(w.Moves) == 0 && len(w.Remove) == 0 && len(w.Picks) == 0
+		len(w.Moves) == 0 && len(w.Remove) == 0 && len(w.Picks) == 0 &&
+		len(w.Add) == 0 && len(w.Ease) == 0 && len(w.Shift) == 0 && len(w.Trim) == 0
 }
 
 var sportNouns = map[string]string{"run": "running", "bike": "cycling", "swim": "swimming",
@@ -74,6 +75,9 @@ func (w WeekAdjust) Describe(sessions []PlannedSession) []string {
 	for _, c := range w.Sports {
 		say("%s %s", map[string]string{"less": "Less", "more": "More"}[c.Change], noun(c.Sport))
 	}
+	for _, s := range w.Add {
+		out = append(out, describeAdd(s, sessions))
+	}
 	for _, m := range w.Moves {
 		if m.Session >= 1 && m.Session <= len(sessions) {
 			s := sessions[m.Session-1]
@@ -85,18 +89,44 @@ func (w WeekAdjust) Describe(sessions []PlannedSession) []string {
 			say("Remove “%s” on %s", sessions[n-1].Title, day(sessions[n-1].Date))
 		}
 	}
+	for _, m := range w.Shift {
+		if m.Session >= 1 && m.Session <= len(sessions) {
+			s := sessions[m.Session-1]
+			say("Move “%s” from %s to %s, %s", s.Title, day(s.Date), day(m.To), m.Why)
+		}
+	}
+	for _, t := range w.Trim {
+		if t.Session >= 1 && t.Session <= len(sessions) {
+			s := sessions[t.Session-1]
+			say("Shorten “%s” on %s from %d to %d min, %s", s.Title, day(s.Date), s.DurationMin, t.Minutes, t.Why)
+		}
+	}
+	for _, e := range w.Ease {
+		if e.Session >= 1 && e.Session <= len(sessions) {
+			s := sessions[e.Session-1]
+			on := s.Date
+			for _, m := range w.Moves {
+				if m.Session == e.Session {
+					on = m.To
+				}
+			}
+			say("Make “%s” on %s easy, as %s", s.Title, day(on), e.Why)
+		}
+	}
 	return out
 }
 
 // readRequest reads a message about a week: the changes to its shape, then,
 // if it asks for other content in some sessions, which.
-func (a *API) readRequest(b WeekBrief, sessions []PlannedSession, msg string) (*WeekAdjust, error) {
+func (a *API) readRequest(b WeekBrief, sessions, kept []PlannedSession, shifts map[string]Shift, msg string) (*WeekAdjust, error) {
 	adj, err := a.Planner.For(b.Call).ReadRequest(adjustRequest(b, sessions, msg))
 	if err != nil {
 		return nil, err
 	}
 	adj.Picks = nil // only from the menu below
-	req := RepickRequest{Message: msg}
+	cleanAdds(b, sessions, kept, adj)
+	fitWeek(b, sessions, kept, shifts, adj)
+	req := RepickRequest{Message: msg, Conversation: b.Conversation}
 	seen := map[int]bool{}
 	var at []int // week numbers: the request counts from 1, as in WriteSessions
 	for _, n := range adj.Workouts {
@@ -227,11 +257,16 @@ func (a *API) ReadWeekRequest(uid int, setup *weekPlanSetup, brief WeekBrief) (*
 	redactWeekFreeText(red, &brief)
 	brief.PreviousProposal = red.RedactSessions(brief.PreviousProposal)
 	sessions := startingWeek(setup, brief)
-	adj, err := a.readRequest(brief, sessions, readMessage(brief))
+	adj, err := a.readRequest(brief, sessions, setup.kept, setup.shifts, readMessage(brief))
 	if err != nil {
 		return nil, nil, err
 	}
 	said := understood(brief, sessions, adj)
+	if len(said) == 0 {
+		adj.Reply = honestReply(adj)
+	} else { // the list says what will happen; add only what it leaves out
+		adj.Reply = strings.TrimSpace(strings.Join(adj.Skipped, " ") + " " + adj.Note)
+	}
 	for i := range said {
 		said[i] = red.Restore(said[i])
 	}
@@ -275,12 +310,13 @@ func (a *API) adjustChat(w http.ResponseWriter, c Call, req ChatRequest) bool {
 	brief.Call = c
 	brief.AthleteRequest = strings.TrimSpace(req.Message)
 	brief.PreviousProposal = live
+	red := NewRedactor(a.S.Users(), uid, a.RedactPII)
+	brief.Conversation = conversation(req.History, red.Text)
 	reply := func(r ChatMessage, sessions []PlannedSession, extra ChatResponse) {
 		r.Role = "assistant"
 		extra.Reply, extra.Sessions = r, sessions
 		writeJSON(w, 200, extra)
 	}
-	red := NewRedactor(a.S.Users(), uid, a.RedactPII)
 
 	switch {
 	case len(req.Write) > 0:
@@ -307,6 +343,11 @@ func (a *API) adjustChat(w http.ResponseWriter, c Call, req ChatRequest) bool {
 
 	case req.Adjust != nil:
 		ch := ApplyAdjust(brief, live, *req.Adjust, setup.kept, setup.shifts)
+		for i := range ch.Sessions {
+			if ch.Sessions[i].ID == 0 { // added: the browser and the calendar tell sessions apart by id
+				ch.Sessions[i].ID = a.S.NextID()
+			}
+		}
 		a.finishProposal(uid, setup, ch.Sessions)
 		score, warnings := EvaluateWeek(weekSessionsWith(setup.kept, ch.Sessions), RuleContext{Shifts: setup.shifts})
 		var write []int
@@ -330,7 +371,17 @@ func (a *API) adjustChat(w http.ResponseWriter, c Call, req ChatRequest) bool {
 			return false
 		}
 		if !adj.Empty() && len(said) > 0 {
-			reply(ChatMessage{Text: "This is what I understood. Shall I make the change?"}, req.Sessions,
+			text := "This is what I understood. Shall I make the change?"
+			if len(adj.Ease)+len(adj.Shift)+len(adj.Trim) > 0 {
+				text += " If you would rather I left the other sessions as they are, or changed them another way, just say so."
+			}
+			if adj.Reply != "" {
+				text = adj.Reply + " " + text
+			}
+			if q := strings.TrimSpace(adj.Question); q != "" {
+				text += " One question about the rest: " + q
+			}
+			reply(ChatMessage{Text: text}, req.Sessions,
 				ChatResponse{Understood: said, Adjust: adj, CostUSD: adj.CostUSD})
 			return true
 		}
@@ -338,13 +389,8 @@ func (a *API) adjustChat(w http.ResponseWriter, c Call, req ChatRequest) bool {
 		if text == "" {
 			text = strings.TrimSpace(adj.Reply)
 		}
-		if text == "" && len(adj.Workouts) > 0 {
-			text = "I couldn't find anything in the app's exercises and workouts that does that. " +
-				"You can edit the session by hand from the calendar."
-		}
 		if text == "" {
-			text = "I didn't find a change to make in that. You can ask for a lighter or bigger week, days off, " +
-				"more or less of a sport, to move or drop a session, or to swap what is in one."
+			text = noChangeText
 		}
 		reply(ChatMessage{Text: text}, req.Sessions, ChatResponse{CostUSD: adj.CostUSD})
 	}

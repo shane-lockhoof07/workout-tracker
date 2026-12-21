@@ -15,8 +15,10 @@ import (
 // chat: is the change the one asked for, and how long is the wait?
 
 type chatCase struct {
-	Message string                `json:"message"`
-	Expect  internal.AdjustExpect `json:"expect"`
+	Message string `json:"message"`
+	// History is the conversation before the message.
+	History []internal.ChatMessage `json:"history,omitempty"`
+	Expect  internal.AdjustExpect  `json:"expect"`
 }
 
 type chatRow struct {
@@ -32,6 +34,7 @@ func runChat(w io.Writer, path string, scenarios []scenario, model *modelConfig,
 	}
 	var f struct {
 		Scenario string     `json:"scenario"`
+		Today    string     `json:"today"` // optional: in place of the scenario's
 		Cases    []chatCase `json:"cases"`
 	}
 	if err := json.Unmarshal(raw, &f); err != nil {
@@ -49,6 +52,9 @@ func runChat(w io.Writer, path string, scenarios []scenario, model *modelConfig,
 	if sc == nil {
 		return fmt.Errorf("no scenario %q", f.Scenario)
 	}
+	if f.Today != "" {
+		sc.Today = f.Today
+	}
 	var rows []chatRow
 	passed := 0
 	var read, total []float64
@@ -57,7 +63,7 @@ func runChat(w io.Writer, path string, scenarios []scenario, model *modelConfig,
 		if err != nil {
 			return err
 		}
-		r, err := api.EvalAdjust(uid, ws.Format("2006-01-02"), c.Message, c.Expect, full)
+		r, err := api.EvalAdjust(uid, ws.Format("2006-01-02"), c.Message, c.History, c.Expect, full)
 		row := chatRow{Message: c.Message, Result: r}
 		if err != nil {
 			row.Error = err.Error()

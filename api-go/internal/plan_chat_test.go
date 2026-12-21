@@ -23,6 +23,13 @@ func splitApp(t *testing.T, adj internal.WeekAdjust) (*internal.API, *demo.MemSt
 		calls = append(calls, r.URL.Path)
 		switch r.URL.Path {
 		case "/adjust":
+			var body struct {
+				Brief internal.AdjustRequest `json:"brief"`
+			}
+			json.NewDecoder(r.Body).Decode(&body)
+			for _, c := range body.Brief.Conversation {
+				calls = append(calls, c.Role+": "+c.Text)
+			}
 			json.NewEncoder(w).Encode(adj)
 		case "/choose": // the last of each choice's options, and one that was not offered
 			var body struct {
@@ -345,5 +352,54 @@ func TestDroppingASessionMovesNothingElse(t *testing.T) {
 				t.Errorf("dropping %d: %s %s is now %s %s", n, w.Date, w.Title, s.Date, s.Title)
 			}
 		}
+	}
+}
+
+// A test is added through the chat, with the earlier messages passed on, and
+// survives being applied to the calendar.
+func TestChatAddsATest(t *testing.T) {
+	a, store, calls := splitApp(t, internal.WeekAdjust{Volume: "same", Reply: "I will add it.",
+		Add: []internal.SessionAdd{
+			{Date: "2026-12-14", Sport: "run", Test: "run_time_trial", Miles: 1},
+			{Date: "2026-12-18", Sport: "run", Test: "run_time_trial", Miles: 3.1},
+		}})
+	savedWeek(t, a)
+	var read, done internal.ChatResponse
+	post(t, a.ChatForTest, internal.ChatRequest{WeekStart: week, Message: "Make those changes",
+		History: []internal.ChatMessage{{Role: "user", Text: "A mile on Monday?"}}}, &read)
+	if read.Adjust == nil || len(read.Understood) < 2 || strings.Contains(read.Reply.Text, "I will add") {
+		t.Fatalf("%+v", read)
+	}
+	if !strings.Contains(strings.Join(*calls, "|"), "user: A mile on Monday?") {
+		t.Errorf("the conversation was not sent: %v", *calls)
+	}
+	post(t, a.ChatForTest, internal.ChatRequest{WeekStart: week, Sessions: read.Sessions, Adjust: read.Adjust}, &done)
+	ids := map[int]bool{}
+	for _, s := range done.Sessions {
+		if s.ID == 0 || ids[s.ID] {
+			t.Errorf("%s has id %d", s.Title, s.ID)
+		}
+		ids[s.ID] = true
+	}
+	var ok map[string]any
+	post(t, a.ApplyForTest, map[string]any{"sessions": done.Sessions}, &ok)
+	saved := map[string]string{}
+	for _, s := range store.Sessions(1) {
+		if s.TestKind == "run_time_trial" {
+			saved[s.Date] = s.Title
+		}
+	}
+	if saved["2026-12-14"] != "Mile time trial" || saved["2026-12-18"] != "5k time trial" {
+		t.Errorf("saved %v", saved)
+	}
+}
+
+func TestChatDoesNotClaimAChangeItDidNotMake(t *testing.T) {
+	a, _, _ := splitApp(t, internal.WeekAdjust{Volume: "same", Reply: "I will add the test to your Monday run."})
+	savedWeek(t, a)
+	var res internal.ChatResponse
+	post(t, a.ChatForTest, internal.ChatRequest{WeekStart: week, Message: "Add a test"}, &res)
+	if !strings.Contains(res.Reply.Text, "nothing has changed") || res.Adjust != nil {
+		t.Errorf("%+v", res.Reply)
 	}
 }

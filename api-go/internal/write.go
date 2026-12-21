@@ -246,8 +246,9 @@ type ChooseResult struct {
 
 // RepickRequest asks the model what a message changes inside some sessions.
 type RepickRequest struct {
-	Message  string       `json:"message"`
-	Sessions []ChooseSlot `json:"sessions"`
+	Message      string       `json:"message"`
+	Sessions     []ChooseSlot `json:"sessions"`
+	Conversation []ChatTurn   `json:"conversation,omitempty"`
 }
 
 // ChooseWorkouts has the model pick what the sessions at idx are made of, from
@@ -322,7 +323,7 @@ func (a *API) splitWeek(setup *weekPlanSetup, brief WeekBrief) *WeekResult {
 		adj := setup.adjust
 		var err error
 		if adj == nil && a.Planner != nil {
-			if adj, err = a.readRequest(brief, sessions, msg); err == nil {
+			if adj, err = a.readRequest(brief, sessions, setup.kept, setup.shifts, msg); err == nil {
 				out.CostUSD += adj.CostUSD
 				for _, s := range understood(brief, sessions, adj) {
 					out.Notes = append(out.Notes, "Understood: "+s+".")

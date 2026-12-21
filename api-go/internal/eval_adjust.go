@@ -3,6 +3,7 @@ package internal
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 )
@@ -22,9 +23,16 @@ type AdjustExpect struct {
 	// Has is words that must be in the week's titles, exercises and recipes
 	// more often than before, and Lacks ones that must be gone. A word that was
 	// never there fails: it would prove nothing.
-	Has       []string `json:"has,omitempty"`
-	Lacks     []string `json:"lacks,omitempty"`
-	Unchanged bool     `json:"unchanged,omitempty"` // nothing may move
+	Has   []string `json:"has,omitempty"`
+	Lacks []string `json:"lacks,omitempty"`
+	// Tests is the test that must be on a date, and Easy the dates that must
+	// hold nothing hard.
+	Tests map[string]TestKind `json:"tests,omitempty"`
+	Easy  []string            `json:"easy,omitempty"`
+	// Added is how many more sessions the week must have: an addition that
+	// cost a planned session is wrong, and so is a swap that did not.
+	Added     *int `json:"added,omitempty"`
+	Unchanged bool `json:"unchanged,omitempty"` // nothing may move
 }
 
 // AdjustEval is one graded change.
@@ -41,7 +49,7 @@ type AdjustEval struct {
 
 // EvalAdjust lays out the athlete's week, applies a message to it and
 // grades the result. full uses the app's whole-week chat instead.
-func (a *API) EvalAdjust(uid int, weekStart, msg string, want AdjustExpect, full bool) (*AdjustEval, error) {
+func (a *API) EvalAdjust(uid int, weekStart, msg string, history []ChatMessage, want AdjustExpect, full bool) (*AdjustEval, error) {
 	setup, err := a.prepareWeekPlan(uid, weekStart)
 	if err != nil {
 		return nil, err
@@ -50,19 +58,20 @@ func (a *API) EvalAdjust(uid int, weekStart, msg string, want AdjustExpect, full
 	a.finishProposal(uid, setup, before)
 	out := &AdjustEval{Before: append([]PlannedSession(nil), before...)}
 	secs := func(t time.Time) float64 { return math.Round(time.Since(t).Seconds()*10) / 10 }
+	setup.brief.Conversation = conversation(history, func(s string) string { return s })
 	started := time.Now()
 	if full {
 		for i := range before {
 			before[i].ID = i + 1
 		}
-		r, err := a.Planner.Chat(msg, nil, before, map[string]any{})
+		r, err := a.Planner.Chat(msg, history, before, map[string]any{})
 		if err != nil {
 			return nil, err
 		}
 		out.ReadSeconds = secs(started)
 		out.After = r.Sessions
 	} else {
-		adj, err := a.readRequest(setup.brief, before, msg)
+		adj, err := a.readRequest(setup.brief, before, setup.kept, setup.shifts, msg)
 		if err != nil {
 			return nil, err
 		}
@@ -86,8 +95,15 @@ func (a *API) EvalAdjust(uid int, weekStart, msg string, want AdjustExpect, full
 		for _, s := range out.Before {
 			at[s.Date+s.StartTime+s.Sport] = true
 		}
+		asked := map[string]bool{}
+		for _, s := range out.Adjust.Add {
+			asked[s.Date+s.Sport] = true
+		}
+		for _, m := range out.Adjust.Shift {
+			asked[m.To+out.Before[m.Session-1].Sport] = true
+		}
 		for _, s := range out.After {
-			if !at[s.Date+s.StartTime+s.Sport] {
+			if !asked[s.Date+s.Sport] && !at[s.Date+s.StartTime+s.Sport] {
 				out.Missed = append(out.Missed, fmt.Sprintf("%q moved, unasked", s.Title))
 			}
 		}
@@ -163,6 +179,19 @@ func gradeAdjust(before, after []PlannedSession, want AdjustExpect) []string {
 			if !found {
 				fail("no %s on %s", sp, d)
 			}
+		}
+	}
+	if want.Added != nil && len(after)-len(before) != *want.Added {
+		fail("%+d sessions, not %+d", len(after)-len(before), *want.Added)
+	}
+	for d, kind := range want.Tests {
+		if !slices.ContainsFunc(after, func(s PlannedSession) bool { return s.Date == d && s.TestKind == string(kind) }) {
+			fail("no %s on %s", kind, d)
+		}
+	}
+	for _, s := range after {
+		if isQuality(s) && slices.Contains(want.Easy, s.Date) {
+			fail("%s on %s is hard", s.Title, s.Date)
 		}
 	}
 	content := func(week []PlannedSession) (out string) {

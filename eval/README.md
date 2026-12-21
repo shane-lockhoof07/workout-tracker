@@ -198,7 +198,9 @@ endurance time moderate or hard.
 does by default; `-mode structure` skips the model; `-mode full`, the runner's
 default, has the model write whole weeks. `-chat ../eval/chat.json` runs plan-change messages
 instead of weeks and checks the resulting week (`-chat-full` uses the older
-chat, which rewrites the whole week).
+chat, which rewrites the whole week). `chat-4.json` is adding sessions and tests; its first
+five messages are a real Replan conversation that failed on 2026-12-19. A case can carry the
+`history` before its message, and a file its own `today`.
 
 Runs on 2026-12-11 (RTX 2070 8 GB, 48 GB DDR4). `chat-2.json` was written
 before any model saw it; `chat.json` was used while building.
