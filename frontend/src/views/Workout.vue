@@ -160,8 +160,17 @@ function commit(save, ev) {
 }
 const repLabel = (e) => (e.sets[0]?.seconds ? 'sec' : 'reps') + (e.each ? ' each' : '')
 
-// Reps or seconds, for a hold added by hand.
+// Each tap moves to the next way of counting: reps, reps each, sec, sec each.
+// "Each" is per side, for single-arm or single-leg work and side holds. Going
+// to or from "each" keeps the numbers already typed; only a switch between reps
+// and seconds resets them, as a count of one is no guide to the other.
 function switchCount(e) {
+  if (!e.each) {
+    e.each = true
+    changed()
+    return
+  }
+  e.each = undefined
   const held = !e.sets[0]?.seconds
   for (const s of e.sets) {
     if (s.done) continue
