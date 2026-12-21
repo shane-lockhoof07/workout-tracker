@@ -28,7 +28,7 @@ import (
 // filters implausible loads; this is the server's own backstop.
 const maxCoasterVolumeML = 3000
 
-// caffeineIntakePayload is what the device sends.
+// coasterPayload is what the device sends.
 //
 // Grams and millilitres both travel: ml is what the page and Garmin want, and
 // the raw grams are kept so a wrong conversion can be recomputed later rather

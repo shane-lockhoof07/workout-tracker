@@ -387,7 +387,7 @@ func (m *MemStore) DeleteEvent(uid, id int) bool {
 
 // SaveTargets replaces the active targets for one event. Superseded rows are
 // deactivated rather than deleted: revising a target is normal, and the history
-// is worth keeping (docs/architecture.md §2).
+// is worth keeping (docs/training-model.md §2, Targets).
 func (m *MemStore) SaveTargets(uid, eventID int, ts []internal.Target) {
 	m.mu.Lock()
 	defer m.mu.Unlock()

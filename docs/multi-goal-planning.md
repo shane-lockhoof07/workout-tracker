@@ -173,7 +173,12 @@ outline on the Goals page, so the athlete sees what the planner is told.
 
 ## 3. Model architecture
 
-Requests are split into small, checkable steps, each matched to the cheapest
+*This was the plan; milestone 7 below says why it was dropped. What runs is the
+split planner: Go fixes each week's structure and sets, and the model picks
+workouts from a menu and writes the words ([architecture.md](architecture.md#ai),
+"Who does what in a week").*
+
+Requests were to be split into small, checkable steps, each matched to the cheapest
 model that can do it well:
 
 ```
@@ -222,7 +227,7 @@ Nothing above can be tuned without a fixed set of test cases:
 **Built:** 24 scenarios in `eval/scenarios`, the scorer in
 `api-go/internal/eval.go`, and the runner in `api-go/cmd/planner-eval`. How to run
 it, what each check measures and how to add a scenario are in
-[eval/README.md](../eval/README.md). The built-in planner's baseline is **87.0**
+[eval/README.md](../eval/README.md). The built-in planner's baseline is **87.7**
 (`eval/baseline-built-in.json`). The Go checks include three that look at quality
 rather than validity: a long session for an endurance lead, a quality session in
 a build, and sessions that are written out. They're there so the baseline
@@ -248,6 +253,8 @@ person judging session quality) is not built.
 | 5i | Split planner: Go fixes the week and its sets, the model coaches it and reads changes, which the athlete confirms; on in the app and for block filling | Done |
 | 5j | Adaptive training: weights follow the logged sets, the model picks each session's content from a menu, repeated swaps are learned | Done; four test weeks with gemma4:26b, about 15 s of choosing each |
 | 5k | Library strength workouts entered as sets and used whole; chat changes what is inside a workout | Done; 8 of 8 messages right with gemma4:26b, about 10 s to show a change. Library workouts not yet picked by a real model |
+| 5l | Replan adds sessions and field tests and fits the week round them; replaces only on "swap"; follows the conversation; never claims a change it did not make | Done; 10 of 10 messages right with gemma4:26b (`eval/chat-4.json`), 10-16 s to show a change |
+| 5m | Blocks built just after a race plan from the weeks before its taper, owe its recovery weeks, then climb back to the usual week | Done |
 | 5h | Fit the benchmark rates to each athlete from their predictions and results | Done; load model left as it is (below) |
 | 6 | Blocks driven by the timeline instead of one event (hours and phases from the timeline) | Done |
 | 7 | Specialist per-sport calls plus coordinator, behind a setting, compared on the evaluation set | Dropped: replaced by 5i |
@@ -256,7 +263,8 @@ person judging session quality) is not built.
 **Blocks from the timeline (6).** A block is one or more legs
 (`season_block.go`). A leg is the build toward one dated objective that leads
 the week it falls in, with its own base, build, peak and taper. After a race the
-next leg opens with an easy week. The block ends at the last A objective, or the
+next leg opens with the easy weeks it still owes, then climbs back to the
+athlete's usual week at the full ramp before building evenly to the peak. The block ends at the last A objective, or the
 last objective if none is an A, at most 26 weeks ahead, stretched by up to
 three to finish a build. Recovery weeks land on a neighbouring week that is
 short of time or holds a small race, and no week asks for more hours than the

@@ -8,7 +8,7 @@ import { sport, SPORTS, INTENSITIES, venue, mins, weekdayName, dateLabel, distan
 
 // Full session editor: time, duration, sport, intensity, venue, and — for
 // strength — the block structure. Like every manual path it warns but never
-// blocks; see docs/architecture.md §4.
+// blocks; see docs/training-model.md §3.
 const { mobile } = useDisplay()
 
 const props = defineProps({

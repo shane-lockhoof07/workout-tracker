@@ -9,7 +9,8 @@ import (
 // Scoring turns a session into fatigue cost vectors and fitness contribution.
 //
 // Every constant here is an opinion with a rationale, not a fact. They live in
-// one place so they stay inspectable and tunable — see docs/architecture.md §12.
+// one place so they stay inspectable and tunable — see the transfer
+// matrix in docs/training-model.md §2.
 
 // intensityFactor scales aerobic load. Roughly the square of relative
 // intensity, which is what makes threshold work cost disproportionately more
@@ -45,12 +46,12 @@ var sportProfiles = map[string]sportProfile{
 	"other":    {aerobic: 0.60, neuro: 0.20, structLow: 0.35, structUp: 0.20, metabolic: 0.30},
 }
 
-// packLoadFactor is the multiplier a loaded carry applies to structural cost.
+// packLoadK is the multiplier a loaded carry applies to structural cost.
 //
 //	load ∝ duration · (1 + k·(pack_kg / bodyweight_kg))
 //
 // k = 1.8 comes from load-carriage energetics literature. It is a starting
-// point, explicitly flagged for tuning against real rucks — see §12.
+// point, explicitly flagged for tuning against real rucks.
 const packLoadK = 1.8
 
 func packFactor(packKg, bodyweightKg float64) float64 {
@@ -91,7 +92,7 @@ func ScoreVectors(sport, intensity string, durationMin int, packKg, bodyweightKg
 // The principle: central adaptations (cardiac output, plasma volume,
 // mitochondrial density) transfer broadly between modalities; peripheral ones
 // (gait economy, technique, position-specific tendon stiffness) barely
-// transfer at all. See docs/architecture.md §2.
+// transfer at all. See docs/training-model.md §2.
 //
 // In production this is a database table. Here it is a map so the demo runs
 // with no database.
@@ -274,7 +275,7 @@ func LatestFitness(points []DisciplineFitness) map[string]float64 {
 }
 
 // LinkScore scores how well an activity matches a planned session.
-// See docs/architecture.md §6 — weights are 0.40 sport, 0.25 time,
+// See docs/training-model.md §4 — weights are 0.40 sport, 0.25 time,
 // 0.20 volume, 0.15 load. Volume is distance for a session prescribed by
 // distance (see DistanceTargeted) and duration otherwise.
 func LinkScore(a Activity, p PlannedSession) float64 {

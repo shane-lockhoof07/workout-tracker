@@ -7,24 +7,12 @@ import (
 	"time"
 )
 
-// Stubbed planner.
-//
-// Stands in for service-planner so the UI and the escalation flow can be
-// exercised without an API key or a network call. The shapes here are exactly
-// what the real provider must return, so swapping in a live model is a matter
-// of replacing the body of these functions — not the callers.
+// Rule-based planner, with no model: the built-in fallback for the onboarding
+// chat and the first week when no planner answers. Requests to change a week
+// in words go through plan_chat.go.
 //
 // Responses are deliberately opinionated and specific: a vague stub hides UI
 // problems that a realistic one exposes.
-
-type PlanRequest struct {
-	UserID    int              `json:"user_id"`
-	Path      int              `json:"path"` // 2 = adjust, 3 = agentic replan
-	Reason    string           `json:"reason"`
-	Note      string           `json:"note"`
-	WeekStart string           `json:"week_start"`
-	Sessions  []PlannedSession `json:"sessions"`
-}
 
 type PlanResponse struct {
 	Path         int              `json:"path"`
@@ -47,213 +35,6 @@ type PlanChange struct {
 	From    string `json:"from,omitempty"`
 	To      string `json:"to,omitempty"`
 	Why     string `json:"why"`
-}
-
-// StubAdjust simulates path 2: small changes within the existing week.
-func StubAdjust(req PlanRequest, ctx RuleContext) PlanResponse {
-	sessions := append([]PlannedSession(nil), req.Sessions...)
-	var changes []PlanChange
-
-	note := strings.ToLower(req.Note)
-	switch {
-	case strings.Contains(note, "sore") || strings.Contains(note, "achilles") || strings.Contains(note, "knee"):
-		// Swap the highest-impact session for something structurally cheaper.
-		for i := range sessions {
-			if sessions[i].Sport == "run" && sessions[i].Status == "planned" {
-				changes = append(changes, PlanChange{
-					Kind: "swapped", Session: sessions[i].Title,
-					From: "run", To: "bike",
-					Why: "Same aerobic stimulus at roughly a third of the structural cost while the achilles settles.",
-				})
-				sessions[i].Sport = "bike"
-				sessions[i].Title = "Zone 2 ride (swapped from run)"
-				sessions[i].Description = "Equivalent aerobic work, minimal impact. Keep it flat and easy."
-				sessions[i].Vectors = ScoreVectors("bike", sessions[i].Intensity, sessions[i].DurationMin, 0, 78, 0)
-				break
-			}
-		}
-	case strings.Contains(note, "sick") || strings.Contains(note, "ill") || strings.Contains(note, "flu"):
-		for i := range sessions {
-			if sessions[i].Status == "planned" && sessions[i].Intensity != "easy" {
-				changes = append(changes, PlanChange{
-					Kind: "shortened", Session: sessions[i].Title,
-					From: fmt.Sprintf("%dmin %s", sessions[i].DurationMin, sessions[i].Intensity),
-					To:   "30min easy",
-					Why:  "Training through illness costs more than it builds. Intensity comes back when symptoms are gone.",
-				})
-				setDuration(&sessions[i], 30)
-				sessions[i].Intensity = "easy"
-				sessions[i].Key = false
-			}
-		}
-	case strings.Contains(note, "called in") || strings.Contains(note, "overtime") || strings.Contains(note, "shift"):
-		for i := range sessions {
-			if sessions[i].Status == "planned" && !sessions[i].Key {
-				changes = append(changes, PlanChange{
-					Kind: "dropped", Session: sessions[i].Title,
-					Why: "Lowest-value session this week. The key sessions are protected instead.",
-				})
-				sessions = append(sessions[:i], sessions[i+1:]...)
-				break
-			}
-		}
-	default:
-		for i := range sessions {
-			if sessions[i].Status == "planned" && !sessions[i].Key {
-				changes = append(changes, PlanChange{
-					Kind: "shortened", Session: sessions[i].Title,
-					From: fmt.Sprintf("%dmin", sessions[i].DurationMin),
-					To:   fmt.Sprintf("%dmin", sessions[i].DurationMin*3/4),
-					Why:  "Trimmed to bring the week back inside its load ceiling.",
-				})
-				setDuration(&sessions[i], sessions[i].DurationMin*3/4)
-				break
-			}
-		}
-	}
-
-	score, warnings := EvaluateWeek(sessions, ctx)
-	return PlanResponse{
-		Path: 2, Provider: "google", Model: "gemini-3.1-flash-lite",
-		CostUSD: 0.0047, LatencyMs: 2900, Stubbed: true,
-		Summary: adjustSummary(changes, req.Note),
-		Reasoning: []string{
-			"Kept both key sessions — they carry the week's primary stimulus.",
-			"Stayed inside the existing weekly load ceiling rather than redistributing volume.",
-			"No change to the phase structure; this is a within-week adjustment only.",
-		},
-		Sessions: sessions, Warnings: warnings, QualityScore: score,
-		Changes: changes,
-	}
-}
-
-func adjustSummary(changes []PlanChange, note string) string {
-	if len(changes) == 0 {
-		return "No change needed — the week already fits."
-	}
-	verb := map[string]string{
-		"swapped": "Swapped", "shortened": "Shortened", "dropped": "Dropped",
-		"moved": "Moved", "added": "Added",
-	}[changes[0].Kind]
-	return fmt.Sprintf("%s %d session(s) in response to: %q. Key sessions preserved.",
-		verb, len(changes), note)
-}
-
-// StubReplan simulates path 3: agentic, phase-scoped restructuring.
-func StubReplan(req PlanRequest, ctx RuleContext, ev *EventReadiness) PlanResponse {
-	sessions := append([]PlannedSession(nil), req.Sessions...)
-	var changes []PlanChange
-
-	// Rebuild the week around the biggest lever rather than just moving things.
-	lever := "run"
-	if ev != nil && ev.BiggestLever != "" {
-		lever = ev.BiggestLever
-	}
-
-	// Demote one non-key session in favour of the limiting discipline.
-	for i := range sessions {
-		if sessions[i].Status == "planned" && !sessions[i].Key && sessions[i].Sport != lever {
-			changes = append(changes, PlanChange{
-				Kind: "swapped", Session: sessions[i].Title,
-				From: sessions[i].Sport, To: lever,
-				Why: fmt.Sprintf("%s is the limiting discipline — a marginal hour there buys more finish time than anywhere else.", lever),
-			})
-			sessions[i].Sport = lever
-			sessions[i].Title = fmt.Sprintf("Zone 2 %s (added frequency)", lever)
-			sessions[i].Description = fmt.Sprintf(
-				"Extra %s frequency. Frequency matters more than duration for this discipline right now.", lever)
-			sessions[i].Vectors = ScoreVectors(lever, "easy", sessions[i].DurationMin, 0, 78, 0)
-			break
-		}
-	}
-
-	// Resolve conflicts by moving sessions to a day that is actually free.
-	// A move that lands on top of another session is not a fix, so candidate
-	// days are checked before committing — the real planner's output goes
-	// through the same validator, and must clear it the same way.
-	_, warnings := EvaluateWeek(sessions, ctx)
-	for _, w := range warnings {
-		if w.Rule != "48h_between_quality" && w.Rule != "session_overlap" {
-			continue
-		}
-		for i := range sessions {
-			if sessions[i].Date != w.Date || sessions[i].Key {
-				continue
-			}
-			if to, ok := findFreeDay(sessions, i, ctx); ok {
-				from := sessions[i].Date
-				sessions[i].Date = to
-				changes = append(changes, PlanChange{
-					Kind: "moved", Session: sessions[i].Title,
-					From: from, To: to,
-					Why: "Moved to a clear day — spacing between hard efforts matters more than which day it lands on.",
-				})
-			}
-			break
-		}
-	}
-
-	score, warnings2 := EvaluateWeek(sessions, ctx)
-
-	reasoning := []string{
-		"Re-derived the remaining phase rather than patching this week in isolation.",
-		fmt.Sprintf("Identified %s as the biggest lever — the discipline where an added hour buys the most predicted finish time.", lever),
-		"Protected both key sessions and the 48h spacing between quality work.",
-		"Weekly load stays inside the envelope; no ACWR ceiling was approached.",
-	}
-	if ev != nil {
-		reasoning = append(reasoning, fmt.Sprintf(
-			"%d days to %s. Current readiness %d%% — trajectory %s.",
-			ev.DaysOut, ev.Event.Name, ev.Overall.Score, ev.Overall.Trajectory))
-	}
-
-	return PlanResponse{
-		Path: 3, Provider: "anthropic", Model: "claude-opus-5",
-		CostUSD: 0.148, LatencyMs: 38400, Stubbed: true,
-		Summary: fmt.Sprintf(
-			"Restructured the week around %s, your limiting discipline. %d change(s). "+
-				"This is a phase-level adjustment, not a reshuffle — the remaining block shifts with it.",
-			lever, len(changes)),
-		Reasoning: reasoning,
-		Sessions:  sessions, Warnings: warnings2, QualityScore: score,
-		Changes: changes,
-	}
-}
-
-// findFreeDay looks for a day within the same week where moving session i
-// improves the week's score without colliding with anything already there.
-func findFreeDay(sessions []PlannedSession, i int, ctx RuleContext) (string, bool) {
-	base, _ := EvaluateWeek(sessions, ctx)
-	orig := sessions[i].Date
-	start, err := time.Parse("2006-01-02", orig)
-	if err != nil {
-		return "", false
-	}
-	ws, _ := WeekBounds(start)
-
-	bestDay, bestScore := "", base
-	for d := 0; d < 7; d++ {
-		cand := ws.AddDate(0, 0, d).Format("2006-01-02")
-		if cand == orig {
-			continue
-		}
-		occupied := false
-		for j, s := range sessions {
-			if j != i && s.Date == cand && s.StartTime == sessions[i].StartTime {
-				occupied = true
-				break
-			}
-		}
-		if occupied {
-			continue
-		}
-		trial := append([]PlannedSession(nil), sessions...)
-		trial[i].Date = cand
-		if sc, _ := EvaluateWeek(trial, ctx); sc > bestScore {
-			bestDay, bestScore = cand, sc
-		}
-	}
-	return bestDay, bestDay != ""
 }
 
 // StubOnboard is the deterministic onboarding fallback.
@@ -400,13 +181,6 @@ func StubOnboard(msg string, history []ChatMessage, profile map[string]any) Onbo
 	}
 }
 
-// firstWeekHours decides the opening volume.
-//
-// Recent volume alone is a poor guide: an experienced athlete three weeks into
-// a layoff has a low trailing average and a high ceiling, and handing them a
-// beginner week wastes everyone's time. Experience and stated capacity set the
-// target; recent volume caps how fast it is approached, because coming back
-// too hard is how people get injured.
 // experienceFromAnswers reads the background answer out of the conversation.
 func experienceFromAnswers(history []ChatMessage, latest string) string {
 	texts := []string{latest}
@@ -464,6 +238,13 @@ func copyProfile(p map[string]any) map[string]any {
 	return out
 }
 
+// firstWeekHours decides the opening volume.
+//
+// Recent volume alone is a poor guide: an experienced athlete three weeks into
+// a layoff has a low trailing average and a high ceiling, and handing them a
+// beginner week wastes everyone's time. Experience and stated capacity set the
+// target; recent volume caps how fast it is approached, because coming back
+// too hard is how people get injured.
 func firstWeekHours(recent float64, profile map[string]any) float64 {
 	experience, _ := profile["experience"].(string)
 	typical, _ := profile["typical_weekly_hours"].(float64)

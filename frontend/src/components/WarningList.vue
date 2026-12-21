@@ -2,7 +2,7 @@
 defineProps({ warnings: { type: Array, default: () => [] } })
 
 // Warnings are ADVISORY. The wording here matters: nothing was blocked, and
-// the user is being informed, not corrected. See docs/architecture.md §4.
+// the user is being informed, not corrected. See docs/training-model.md §3.
 const tone = { strong: 'warning', moderate: 'info', mild: 'secondary' }
 </script>
 

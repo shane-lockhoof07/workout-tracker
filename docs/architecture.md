@@ -84,7 +84,11 @@ A route given a cloud provider but no model uses:
 |---|---|---|
 | assessment, block, onboard, revision | Opus 5.5 | rare calls whose answer sets weeks or months of direction |
 | week, chat, prediction | Sonnet 5.5 | frequent, inside an envelope the formulas already fixed |
-| adjust | Haiku 5.5 | small and mechanical |
+| adjust | Haiku 5.5 | not used at present |
+
+In the split planner, writing and choosing a week's workouts (`/write`,
+`/choose`) run on the `week` route; reading a Replan message and picking a
+changed workout (`/adjust`, `/repick`) run on `chat`.
 
 Names and contact details are stripped before anything leaves for a provider
 (`internal/redact.go` says what it removes and what it deliberately keeps).
@@ -170,6 +174,11 @@ corrects what follows.
 tapers into it, and recovers from a race before building again. Go lays it out;
 with `PLANNER_MODE=full` a model designs it from the same dates.
 
+Within six weeks of an A or B race, volume is planned from the weeks before its
+taper, not from the taper and rest after it. A block built then opens with the
+recovery weeks the race still owes, climbs back to the athlete's usual week, and
+builds to the peak from there, by no more than 10% a week.
+
 **Keeping next week written.** After the 04:00 sync on Friday, the scheduler
 writes next week if there is an active block and the week is empty
 (`upkeep.go`). On Saturday it works the week out again and rewrites it only if
@@ -192,11 +201,18 @@ added by naming its day (`additions.go`): Go builds it and adds it; a
 planned session is only replaced if the athlete says to swap it. `fit.go` then
 weighs the week as a whole: a session sharing its day with a test in the same
 sport moves if another day suits it, hard work beside a test moves or is eased,
-and easy time is trimmed when the week outgrows its target. The model also sees the last few messages, so "those changes" can be
-understood. If nothing can be changed the app says so, whatever the model's reply
-claims. The athlete sees them in plain words and
-agrees before anything moves. Go then makes the change, and the model rewrites
-just the sessions whose work changed (`plan_chat.go`).
+and easy time is trimmed when the week outgrows its target. The model also sees
+the last few messages, so "those changes" can be understood. If nothing can be
+changed the app says so, whatever the model's reply claims. The athlete sees the
+changes in plain words and agrees before anything moves. Go then makes the
+change, and the model rewrites just the sessions whose work changed
+(`plan_chat.go`).
+
+This is a fixed pipeline on purpose, not an agent with tools: Go decides what
+the week becomes, so the reply can say truthfully what changed, and each step is
+one model call that a local model answers in seconds. The older chat
+(`chat.go`: the planner's `/chat`, or regex matching with no planner) answers
+with `PLANNER_MODE=full` or when the pipeline cannot take a turn.
 
 **Checking a week.** With `PLANNER_MODE=full` the model writes whole weeks, and
 Go checks them. After a model writes a week, Go measures it against what

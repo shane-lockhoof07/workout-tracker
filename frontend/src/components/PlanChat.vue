@@ -69,8 +69,10 @@ watch(() => props.modelValue, (open) => {
     }]
     suggestions.value = [
       "I'm confident in the swim but worried about the bike",
+      'My left achilles is sore',
+      'I got called in on Thursday',
+      "I'm feeling run down",
       'Why is the week built this way?',
-      'I need an easier week',
     ]
   }
 })

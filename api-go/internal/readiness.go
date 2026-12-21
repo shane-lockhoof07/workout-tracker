@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// Readiness scoring and finish-time prediction. See docs/architecture.md §2.
+// Readiness scoring and finish-time prediction. See docs/training-model.md §2.
 //
 // Every constant here is an opinion with a citation, not a fact. They are
 // grouped at the top so it is obvious which one to look at when a prediction

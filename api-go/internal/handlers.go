@@ -624,58 +624,6 @@ func (a *API) reflow(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, 200, res)
 }
 
-func (a *API) adjust(w http.ResponseWriter, r *http.Request) {
-	uid := userID(r)
-	var req PlanRequest
-	json.NewDecoder(r.Body).Decode(&req)
-	req.UserID = uid
-
-	if len(req.Sessions) == 0 {
-		req.Sessions = weekForRequest(a.sessionsLive(uid), req.WeekStart, a.S.Now())
-	}
-	red := a.redactor(uid)
-	req.Note = red.Text(req.Note)
-	req.Sessions = red.RedactSessions(req.Sessions)
-	resp := StubAdjust(req, RuleContext{Shifts: a.S.Shifts(uid)})
-	resp.Sessions = restoreSessions(red, resp.Sessions)
-	for i := range resp.Changes {
-		resp.Changes[i].Session = red.Restore(resp.Changes[i].Session)
-		resp.Changes[i].Why = red.Restore(resp.Changes[i].Why)
-	}
-	resp.Summary = red.Restore(resp.Summary)
-	writeJSON(w, 200, resp)
-}
-
-func (a *API) replan(w http.ResponseWriter, r *http.Request) {
-	uid := userID(r)
-	var req PlanRequest
-	json.NewDecoder(r.Body).Decode(&req)
-	req.UserID = uid
-
-	if len(req.Sessions) == 0 {
-		req.Sessions = weekForRequest(a.sessionsLive(uid), req.WeekStart, a.S.Now())
-	}
-
-	var ev *EventReadiness
-	if rs := a.readinessFor(uid); len(rs) > 0 {
-		ev = &rs[0]
-	}
-	red := a.redactor(uid)
-	req.Reason = red.Text(req.Reason)
-	req.Sessions = red.RedactSessions(req.Sessions)
-	resp := StubReplan(req, RuleContext{Shifts: a.S.Shifts(uid)}, ev)
-	resp.Sessions = restoreSessions(red, resp.Sessions)
-	for i := range resp.Changes {
-		resp.Changes[i].Session = red.Restore(resp.Changes[i].Session)
-		resp.Changes[i].Why = red.Restore(resp.Changes[i].Why)
-	}
-	resp.Summary = red.Restore(resp.Summary)
-	for i := range resp.Reasoning {
-		resp.Reasoning[i] = red.Restore(resp.Reasoning[i])
-	}
-	writeJSON(w, 200, resp)
-}
-
 // chat is the conversational replan. Each turn refines a live proposal that is
 // never written until the user applies it.
 func (a *API) chat(w http.ResponseWriter, r *http.Request) {

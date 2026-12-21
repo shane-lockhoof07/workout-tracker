@@ -13,7 +13,8 @@ import (
 // tell a missed session from a substituted one — which look identical in a
 // tally and mean opposite things.
 //
-// Thresholds come from docs/architecture.md §6.
+// Thresholds are in docs/training-model.md §4, Linking activities to planned
+// sessions.
 const (
 	autoLinkThreshold = 0.75
 	suggestThreshold  = 0.45

@@ -422,7 +422,7 @@ func (p *PlannerClient) ReadRequest(req AdjustRequest) (*WeekAdjust, error) {
 	return &out, nil
 }
 
-// ReviseePlan asks whether the remaining weeks of a plan should change.
+// RevisePlan asks whether the remaining weeks of a plan should change.
 //
 // Named for what it asks rather than what it does: the expected answer most
 // weeks is "no change", and a nil error with NeedsRevision false is the normal

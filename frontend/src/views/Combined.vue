@@ -4,7 +4,7 @@ import { api, users } from '../lib/api'
 import { sport, mins, dateLabel, isoDate, addDays, weekStart, monthStart, SHIFTS } from '../lib/format'
 
 // Both users on one calendar. Reads span users — shared visibility is the
-// agreed model (docs/architecture.md §8) — but nothing here writes.
+// agreed model (docs/architecture.md, Sign-in and access) — but nothing here writes.
 const view = ref('week')
 const anchor = ref(isoDate(new Date()))
 const today = isoDate(new Date())

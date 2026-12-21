@@ -5,16 +5,14 @@ import WarningList from './WarningList.vue'
 
 // Every AI path proposes; the user applies. Nothing writes to the plan without
 // this review step — that is what makes the model's output reviewable rather
-// than automatic. See docs/architecture.md §4.
+// than automatic. See docs/training-model.md §3.
 const props = defineProps({ proposal: { type: Object, required: true } })
 defineEmits(['apply', 'dismiss', 'escalate'])
 
 const kindMeta = {
   reflow: { icon: 'mdi-auto-fix', color: 'secondary', label: 'Solver · free · ~1ms' },
-  adjust: { icon: 'mdi-tune', color: 'info', label: 'Adjustment' },
-  replan: { icon: 'mdi-brain', color: 'primary', label: 'Agentic replan' },
 }
-const meta = computed(() => kindMeta[props.proposal.kind] || kindMeta.adjust)
+const meta = computed(() => kindMeta[props.proposal.kind] || kindMeta.reflow)
 
 const changeIcon = {
   moved: 'mdi-arrow-right', swapped: 'mdi-swap-horizontal',

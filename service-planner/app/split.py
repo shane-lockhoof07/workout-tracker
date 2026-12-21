@@ -1,6 +1,7 @@
 """Prompts for the split planner: Go fixes the week's structure, the model
-picks what each session is made of (/choose), writes it up (/write) and reads
-the athlete's messages (/adjust).
+picks what each session is made of (/choose), writes it up (/write), reads
+the athlete's messages as changes to the week (/adjust) and picks what a message
+changes inside a workout (/repick).
 
 The prompts are short on purpose. Everything about hours, splits, spacing
 and windows is settled before the model is asked, so there is nothing here

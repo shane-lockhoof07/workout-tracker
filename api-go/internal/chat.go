@@ -14,12 +14,19 @@ import (
 // not require translating that into a form. The model holds a live proposal;
 // each turn refines it; nothing is written until the user applies.
 //
-// This is a stub — intent is matched with regexes rather than a model. The
-// message and response shapes are exactly what the real provider must produce,
-// so swapping in a live tool-using loop replaces the body of Respond() and
-// nothing else. What the stub deliberately does keep honest is the invariant
-// that matters: every proposal is scored by the same Go validator, and the
-// assistant reports what that scoring says rather than asserting success.
+// This file holds the message shapes and the fallback. The chat a planner
+// takes is plan_chat.go: the model reads the message into a WeekAdjust, Go
+// makes the changes and checks the week, and the model writes up what changed.
+// It is a fixed pipeline on purpose, not a tool-using loop: Go decides what
+// the week is, so the reply can say truthfully what changed, and each step is
+// one model call, which a local model can answer in seconds.
+//
+// With PLANNER_MODE=full, or a turn plan_chat.go cannot take, the planner's
+// own /chat answers instead. Respond() is the fallback when there is no
+// planner or that call fails: intent is matched with regexes rather than a
+// model. It keeps the invariant that matters: every proposal is scored by the
+// same Go validator, and the reply reports what that scoring says rather than
+// asserting success.
 
 type ChatMessage struct {
 	Role      string `json:"role"` // user | assistant

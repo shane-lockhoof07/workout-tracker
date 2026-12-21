@@ -1,8 +1,9 @@
 """HTTP surface for the planner.
 
-Go calls this; nothing else should. Every endpoint returns the same shape the
-stub did, so Go can fall back to its deterministic version whenever this
-service is unreachable or unconfigured.
+Go calls this; nothing else should. Go has its own answer for every endpoint
+(the built-in planner, or for the split planner's endpoints the week it laid
+out and filled itself), so it can fall back whenever this service is
+unreachable or unconfigured.
 """
 
 from __future__ import annotations
