@@ -291,7 +291,6 @@ export const api = {
   reflow: (weekStart) =>
     http.post('/sessions/reflow', { week_start: weekStart }, { params: withUser() }).then(r => r.data),
   adjust: (body) => http.post('/plan/adjust', body, { params: withUser() }).then(r => r.data),
-  replan: (body) => http.post('/plan/replan', body, { params: withUser() }).then(r => r.data),
   chat: (body) => http.post('/plan/chat', body, { params: withUser() }).then(r => r.data),
   combinedSchedule: (from, to) =>
     http.get('/schedule/combined', { params: { from, to } }).then(r => r.data),

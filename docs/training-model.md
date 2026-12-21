@@ -351,11 +351,11 @@ silently producing a legal-but-bad week. That refusal is the escalation signal.
 
 | | Same sessions | Different sessions |
 |---|---|---|
-| **User-driven** | Manual drag-and-drop (always available) | User asks for a replan |
-| **System-driven** | Auto-reflow (solver) | Agentic replan |
+| **User-driven** | Manual drag-and-drop (always available) | User asks for a change in the Replan chat |
+| **System-driven** | Auto-reflow (solver) | Weekly revision and next week's upkeep |
 
-You asked for both manual control and agentic replanning on demand. Those are
-different rows of that table, and both are first-class.
+Manual control and changes on request are different rows of that table, and
+both are first-class.
 
 ### The four paths
 

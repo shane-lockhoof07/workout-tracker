@@ -12,7 +12,6 @@ defineEmits(['apply', 'dismiss', 'escalate'])
 const kindMeta = {
   reflow: { icon: 'mdi-auto-fix', color: 'secondary', label: 'Solver · free · ~1ms' },
   adjust: { icon: 'mdi-tune', color: 'info', label: 'Adjustment' },
-  replan: { icon: 'mdi-brain', color: 'primary', label: 'Agentic replan' },
 }
 const meta = computed(() => kindMeta[props.proposal.kind] || kindMeta.adjust)
 

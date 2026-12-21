@@ -9,9 +9,8 @@ import (
 
 // Rule-based planner, with no model.
 //
-// StubAdjust answers the Schedule page's Adjust note (/api/plan/adjust) and
-// StubReplan answers /api/plan/replan, which the app no longer calls; neither
-// calls a model, whatever is configured. The rest is the built-in fallback for
+// StubAdjust answers the Schedule page's Adjust note (/api/plan/adjust); it
+// does not call a model, whatever is configured. The rest is the built-in fallback for
 // the onboarding chat and the first week when no planner answers. Requests to
 // change a week in words go through plan_chat.go instead.
 //
@@ -20,8 +19,7 @@ import (
 
 type PlanRequest struct {
 	UserID    int              `json:"user_id"`
-	Path      int              `json:"path"` // 2 = adjust, 3 = replan
-	Reason    string           `json:"reason"`
+	Path      int              `json:"path"` // 2 = adjust
 	Note      string           `json:"note"`
 	WeekStart string           `json:"week_start"`
 	Sessions  []PlannedSession `json:"sessions"`
@@ -138,123 +136,6 @@ func adjustSummary(changes []PlanChange, note string) string {
 	}[changes[0].Kind]
 	return fmt.Sprintf("%s %d session(s) in response to: %q. Key sessions preserved.",
 		verb, len(changes), note)
-}
-
-// StubReplan rebuilds the week round the event's biggest lever, by rule.
-func StubReplan(req PlanRequest, ctx RuleContext, ev *EventReadiness) PlanResponse {
-	sessions := append([]PlannedSession(nil), req.Sessions...)
-	var changes []PlanChange
-
-	// Rebuild the week around the biggest lever rather than just moving things.
-	lever := "run"
-	if ev != nil && ev.BiggestLever != "" {
-		lever = ev.BiggestLever
-	}
-
-	// Demote one non-key session in favour of the limiting discipline.
-	for i := range sessions {
-		if sessions[i].Status == "planned" && !sessions[i].Key && sessions[i].Sport != lever {
-			changes = append(changes, PlanChange{
-				Kind: "swapped", Session: sessions[i].Title,
-				From: sessions[i].Sport, To: lever,
-				Why: fmt.Sprintf("%s is the limiting discipline — a marginal hour there buys more finish time than anywhere else.", lever),
-			})
-			sessions[i].Sport = lever
-			sessions[i].Title = fmt.Sprintf("Zone 2 %s (added frequency)", lever)
-			sessions[i].Description = fmt.Sprintf(
-				"Extra %s frequency. Frequency matters more than duration for this discipline right now.", lever)
-			sessions[i].Vectors = ScoreVectors(lever, "easy", sessions[i].DurationMin, 0, 78, 0)
-			break
-		}
-	}
-
-	// Resolve conflicts by moving sessions to a day that is actually free.
-	// A move that lands on top of another session is not a fix, so candidate
-	// days are checked before committing — the real planner's output goes
-	// through the same validator, and must clear it the same way.
-	_, warnings := EvaluateWeek(sessions, ctx)
-	for _, w := range warnings {
-		if w.Rule != "48h_between_quality" && w.Rule != "session_overlap" {
-			continue
-		}
-		for i := range sessions {
-			if sessions[i].Date != w.Date || sessions[i].Key {
-				continue
-			}
-			if to, ok := findFreeDay(sessions, i, ctx); ok {
-				from := sessions[i].Date
-				sessions[i].Date = to
-				changes = append(changes, PlanChange{
-					Kind: "moved", Session: sessions[i].Title,
-					From: from, To: to,
-					Why: "Moved to a clear day — spacing between hard efforts matters more than which day it lands on.",
-				})
-			}
-			break
-		}
-	}
-
-	score, warnings2 := EvaluateWeek(sessions, ctx)
-
-	reasoning := []string{
-		"Re-derived the remaining phase rather than patching this week in isolation.",
-		fmt.Sprintf("Identified %s as the biggest lever — the discipline where an added hour buys the most predicted finish time.", lever),
-		"Protected both key sessions and the 48h spacing between quality work.",
-		"Weekly load stays inside the envelope; no ACWR ceiling was approached.",
-	}
-	if ev != nil {
-		reasoning = append(reasoning, fmt.Sprintf(
-			"%d days to %s. Current readiness %d%% — trajectory %s.",
-			ev.DaysOut, ev.Event.Name, ev.Overall.Score, ev.Overall.Trajectory))
-	}
-
-	return PlanResponse{
-		Path: 3, Provider: "anthropic", Model: "claude-opus-5",
-		CostUSD: 0.148, LatencyMs: 38400, Stubbed: true,
-		Summary: fmt.Sprintf(
-			"Restructured the week around %s, your limiting discipline. %d change(s). "+
-				"This is a phase-level adjustment, not a reshuffle — the remaining block shifts with it.",
-			lever, len(changes)),
-		Reasoning: reasoning,
-		Sessions:  sessions, Warnings: warnings2, QualityScore: score,
-		Changes: changes,
-	}
-}
-
-// findFreeDay looks for a day within the same week where moving session i
-// improves the week's score without colliding with anything already there.
-func findFreeDay(sessions []PlannedSession, i int, ctx RuleContext) (string, bool) {
-	base, _ := EvaluateWeek(sessions, ctx)
-	orig := sessions[i].Date
-	start, err := time.Parse("2006-01-02", orig)
-	if err != nil {
-		return "", false
-	}
-	ws, _ := WeekBounds(start)
-
-	bestDay, bestScore := "", base
-	for d := 0; d < 7; d++ {
-		cand := ws.AddDate(0, 0, d).Format("2006-01-02")
-		if cand == orig {
-			continue
-		}
-		occupied := false
-		for j, s := range sessions {
-			if j != i && s.Date == cand && s.StartTime == sessions[i].StartTime {
-				occupied = true
-				break
-			}
-		}
-		if occupied {
-			continue
-		}
-		trial := append([]PlannedSession(nil), sessions...)
-		trial[i].Date = cand
-		if sc, _ := EvaluateWeek(trial, ctx); sc > bestScore {
-			bestDay, bestScore = cand, sc
-		}
-	}
-	return bestDay, bestDay != ""
 }
 
 // StubOnboard is the deterministic onboarding fallback.
