@@ -335,6 +335,9 @@ export const api = {
   saveTest: (t) => http.post('/tests', t, { params: withUser() }).then(r => r.data),
   deleteTest: (id) => http.delete(`/tests/${id}`, { params: withUser() }).then(r => r.data),
   fitnessProfile: () => http.get('/fitness-profile', { params: withUser() }).then(r => r.data),
+  races: () => http.get('/races', { params: withUser() }).then(r => r.data),
+  saveRace: (r) => http.post('/races', r, { params: withUser() }).then(res => res.data),
+  deleteRace: (id) => http.delete(`/races/${id}`, { params: withUser() }).then(r => r.data),
   customProtocols: () => http.get('/protocols/custom', { params: withUser() }).then(r => r.data),
   saveCustomProtocol: (c) =>
     http.post('/protocols/custom', c, { params: withUser() }).then(r => r.data),

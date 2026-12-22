@@ -159,6 +159,7 @@ func serve() {
 		AI:          aiStore(store),
 		Library:     libraryStore(store),
 		Workouts:    workoutStore(store),
+		Races:       raceStore(store),
 		Calls:       callStore(store),
 	}
 	// Go lays out each week and the model writes it up (internal/structure.go,
@@ -396,6 +397,14 @@ func workoutStore(store internal.Store) internal.WorkoutStore {
 		return &db.Workouts{DB: pg.Conn()}
 	}
 	return internal.NewMemWorkouts()
+}
+
+// raceStore is where race results go, as for the library.
+func raceStore(store internal.Store) internal.RaceStore {
+	if pg, ok := store.(*db.Store); ok {
+		return &db.Races{DB: pg.Conn()}
+	}
+	return internal.NewMemRaces()
 }
 
 // callStore is where model calls are logged: only in Postgres.

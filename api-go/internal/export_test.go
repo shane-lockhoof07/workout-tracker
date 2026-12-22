@@ -29,3 +29,7 @@ func (a *API) SyncWithings(uid, days int) (int, error) { return a.syncWithings(u
 func (a *API) WithingsCallback(w http.ResponseWriter, r *http.Request) {
 	a.withingsCallback(w, r)
 }
+
+func (a *API) RaceList(w http.ResponseWriter, r *http.Request)   { a.raceList(w, r) }
+func (a *API) RaceCreate(w http.ResponseWriter, r *http.Request) { a.raceCreate(w, r) }
+func (a *API) RaceDelete(w http.ResponseWriter, r *http.Request) { a.raceDelete(w, r) }

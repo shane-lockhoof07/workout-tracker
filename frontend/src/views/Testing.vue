@@ -4,6 +4,7 @@ import { api, currentUser } from '../lib/api'
 import { sport, dateLabel, isoDate, parseTime } from '../lib/format'
 import TestTrendChart from '../components/TestTrendChart.vue'
 import InfoTip from '../components/InfoTip.vue'
+import RaceResults from '../components/RaceResults.vue'
 
 // Fitness testing.
 //
@@ -313,6 +314,9 @@ const DIRECTION = {
         >{{ profile.riegel.note }}</v-alert>
       </v-card-text>
     </v-card>
+
+    <!-- Races: the results training is for, with the PR at each event -->
+    <RaceResults />
 
     <!-- One card per test, each with its own history -->
     <v-row dense>

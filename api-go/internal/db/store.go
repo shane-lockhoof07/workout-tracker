@@ -200,6 +200,7 @@ UPDATE id_counter SET next_id = GREATEST(next_id, 1 + (
         UNION ALL SELECT MAX(id) FROM custom_protocols
         UNION ALL SELECT MAX(id) FROM calendar_blocks
         UNION ALL SELECT MAX(id) FROM training_blocks
+        UNION ALL SELECT MAX(id) FROM race_results
     ) AS ids
 )) WHERE only_row`
 	if _, err := s.conn.Exec(q); err != nil {
