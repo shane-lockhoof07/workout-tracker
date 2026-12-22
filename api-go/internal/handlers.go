@@ -144,6 +144,8 @@ type API struct {
 	Library LibraryStore
 	// Workouts holds workouts logged on the phone. See workouts.go.
 	Workouts WorkoutStore
+	// Races holds race results and the PRs worked out from them. See races.go.
+	Races    RaceStore
 	training sync.Map // user id -> *sync.Mutex; see trainingLock
 }
 
