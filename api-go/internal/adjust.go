@@ -238,6 +238,7 @@ func ApplyAdjust(b WeekBrief, sessions []PlannedSession, adj WeekAdjust, kept []
 			note("%s replaced with easy %s.", it.Title, sub)
 			it.Title, it.Description = "", ""
 			it.Sport, it.Intensity, it.Key, it.TestKind = sub, "easy", false, ""
+			it.DistanceM = 0 // it was the old sport's
 			it.purpose, it.dirty, it.Venue = purposeEasy, true, ""
 		}
 		live = append(live, it)
@@ -279,6 +280,7 @@ func ApplyAdjust(b WeekBrief, sessions []PlannedSession, adj WeekAdjust, kept []
 			to := more[0]
 			note("%s became easy %s.", items[at].Title, to)
 			items[at].Sport, items[at].Intensity, items[at].Key = to, "easy", false
+			items[at].DistanceM = 0
 			items[at].purpose, items[at].dirty, items[at].Venue = purposeEasy, true, ""
 			more = more[1:]
 			continue
@@ -293,6 +295,7 @@ func ApplyAdjust(b WeekBrief, sessions []PlannedSession, adj WeekAdjust, kept []
 		}
 		note("%s became easy %s.", items[at].Title, sp)
 		items[at].Sport, items[at].Intensity, items[at].Key = sp, "easy", false
+		items[at].DistanceM = 0
 		items[at].purpose, items[at].dirty, items[at].Venue = purposeEasy, true, ""
 	}
 

@@ -190,10 +190,19 @@ func swimParts(b WeekBrief, s PlannedSession) []WritePart {
 	return parts
 }
 
-// swimMetres is the whole swim's distance in metres: what its parts add up to.
+// swimMetres is the whole swim's distance in metres: what its parts add up
+// to. A coach's workout has the distance the coach gave it, and the easy time
+// after it; with none given the swim has none, and is matched on time.
 func swimMetres(b WeekBrief, s PlannedSession) float64 {
-	_, dist := swimPlan(b, s)
 	_, metres := poolUnit(b)
+	if w := libraryPick(b, s); w != nil {
+		spare := s.DurationMin - w.DurationMin
+		if w.DistanceM <= 0 || spare <= 0 {
+			return w.DistanceM
+		}
+		return math.Round(w.DistanceM + float64(swimDistance(b, spare))*metres)
+	}
+	_, dist := swimPlan(b, s)
 	return math.Round(float64(dist) * metres)
 }
 

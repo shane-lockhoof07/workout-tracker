@@ -121,3 +121,68 @@ func TestAPickedSwimSetIsTheOneSwum(t *testing.T) {
 		}
 	}
 }
+
+// A coach's swim picked over a generated one is matched on the coach's
+// distance, not on the one it took the place of.
+func TestACoachsSwimHasItsOwnDistance(t *testing.T) {
+	b := swimBrief()
+	coach := LibraryWorkout{ID: 7, Sport: "swim", Title: "Coach swim", Description: "2500 yd straight", Intensity: "hard",
+		DurationMin: 45, DistanceM: 2286, Active: true}
+	for _, c := range []struct {
+		name          string
+		minutes       int
+		given, wanted float64
+	}{
+		{"as long as the session", 45, 2286, 2286},
+		{"with 5 min easy after it", 50, 2286, 2286 + 250*metresPerYard},
+		{"with no distance given", 45, 0, 0},
+	} {
+		coach.DistanceM = c.given
+		b.Library = []LibraryWorkout{coach}
+		s := PlannedSession{Sport: "swim", DurationMin: c.minutes, Intensity: "hard", Date: b.WeekStart}
+		writeTemplate(b, purposeQuality, &s)
+		if s.DistanceM == 0 || !applyPicks(b, &s, []string{"session=library-7"}) {
+			t.Fatalf("%s: %+v", c.name, s)
+		}
+		writeTemplate(b, purposeQuality, &s)
+		if s.Title != "Coach swim" || math.Abs(s.DistanceM-c.wanted) > 1 {
+			t.Errorf("%s: %q, %.0f m, not %.0f", c.name, s.Title, s.DistanceM, c.wanted)
+		}
+	}
+}
+
+// A swim that becomes another sport does not ask for the swim's distance.
+func TestASwimMadeAnotherSportDropsItsDistance(t *testing.T) {
+	for name, adj := range map[string]WeekAdjust{
+		"avoided":   {AvoidSports: []string{"swim"}},
+		"swapped":   {Sports: []SportChange{{"swim", "less"}, {"ruck", "more"}}},
+		"more ruck": {Sports: []SportChange{{"ruck", "more"}}},
+	} {
+		b := swimBrief()
+		swim := PlannedSession{Sport: "swim", DurationMin: 45, Intensity: "easy", Date: b.WeekStart, StartTime: "07:00"}
+		writeTemplate(b, purposeEasy, &swim)
+		ride := PlannedSession{Sport: "bike", DurationMin: 90, Intensity: "easy", Key: true, Date: addDays(b.WeekStart, 2),
+			StartTime: "07:00"}
+		writeTemplate(b, purposeLong, &ride)
+		if swim.DistanceM == 0 {
+			t.Fatal("the swim has no distance to drop")
+		}
+		out := ApplyAdjust(b, []PlannedSession{swim, ride}, adj, nil, nil).Sessions
+		if len(out) != 2 {
+			t.Fatalf("%s: %+v", name, out)
+		}
+		for _, s := range out {
+			if s.Sport == "swim" || s.DistanceM != 0 {
+				t.Errorf("%s: %q (%s) of %.0f m", name, s.Title, s.Sport, s.DistanceM)
+			}
+		}
+	}
+}
+
+func TestASwimConvertedInChatDropsItsDistance(t *testing.T) {
+	week := []PlannedSession{{Sport: "swim", DurationMin: 45, Intensity: "easy", Status: "planned", DistanceM: 1966}}
+	emphasise(&week, "ruck", AthleteRefs{})
+	if week[0].Sport != "ruck" || week[0].DistanceM != 0 {
+		t.Errorf("%+v", week[0])
+	}
+}
