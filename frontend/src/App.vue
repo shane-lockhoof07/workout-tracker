@@ -31,11 +31,14 @@ const baseNav = [
 // Setup appears only while it is unfinished, or while you are on it. Once
 // done it drops out of the sidebar rather than sitting there permanently —
 // the route stays reachable from the dashboard if a step needs redoing.
-const nav = computed(() => {
-  const items = needsSetup.value || route.path === '/setup'
-    ? [{ to: '/setup', icon: 'mdi-rocket-launch-outline', label: 'Setup' }, ...baseNav]
-    : [...baseNav]
-  items.push({ to: '/account', icon: 'mdi-account-cog-outline', label: 'Account' })
+const nav = computed(() => needsSetup.value || route.path === '/setup'
+  ? [{ to: '/setup', icon: 'mdi-rocket-launch-outline', label: 'Setup' }, ...baseNav]
+  : [...baseNav])
+
+// Account and Admin are about the app rather than training, so they sit apart
+// at the bottom of the sidebar instead of at the end of the training pages.
+const bottomNav = computed(() => {
+  const items = [{ to: '/account', icon: 'mdi-account-cog-outline', label: 'Account' }]
   if (me.value?.admin) items.push({ to: '/admin', icon: 'mdi-shield-account-outline', label: 'Admin' })
   return items
 })
@@ -226,6 +229,24 @@ watch(() => route.path, () => { mobileOpen.value = false })
           </v-tooltip>
         </v-list-item>
       </v-list>
+      <template #append>
+        <v-list density="compact" nav>
+          <v-list-item
+            v-for="n in bottomNav"
+            :key="n.to"
+            :to="n.to"
+            :prepend-icon="n.icon"
+            :title="n.label"
+            :active="route.path === n.to"
+            color="primary"
+            rounded="lg"
+          >
+            <v-tooltip v-if="!mobile && rail" activator="parent" location="right">
+              {{ n.label }}
+            </v-tooltip>
+          </v-list-item>
+        </v-list>
+      </template>
     </v-navigation-drawer>
 
     <v-main class="bg-background">
