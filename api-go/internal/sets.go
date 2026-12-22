@@ -130,6 +130,8 @@ func sessionParts(b WeekBrief, s PlannedSession) []WritePart {
 		return parts
 	case libraryPick(b, s) != nil:
 		return libraryParts(*libraryPick(b, s), d, easy)
+	case s.Sport == "swim" && s.TestKind == "":
+		return swimParts(b, s)
 	case purpose == purposeQuality:
 		return qualityParts(b, s, warm, room, cool, easy)
 	case d <= shortEasy:
