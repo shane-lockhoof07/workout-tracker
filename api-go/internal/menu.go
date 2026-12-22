@@ -34,6 +34,7 @@ func (o interval) id() string {
 }
 
 // hardSets are each sport's hard main sets, taken in turn week by week.
+// Swims are sets of distances instead (swim.go).
 var hardSets = map[string][]interval{
 	"run": {{5, 2, "threshold", nil}, {3, 2, "intervals", nil}, {8, 2, "threshold", nil}, {4, 2, "threshold", nil},
 		{0, 2, "intervals", []int{1, 2, 3, 4, 3, 2, 1}}, {10, 3, "threshold", nil}, {2, 2, "intervals", nil},
@@ -41,8 +42,6 @@ var hardSets = map[string][]interval{
 	"bike": {{8, 3, "threshold", nil}, {4, 3, "vo2max", nil}, {10, 4, "threshold", nil}, {5, 2, "threshold", nil},
 		{3, 3, "vo2max", nil}, {12, 4, "threshold", nil}, {0, 3, "vo2max", []int{2, 3, 4, 3, 2}}, {15, 5, "threshold", nil},
 		{2, 2, "vo2max", nil}, {1, 1, "vo2max", nil}},
-	"swim": {{3, 1, "threshold", nil}, {2, 1, "fast", nil}, {4, 1, "threshold", nil}, {1, 1, "fast", nil},
-		{5, 1, "threshold", nil}, {0, 1, "threshold", []int{2, 3, 4, 3, 2}}},
 	"ruck": {{4, 2, "climb", nil}, {6, 3, "climb", nil}, {3, 2, "climb", nil}, {8, 4, "climb", nil}, {5, 3, "climb", nil}},
 	"hike": {{4, 2, "climb", nil}, {6, 3, "climb", nil}, {8, 4, "climb", nil}, {3, 2, "climb", nil}},
 }
@@ -390,6 +389,13 @@ func optionsFor(b WeekBrief, s PlannedSession, slot string) []MenuOption {
 	_, room, _ := splitTime(s.DurationMin)
 	switch p := sessionPurpose(s, false); {
 	case s.Sport == "strength":
+	case s.Sport == "swim" && p == purposeQuality:
+		for _, o := range swimSetsFor(s) {
+			if sets, reps, _ := o.fit(swimCSS(b), room*60); sets > 0 {
+				t := o.text(b, sets, reps)
+				out = append(out, MenuOption{o.id(), t[:strings.Index(t, " (")]})
+			}
+		}
 	case p == purposeQuality:
 		for _, o := range setsFor(b, s) {
 			if s.Intensity == "moderate" && room <= steadyTempo {

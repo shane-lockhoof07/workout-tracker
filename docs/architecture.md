@@ -129,7 +129,10 @@ days unless pinned. Admins read it through the API; there is no page for it yet:
 2. `sets.go` fills each part of a session: intervals and recoveries that
    exactly fit the time, paces and watts from the athlete's zones, weights from
    their maxes. This is already a complete workout, and it is what the athlete
-   gets when no model answers.
+   gets when no model answers. Swims (`swim.go`) are sets of repeats in yards
+   (metres for a metric athlete) at a pace from CSS, with rest between reps
+   and between sets, sized to fill the minutes; their total is the session's
+   distance, so the swim is matched on distance.
 3. `menu.go` lists what else would fit each session: interval sets, ways to do
    an easy or long hour, the heavy day's lift, strength movements with the
    equipment they need, and library workouts of the same

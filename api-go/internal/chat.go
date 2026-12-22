@@ -296,6 +296,7 @@ func emphasise(sessions *[]PlannedSession, disc string, refs AthleteRefs) ([]Pla
 				counts[from], from, existing, disc, from, disc),
 		})
 		s[best].Sport = disc
+		s[best].DistanceM = 0 // it was the old sport's
 		s[best].Title = fmt.Sprintf("Zone 2 %s", disc)
 		s[best].Description = fmt.Sprintf(
 			"Added %s frequency. Keep it aerobic — this is about accumulating "+

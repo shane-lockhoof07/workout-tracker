@@ -774,6 +774,9 @@ func writeTemplate(b WeekBrief, purpose string, s *PlannedSession) {
 	}
 	s.Description = partsText(parts, nil)
 	s.Blocks = strengthBlocks(b, *s)
+	if s.Sport == "swim" && s.TestKind == "" {
+		s.DistanceM = swimMetres(b, *s) // matched on distance: rest at the wall is not a shorter swim
+	}
 	if s.Venue == "" || s.Sport == "run" {
 		s.Venue = sessionVenue(b, *s)
 	}
