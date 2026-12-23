@@ -254,3 +254,13 @@ export const BLOCK_KINDS = {
   superset: { label: 'Superset', short: 'Superset', icon: 'mdi-swap-vertical-bold' },
   circuit: { label: 'Circuit', short: 'Circuit', icon: 'mdi-sync' },
 }
+
+// Why a session was missed: the answers offered, which the planner reads.
+export const MISSED_REASONS = [
+  'Ran out of time',
+  'Work / shift ran over',
+  'Ill or run down',
+  'Sore or a niggle',
+  'Weather or travel',
+  'Did something else instead',
+]

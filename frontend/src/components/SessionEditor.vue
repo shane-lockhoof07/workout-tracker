@@ -4,7 +4,7 @@ import { useDisplay } from 'vuetify'
 import { api } from '../lib/api'
 import { estimateMinutes } from '../lib/blocks'
 import StrengthBlocks from './StrengthBlocks.vue'
-import { sport, SPORTS, INTENSITIES, venue, mins, weekdayName, dateLabel, distance, elevation, toYards, toMiles, fromYards, fromMiles } from '../lib/format'
+import { sport, SPORTS, INTENSITIES, venue, mins, weekdayName, dateLabel, distance, elevation, toYards, toMiles, fromYards, fromMiles, MISSED_REASONS } from '../lib/format'
 
 // Full session editor: time, duration, sport, intensity, venue, and — for
 // strength — the block structure. Like every manual path it warns but never
@@ -128,14 +128,6 @@ async function save() {
 // week — but it is skippable, because a forced field just gets junk in it.
 const missedDialog = ref(false)
 const missedReason = ref('')
-const MISSED_REASONS = [
-  'Ran out of time',
-  'Work / shift ran over',
-  'Ill or run down',
-  'Sore or a niggle',
-  'Weather or travel',
-  'Did something else instead',
-]
 
 async function setStatus(status, note) {
   saving.value = true
@@ -455,12 +447,14 @@ const sportOptions = Object.keys(SPORTS)
              weekly assessment this session was skipped rather than still
              pending, which is what compliance actually measures. -->
         <v-btn
-          v-if="session?.status !== 'missed'" variant="text" size="small"
+          v-if="session?.status !== 'missed' || !session?.status_note" variant="text" size="small"
           color="warning"
           :prepend-icon="mobile ? undefined : 'mdi-close-circle-outline'"
-          :loading="saving" @click="missedDialog = true"
+          :loading="saving" @click="missedReason = ''; missedDialog = true"
         >
-          <span v-if="mobile">Missed</span><span v-else>Mark missed</span>
+          <!-- Most sessions are marked missed by the app, with nobody asked. -->
+          <span v-if="session?.status === 'missed'">Say why</span>
+          <span v-else-if="mobile">Missed</span><span v-else>Mark missed</span>
           <v-tooltip activator="parent" location="top" max-width="280">
             Skipped rather than still to do. Counts against compliance, which
             is what the weekly review reads.
@@ -510,7 +504,7 @@ const sportOptions = Object.keys(SPORTS)
         <v-btn
           size="small" variant="flat" color="warning" :loading="saving"
           @click="missedDialog = false; setStatus('missed', missedReason)"
-        >Mark missed</v-btn>
+        >{{ session?.status === 'missed' ? 'Save' : 'Mark missed' }}</v-btn>
       </v-card-actions>
     </v-card>
   </v-dialog>

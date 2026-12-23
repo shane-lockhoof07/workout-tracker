@@ -5,6 +5,7 @@ import { api, currentUser, users } from '../lib/api'
 import { sport, mins, relativeDay, isoDate, duration, dateLabel, GOAL_KINDS } from '../lib/format'
 import LoadChart from '../components/LoadChart.vue'
 import SessionCard from '../components/SessionCard.vue'
+import MissedCheck from '../components/MissedCheck.vue'
 import TestTrendChart from '../components/TestTrendChart.vue'
 import InfoTip from '../components/InfoTip.vue'
 
@@ -197,6 +198,8 @@ const pinnedTrends = computed(() => {
         </v-row>
       </v-card-text>
     </v-card>
+
+    <MissedCheck />
 
     <!-- Top strip: this week at a glance -->
     <v-row dense class="mb-2">
