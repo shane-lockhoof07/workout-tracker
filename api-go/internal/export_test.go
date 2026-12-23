@@ -29,3 +29,11 @@ func (a *API) SyncWithings(uid, days int) (int, error) { return a.syncWithings(u
 func (a *API) WithingsCallback(w http.ResponseWriter, r *http.Request) {
 	a.withingsCallback(w, r)
 }
+
+func (a *API) PRList(w http.ResponseWriter, r *http.Request)          { a.prList(w, r) }
+func (a *API) PRHide(w http.ResponseWriter, r *http.Request)          { a.prHide(w, r) }
+func (a *API) PRResultCreate(w http.ResponseWriter, r *http.Request)  { a.prResultCreate(w, r) }
+func (a *API) PRResultDelete(w http.ResponseWriter, r *http.Request)  { a.prResultDelete(w, r) }
+func (a *API) PRTrackerSave(w http.ResponseWriter, r *http.Request)   { a.prTrackerSave(w, r) }
+func (a *API) PRTrackerDelete(w http.ResponseWriter, r *http.Request) { a.prTrackerDelete(w, r) }
+func (a *API) TestsForTest(w http.ResponseWriter, r *http.Request)    { a.tests(w, r) }

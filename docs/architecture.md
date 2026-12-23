@@ -313,6 +313,20 @@ blocks; where the plan has no weight, last time's is offered.
 `trainingLock` serialises whatever replaces an athlete's list of activities, so
 a workout finished during a sync is not lost.
 
+## Personal records
+
+The PRs tab holds the best result at each event or lift (`internal/prs.go`).
+The usual PRs are in the code (`PRDefaults`) and can be hidden; an athlete adds
+their own, with parts such as a triathlon's legs. The record, ranks and
+comparisons are worked out when read.
+
+A PR can be linked to a test: the runs to the time trial at their distance, the
+lifts to the 1RM test, and a custom PR to a custom test, a lift or a distance.
+A result is stored once, where it was logged, and is read into the other card
+through the link (`allTests`, `prEntries`), so it can only be deleted where it
+was logged and unlinking loses nothing. A race logged on a PR feeds race
+predictions only if the athlete says so when logging it.
+
 ## Devices
 
 The smart water coaster (a load-cell coaster that logs drinks) posts to a
