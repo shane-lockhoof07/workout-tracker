@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -169,7 +170,8 @@ func (a *API) readRequest(b WeekBrief, sessions, kept []PlannedSession, shifts m
 // app can carry out, about the sessions the message named or, failing that,
 // the ones written in an older way (outOfDate). Replacing a session builds a
 // new one the way the app writes it now, so it gets there even when changing
-// what is in the old one cannot.
+// what is in the old one cannot. When the message named no session by number
+// but was about making one, the sports in the athlete's own words say which.
 func suggestInstead(b WeekBrief, live []PlannedSession, adj *WeekAdjust) []string {
 	var out []string
 	offer := func(s PlannedSession) {
@@ -187,6 +189,11 @@ func suggestInstead(b WeekBrief, live []PlannedSession, adj *WeekAdjust) []strin
 			offer(live[n-1])
 		}
 	}
+	if len(adj.Workouts) == 0 && adj.Reply == canMakeText {
+		for _, s := range talkedAbout(b, live) {
+			offer(s)
+		}
+	}
 	if len(adj.Workouts) == 0 {
 		for _, s := range live {
 			if outOfDate(b, s) {
@@ -195,6 +202,36 @@ func suggestInstead(b WeekBrief, live []PlannedSession, adj *WeekAdjust) []strin
 		}
 	}
 	return append(out, "I need an easier week", "Why is the week built this way?")
+}
+
+var sportWords = map[string]*regexp.Regexp{
+	"swim": regexp.MustCompile(`(?i)\b(swim\w*|pool)\b`), "run": regexp.MustCompile(`(?i)\brun(s|ning)?\b`),
+	"bike":     regexp.MustCompile(`(?i)\b(bike|biking|ride|cycl\w*)\b`),
+	"strength": regexp.MustCompile(`(?i)\b(strength|lift\w*|gym)\b`),
+	"ruck":     regexp.MustCompile(`(?i)\bruck\w*\b`), "hike": regexp.MustCompile(`(?i)\bhik\w*\b`),
+}
+
+// talkedAbout is the sessions of the sport the athlete last named, in this
+// message or, for "can you make a new one?", an earlier one.
+func talkedAbout(b WeekBrief, live []PlannedSession) []PlannedSession {
+	said := []string{b.AthleteRequest}
+	for i := len(b.Conversation) - 1; i >= 0; i-- {
+		if t := b.Conversation[i]; t.Role == "user" {
+			said = append(said, t.Text)
+		}
+	}
+	for _, text := range said {
+		var out []PlannedSession
+		for _, s := range live {
+			if re := sportWords[s.Sport]; re != nil && re.MatchString(text) {
+				out = append(out, s)
+			}
+		}
+		if len(out) > 0 {
+			return out
+		}
+	}
+	return nil
 }
 
 // writeAfresh offers to write again, the way the app writes it now, a session

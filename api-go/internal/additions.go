@@ -133,6 +133,10 @@ func cleanAdds(b WeekBrief, sessions, kept []PlannedSession, adj *WeekAdjust) {
 				continue
 			}
 		} else {
+			// "Recreate the swim" is a new one of the same length.
+			if r := s.Replaces; s.Minutes <= 0 && r > 0 && sessions[r-1].Sport == s.Sport {
+				s.Minutes = sessions[r-1].DurationMin
+			}
 			if s.Minutes <= 0 {
 				s.Minutes = addedMinutes[s.Sport]
 			}
@@ -317,6 +321,16 @@ var claimsChange = regexp.MustCompile(`(?i)\b((i\s+(will|have|am going to)|i['�
 	`(add|mov|swap|chang|updat|schedul|replac|remov|drop|adjust|set|put|mak|made|modif|shift)|` +
 	`(has|have) been (added|moved|swapped|changed|updated|scheduled|replaced|removed|dropped|adjusted))`)
 
+// deniesMaking matches a reply that says a session cannot be created, which
+// the app can always do. Asked on 2026-12-22 to recreate a swim, the model
+// said it had no way to generate one, and then, as the conversation now said
+// so too, that it could not even if the old one was deleted.
+var deniesMaking = regexp.MustCompile(`(?i)\bi\s*(['’]m\s+|am\s+)?(can\s?not|can['’]t|unable|not able|do not have|don['’]t have|have no)\b[^.]*` +
+	`\b(re-?)?(creat|generat|mak|build|writ|design|add)\w*\b[^.]*\b(workout|session|swim|run|ride|lift)`)
+
+const canMakeText = "I can make a new one, in place of a session or as an extra. Pick one below, " +
+	"or tell me the sport and the day."
+
 const noMatchText = "I couldn't find anything in the app's exercises and workouts that does that, so nothing has changed. " +
 	"You can edit the session by hand from the calendar, or ask me to replace it with a new one."
 
@@ -334,6 +348,8 @@ func honestReply(adj *WeekAdjust) string {
 		return noMatchText
 	case claimsChange.MatchString(reply):
 		return noChangeText
+	case deniesMaking.MatchString(reply):
+		return canMakeText
 	}
 	return reply
 }

@@ -511,3 +511,76 @@ func TestReplacingAnOldSwimWritesItAsSets(t *testing.T) {
 		t.Errorf("%d swims on the day", swims)
 	}
 }
+
+// The model's answers of 2026-12-22, to an athlete who wanted a swim made
+// again. The app can make one, so it says so and offers to.
+func TestTheChatDoesNotSayItCannotMakeASession(t *testing.T) {
+	const first = "I cannot recreate the swim workout for you, as I don't have a way to generate new swim sessions automatically."
+	for _, c := range []struct {
+		message, reply string
+		history        []internal.ChatMessage
+	}{
+		{"Can you recreate today's swim workout?", first, nil},
+		{"If I delete it, can you make a new one?",
+			"I cannot create new swim sessions for you, even if you delete the current one.",
+			[]internal.ChatMessage{{Role: "user", Text: "Can you recreate today's swim workout?"}, {Role: "assistant", Text: first}}},
+	} {
+		// Offered whether the swim is of the old kind or already sets.
+		for _, old := range []bool{true, false} {
+			a, store, _ := splitApp(t, internal.WeekAdjust{Volume: "same", Reply: c.reply})
+			sessions, swim := oldSwimWeek(t, a, store)
+			if !old {
+				for i := range sessions {
+					if sessions[i].ID == swim.ID {
+						sessions[i].DistanceM = 1500
+					}
+				}
+			}
+			var res internal.ChatResponse
+			post(t, a.ChatForTest, internal.ChatRequest{WeekStart: week, Message: c.message, History: c.history,
+				Sessions: sessions}, &res)
+			if strings.Contains(res.Reply.Text, "cannot") || !strings.Contains(res.Reply.Text, "I can make a new one") {
+				t.Errorf("%q: %s", c.message, res.Reply.Text)
+			}
+			if len(res.Suggestions) == 0 || !strings.HasSuffix(res.Suggestions[0], "with a new swim") {
+				t.Errorf("%q: suggestions %q", c.message, res.Suggestions)
+			}
+		}
+	}
+	// Advice about training is not a denial.
+	for _, ok := range []string{"You can't run on a sore achilles, so I would leave the run out.",
+		"The week has two swims because the triathlon is close."} {
+		a, store, _ := splitApp(t, internal.WeekAdjust{Volume: "same", Reply: ok})
+		savedWeek(t, a)
+		_ = store
+		var res internal.ChatResponse
+		post(t, a.ChatForTest, internal.ChatRequest{WeekStart: week, Message: "Why?"}, &res)
+		if res.Reply.Text != ok {
+			t.Errorf("%q became %q", ok, res.Reply.Text)
+		}
+	}
+}
+
+func TestASessionMadeAgainKeepsItsLength(t *testing.T) {
+	a, store, _ := splitApp(t, internal.WeekAdjust{})
+	sessions, old := oldSwimWeek(t, a, store)
+	for i := range sessions {
+		if sessions[i].ID == old.ID {
+			sessions[i].DurationMin = 40
+		}
+	}
+	internal.SortSessions(sessions)
+	n := slices.IndexFunc(sessions, func(s internal.PlannedSession) bool { return s.ID == old.ID }) + 1
+	var done internal.ChatResponse
+	post(t, a.ChatForTest, internal.ChatRequest{WeekStart: week, Message: "recreate it", Sessions: sessions,
+		Adjust: &internal.WeekAdjust{KeepRest: true, Add: []internal.SessionAdd{{Date: old.Date, Sport: "swim", Test: "none", Replaces: n}}}}, &done)
+	for _, s := range done.Sessions {
+		if s.Sport == "swim" && s.Date == old.Date {
+			if s.DurationMin != 40 || s.DistanceM == 0 || !strings.Contains(s.Description, "×") {
+				t.Errorf("%+v", s)
+			}
+			return
+		}
+	}
+	t.Error("no swim on the day")
+}

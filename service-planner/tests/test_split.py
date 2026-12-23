@@ -38,3 +38,9 @@ def test_every_test_that_can_be_added_is_explained():
     assert tests == ["none", *split.TESTS]
     for t in tests:
         assert f"`{t}`" in split.ADJUST_SYSTEM
+
+
+def test_the_reader_is_told_a_session_can_always_be_made_again():
+    # On 2026-12-22 the model said it could not recreate a swim.
+    assert "recreate" in split.ADJUST_SYSTEM
+    assert "Never say you cannot create" in split.ADJUST_SYSTEM
