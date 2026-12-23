@@ -141,6 +141,7 @@ func (a *API) readRequest(b WeekBrief, sessions, kept []PlannedSession, shifts m
 				Intensity: s.Intensity, Purpose: purposeText[sessionPurpose(s, false)], Choices: menu})
 		}
 	}
+	defer writeAfresh(b, sessions, adj) // however the choosing goes
 	if len(req.Sessions) == 0 {
 		return adj, nil
 	}
@@ -164,6 +165,71 @@ func (a *API) readRequest(b WeekBrief, sessions, kept []PlannedSession, shifts m
 	return adj, nil
 }
 
+// suggestInstead is what to offer when a message changed nothing: requests the
+// app can carry out, about the sessions the message named or, failing that,
+// the ones written in an older way (outOfDate). Replacing a session builds a
+// new one the way the app writes it now, so it gets there even when changing
+// what is in the old one cannot.
+func suggestInstead(b WeekBrief, live []PlannedSession, adj *WeekAdjust) []string {
+	var out []string
+	offer := func(s PlannedSession) {
+		noun := map[string]string{"bike": "ride", "strength": "strength session"}[s.Sport]
+		if noun == "" {
+			noun = s.Sport
+		}
+		line := fmt.Sprintf("Replace “%s” on %s with a new %s", s.Title, dayName(s.Date), noun)
+		if s.TestKind == "" && len(out) < 2 && !slices.Contains(out, line) {
+			out = append(out, line)
+		}
+	}
+	for _, n := range adj.Workouts {
+		if n >= 1 && n <= len(live) {
+			offer(live[n-1])
+		}
+	}
+	if len(adj.Workouts) == 0 {
+		for _, s := range live {
+			if outOfDate(b, s) {
+				offer(s)
+			}
+		}
+	}
+	return append(out, "I need an easier week", "Why is the week built this way?")
+}
+
+// writeAfresh offers to write again, the way the app writes it now, a session
+// the athlete asked to change that was written in an older way: a swim given
+// only as time, before swims were sets of repeats. Nothing on its menu may
+// differ from what it would get, but writing it afresh is still the change
+// they asked for.
+func writeAfresh(b WeekBrief, sessions []PlannedSession, adj *WeekAdjust) {
+	for _, n := range adj.Workouts {
+		if n < 1 || n > len(sessions) || slices.Contains(adj.Remove, n) || !outOfDate(b, sessions[n-1]) ||
+			slices.ContainsFunc(adj.Picks, func(p SessionPicks) bool { return p.Session == n }) {
+			continue
+		}
+		adj.Picks = append(adj.Picks, SessionPicks{Session: n})
+	}
+}
+
+// outOfDate is whether a session was written before the app built that kind
+// of workout from parts: a swim with no distance, which every swim the app
+// writes now has, or a session with no recipe where it could have one. A
+// coach's workout and a test are as they are meant to be.
+func outOfDate(b WeekBrief, s PlannedSession) bool {
+	if s.TestKind != "" || libraryPick(b, s) != nil {
+		return false
+	}
+	if s.Sport == "swim" {
+		return s.DistanceM == 0
+	}
+	if s.Recipe != "" {
+		return false
+	}
+	fillRecipe(b, &s)
+	return s.Recipe != ""
+}
+
 // understood is what an adjustment will do, in words, its picks included.
 func understood(b WeekBrief, sessions []PlannedSession, adj *WeekAdjust) []string {
 	out := adj.Describe(sessions)
@@ -177,7 +243,11 @@ func understood(b WeekBrief, sessions []PlannedSession, adj *WeekAdjust) []strin
 			day = t.Format("Monday")
 		}
 		changes := strings.Join(pickChanges(b, s, p.Picks), ", ")
-		if changes == "" {
+		switch {
+		case changes == "" && outOfDate(b, s):
+			out = append(out, fmt.Sprintf("Write “%s” on %s afresh, %s", s.Title, day, afreshText(s)))
+			continue
+		case changes == "":
 			continue
 		}
 		if asPlanned(b, s) {
@@ -187,6 +257,14 @@ func understood(b WeekBrief, sessions []PlannedSession, adj *WeekAdjust) []strin
 		}
 	}
 	return out
+}
+
+// afreshText says how a session written afresh will read.
+func afreshText(s PlannedSession) string {
+	if s.Sport == "swim" {
+		return "as sets of repeats at a target pace, with rest between them"
+	}
+	return "built from the app's own workouts"
 }
 
 // asPlanned is whether a session is still what its recipe makes.
@@ -386,13 +464,15 @@ func (a *API) adjustChat(w http.ResponseWriter, c Call, req ChatRequest) bool {
 			return true
 		}
 		text := strings.TrimSpace(adj.Question)
-		if text == "" {
+		var offer []string
+		if text == "" { // not waiting on an answer, so say what could be asked instead
+			offer = suggestInstead(brief, live, adj)
 			text = strings.TrimSpace(adj.Reply)
 		}
 		if text == "" {
 			text = noChangeText
 		}
-		reply(ChatMessage{Text: text}, req.Sessions, ChatResponse{CostUSD: adj.CostUSD})
+		reply(ChatMessage{Text: text}, req.Sessions, ChatResponse{CostUSD: adj.CostUSD, Suggestions: offer})
 	}
 	return true
 }

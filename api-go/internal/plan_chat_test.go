@@ -3,8 +3,10 @@ package internal_test
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -401,5 +403,111 @@ func TestChatDoesNotClaimAChangeItDidNotMake(t *testing.T) {
 	post(t, a.ChatForTest, internal.ChatRequest{WeekStart: week, Message: "Add a test"}, &res)
 	if !strings.Contains(res.Reply.Text, "nothing has changed") || res.Adjust != nil {
 		t.Errorf("%+v", res.Reply)
+	}
+}
+
+// oldSwimWeek is the saved week with its first swim as swims were written
+// before they were sets of repeats: minutes and nothing else.
+func oldSwimWeek(t *testing.T, a *internal.API, store *demo.MemStore) ([]internal.PlannedSession, internal.PlannedSession) {
+	t.Helper()
+	savedWeek(t, a)
+	var out []internal.PlannedSession
+	var old internal.PlannedSession
+	for _, s := range store.Sessions(1) {
+		if s.Date < week || s.Date > "2026-12-19" {
+			continue
+		}
+		if s.Sport == "swim" && old.ID == 0 {
+			s.DistanceM, s.Recipe, s.Title, s.Description = 0, "", "Swim", fmt.Sprintf("%d min easy", s.DurationMin)
+			old = s
+		}
+		out = append(out, s)
+	}
+	if old.ID == 0 {
+		t.Fatal("no swim in the week")
+	}
+	return out, old
+}
+
+// Asked to change a swim written as minutes, the chat offers to write it
+// again as sets, even though nothing on its menu is different.
+func TestAnOldSwimCanBeWrittenAgainAsSets(t *testing.T) {
+	a, store, _ := splitApp(t, internal.WeekAdjust{Volume: "same", Workouts: []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12}})
+	sessions, old := oldSwimWeek(t, a, store)
+	var read internal.ChatResponse
+	post(t, a.ChatForTest, internal.ChatRequest{WeekStart: week, Message: "make it sets and reps",
+		Sessions: sessions}, &read)
+	if read.Adjust == nil || len(read.Understood) != 1 || !strings.Contains(read.Understood[0], "afresh") ||
+		!strings.Contains(read.Understood[0], "repeats") {
+		t.Fatalf("understood %q: %s", read.Understood, read.Reply.Text)
+	}
+	var done internal.ChatResponse
+	post(t, a.ChatForTest, internal.ChatRequest{WeekStart: week, Message: "make it sets and reps",
+		Sessions: read.Sessions, Adjust: read.Adjust}, &done)
+	for _, s := range done.Sessions {
+		if s.ID != old.ID {
+			continue
+		}
+		if s.DistanceM == 0 || !strings.Contains(s.Description, "×") || s.Date != old.Date ||
+			s.DurationMin != old.DurationMin {
+			t.Errorf("not written as sets: %+v", s)
+		}
+		if !slices.Contains(done.Write, s.ID) {
+			t.Error("the new swim is not to be written up")
+		}
+		return
+	}
+	t.Fatal("the swim is gone")
+}
+
+// When a message changes nothing, the chat offers requests it can carry out,
+// among them building a new session in place of the one that was named.
+func TestAChangeThatCannotBeMadeComesWithSuggestions(t *testing.T) {
+	a, store, _ := splitApp(t, internal.WeekAdjust{Volume: "same", Workouts: []int{1}})
+	savedWeek(t, a)
+	var res internal.ChatResponse
+	post(t, a.ChatForTest, internal.ChatRequest{WeekStart: week, Message: "more yoga in the first one"}, &res)
+	if res.Adjust != nil || !strings.Contains(res.Reply.Text, "replace it") {
+		t.Fatalf("%+v", res.Reply)
+	}
+	if len(res.Suggestions) < 2 || !strings.HasPrefix(res.Suggestions[0], "Replace “") {
+		t.Errorf("suggestions %q", res.Suggestions)
+	}
+
+	// With nothing named, an old swim is what is offered for replacing.
+	a, store, _ = splitApp(t, internal.WeekAdjust{Volume: "same"})
+	sessions, old := oldSwimWeek(t, a, store)
+	post(t, a.ChatForTest, internal.ChatRequest{WeekStart: week, Message: "can you redo it",
+		Sessions: sessions}, &res)
+	if len(res.Suggestions) == 0 || !strings.Contains(res.Suggestions[0], "“"+old.Title+"”") ||
+		!strings.HasSuffix(res.Suggestions[0], "a new swim") {
+		t.Errorf("suggestions %q", res.Suggestions)
+	}
+}
+
+// What the suggestion to replace a session asks for: a new swim in place of
+// the old one, written as sets.
+func TestReplacingAnOldSwimWritesItAsSets(t *testing.T) {
+	a, store, _ := splitApp(t, internal.WeekAdjust{})
+	sessions, old := oldSwimWeek(t, a, store)
+	internal.SortSessions(sessions)
+	n := slices.IndexFunc(sessions, func(s internal.PlannedSession) bool { return s.ID == old.ID }) + 1
+	var done internal.ChatResponse
+	post(t, a.ChatForTest, internal.ChatRequest{WeekStart: week, Message: "replace it", Sessions: sessions,
+		Adjust: &internal.WeekAdjust{Add: []internal.SessionAdd{{Date: old.Date, Sport: "swim", Test: "none", Replaces: n}}}}, &done)
+	swims := 0
+	for _, s := range done.Sessions {
+		if s.ID == old.ID {
+			t.Error("the old swim is still there")
+		}
+		if s.Sport == "swim" && s.Date == old.Date {
+			swims++
+			if s.DistanceM == 0 || !strings.Contains(s.Description, "×") {
+				t.Errorf("not written as sets: %+v", s)
+			}
+		}
+	}
+	if swims != 1 {
+		t.Errorf("%d swims on the day", swims)
 	}
 }

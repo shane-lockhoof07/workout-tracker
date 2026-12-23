@@ -196,7 +196,8 @@ such as early in the week, choose a day that fits; they see it before it is made
 - `keep_rest`: true only when they want the other sessions left as they are.
 - `change_workouts`: the `n` of sessions where what is done should change, with \
 the day and length left alone: another exercise, another kind of interval or \
-ride, a workout from the library, or no access to some equipment. "Swap the \
+ride, a workout from the library, a session written out another way (a swim \
+as sets and repeats), or no access to some equipment. "Swap the \
 squats for lunges" is every session whose `exercises` include squats; "no \
 barbell this week" is every strength session that uses one. Never for a test: \
 that is `add`.

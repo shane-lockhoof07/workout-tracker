@@ -117,6 +117,9 @@ func ApplyAdjust(b WeekBrief, sessions []PlannedSession, adj WeekAdjust, kept []
 		stay, pin string
 		dirty     bool
 		picks     []string
+		// picked is whether the athlete asked for its content to change:
+		// with no picks, it is written afresh if it is out of date.
+		picked bool
 	}
 	inWeek := map[string]bool{}
 	for _, d := range b.Availability {
@@ -139,6 +142,7 @@ func ApplyAdjust(b WeekBrief, sessions []PlannedSession, adj WeekAdjust, kept []
 	for _, p := range adj.Picks {
 		if p.Session >= 1 && p.Session <= len(items) {
 			items[p.Session-1].picks = append(items[p.Session-1].picks, p.Picks...)
+			items[p.Session-1].picked = true
 		}
 	}
 	for _, m := range adj.Moves {
@@ -417,7 +421,7 @@ func ApplyAdjust(b WeekBrief, sessions []PlannedSession, adj WeekAdjust, kept []
 			note("%s cut to %d min.", out[i].Title, out[i].DurationMin)
 		}
 		out[i].ID = it.ID
-		if it.picks != nil && applyPicks(b, &out[i], it.picks) {
+		if it.picked && (applyPicks(b, &out[i], it.picks) || outOfDate(b, it.PlannedSession)) {
 			note("Changed the content of %q.", out[i].Title)
 			dirty = true
 			changed = append(changed, i)

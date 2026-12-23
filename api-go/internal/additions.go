@@ -318,7 +318,7 @@ var claimsChange = regexp.MustCompile(`(?i)\b((i\s+(will|have|am going to)|i['â€
 	`(has|have) been (added|moved|swapped|changed|updated|scheduled|replaced|removed|dropped|adjusted))`)
 
 const noMatchText = "I couldn't find anything in the app's exercises and workouts that does that, so nothing has changed. " +
-	"You can edit the session by hand from the calendar."
+	"You can edit the session by hand from the calendar, or ask me to replace it with a new one."
 
 const noChangeText = "I didn't find a change I can make in that, so nothing has changed. You can ask to add a session or a test, " +
 	"for a lighter or bigger week, days off, more or less of a sport, to move or drop a session, or to swap what is in one."
