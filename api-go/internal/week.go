@@ -36,6 +36,10 @@ type WeekBrief struct {
 	WeekIndex   int            `json:"week_index,omitempty"`
 	TotalWeeks  int            `json:"total_weeks,omitempty"`
 	Event       map[string]any `json:"event,omitempty"`
+	// BlockIntent is what the athlete wants the whole block to do, in their
+	// words (TrainingBlock.Intent). It holds every week of the block, where
+	// AthleteRequest is this week's ask.
+	BlockIntent string `json:"block_intent,omitempty"`
 
 	// Maintenance context.
 	MaintenanceHours float64 `json:"maintenance_hours,omitempty"`
@@ -206,6 +210,7 @@ func BuildWeekBrief(weekStart string, user User, block *TrainingBlock,
 		b.WeekIndex = bw.Index
 		if block != nil {
 			b.TotalWeeks = len(block.Weeks)
+			b.BlockIntent = block.Intent
 		}
 		if ev != nil {
 			weeksOut := 0
@@ -1181,6 +1186,7 @@ func redactWeekFreeText(red *Redactor, b *WeekBrief) {
 	redactFocus(red, b)
 	b.Preferences = red.Preferences(b.Preferences)
 	b.AthleteRequest = red.Text(b.AthleteRequest)
+	b.BlockIntent = red.Text(b.BlockIntent)
 	b.LastWeek = redactFeedback(red, b.LastWeek)
 	b.LastWeekActual = redactFeedback(red, b.LastWeekActual)
 	for i := range b.Answers {

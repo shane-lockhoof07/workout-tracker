@@ -25,9 +25,11 @@ What to weigh, most important first:
 1. `athlete_request` and `athlete_notes`: what they ask for, like, dislike or \
 have no equipment for, and anything that hurts. Never pick what loads a sore \
 place.
-2. `goal` and `goals`: work that carries over to them. Hills for a hilly race \
-or a hunt, longer repeats for a long race, single-leg strength for running and \
-carrying.
+2. `block_intent`, `goal` and `goals`: work that carries over to them. Hills \
+for a hilly race or a hunt, longer repeats for a long race, single-leg \
+strength for running and carrying. `block_intent` is what the athlete wants \
+this block to do, in their words: in a session it is about, pick the option \
+that serves it best.
 3. `phase`: simple and general in `base`, closest to the goal in `build` and \
 `peak`, gentlest in a `taper` or a `recovery_week`.
 4. Change from `last_week`, and between this week's sessions: not the same \
@@ -122,8 +124,9 @@ surges or sprints in one.
 - Use `where`, and any hill, loop or course named in `performance` or the \
 athlete's notes, when it suits the session.
 - Vary the sessions: two easy runs in a week should not read the same.
-- `athlete_notes` and `athlete_request` are the athlete's own words. Respect \
-them in the content. If they mention pain or injury, keep the work gentle \
+- `athlete_notes`, `athlete_request` and `block_intent` are the athlete's own \
+words. Respect them in the content; `block_intent` is what this block is for, \
+so say how a session serves it when it does. If they mention pain or injury, keep the work gentle \
 around it and say to stop if it hurts.
 - `reference_workouts`, if present, show the style wanted.
 

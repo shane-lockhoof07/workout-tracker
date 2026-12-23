@@ -610,7 +610,14 @@ the block serves it or why it waits until after the event.
 Where `athlete_preferences` is present, it holds standing instructions — \
 session-count bounds per discipline and notes in the athlete's words. The \
 block's focus lines must work within them: do not plan a week around three \
-swims for someone whose maximum is one.\
+swims for someone whose maximum is one.
+
+Where `block_intent` is present, it is what the athlete wants this block to \
+do, in their own words ("much faster on the bike"). Let it set the emphasis: \
+write it into the focus lines of the weeks it fits, and say in `rationale` \
+how the block serves it. It does not move the event's date or taper, and it \
+does not justify a ramp the hours cannot take; where it costs the event, say \
+so in `risks`.\
 """
 
 BLOCK_SCHEMA = {
@@ -964,6 +971,15 @@ the pair. There is no "brick" sport: use `bike` and make the run explicit in \
 the title and the description, so the duration covers both. Give the bike \
 leg's distance only: the ride is the activity that gets matched."""),
 
+    ("block_intent", lambda b: bool(b.get("block_intent")), """\
+**`block_intent`** is what the athlete wants this whole block to do, in their \
+own words — "get much faster on the bike". It holds every week of the block. \
+Make it visible in the week: the key sessions go to it, its sessions get the \
+quality work, and where `sport_shares` leaves room, the time leans toward \
+it. It does not override the hour target, the shares beyond their margin, or \
+the recovery and taper weeks. `athlete_request` is this week's ask and \
+outranks it. Say in the summary how the week serves it."""),
+
     ("preferences", lambda b: bool(b.get("athlete_preferences")), """\
 **`athlete_preferences`** are standing instructions from the athlete — they \
 hold every week. `sessions_per_week` bounds are firm: a `max` of 1 for swim \
@@ -1271,6 +1287,10 @@ Revisions work within them: do not add sessions in a discipline they have \
 capped, or recommend what they have ruled out. If a preference is genuinely \
 costing them against the event, say so in `athlete_message` — once, plainly — \
 and leave the decision to them.
+
+`block_intent`, when present, is what the athlete wants this block to do, in \
+their own words. Revisions keep serving it: a week whose focus you change \
+still names it where it fits.
 
 `priorities` and `season_outline`, when present, are the athlete's whole \
 timeline, computed from the dates and priorities of everything they are working \

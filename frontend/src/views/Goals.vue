@@ -10,6 +10,7 @@ import PlanPreferences from '../components/PlanPreferences.vue'
 import SeasonOutline from '../components/SeasonOutline.vue'
 import BlockBenchmarks from '../components/BlockBenchmarks.vue'
 import GoalsTabs from '../components/GoalsTabs.vue'
+import BlockIntent from '../components/BlockIntent.vue'
 
 const { mobile } = useDisplay()
 const goals = ref([])
@@ -188,6 +189,7 @@ function daysOut(date) {
             @click="showBlock = true"
           >{{ activeBlock ? 'Replace plan' : 'Build plan' }}</v-btn>
         </div>
+        <BlockIntent v-if="activeBlock" :block="activeBlock" @saved="load" />
         <BlockBenchmarks v-if="activeBlock" :block="activeBlock" />
       </v-card-text>
     </v-card>

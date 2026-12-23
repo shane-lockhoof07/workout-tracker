@@ -2375,8 +2375,8 @@ func (a *API) blocks(w http.ResponseWriter, r *http.Request) {
 // it is however many weeks remain before the event.
 func (a *API) previewBlock(w http.ResponseWriter, r *http.Request) {
 	uid := userID(r)
-	block, err := a.buildBlockFor(callFor(r, uid), r.URL.Query().Get("event_id"),
-		r.URL.Query().Get("peak_hours"))
+	q := r.URL.Query()
+	block, err := a.buildBlockFor(callFor(r, uid), q.Get("event_id"), q.Get("peak_hours"), q.Get("intent"))
 	if err != nil {
 		writeJSON(w, 400, map[string]string{"error": err.Error()})
 		return
@@ -2391,6 +2391,34 @@ func (a *API) previewBlock(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// saveBlockIntent changes what the athlete wants from the plan they are on,
+// without replacing it. Priorities shift mid-block — "the swim is fine now,
+// it's the bike" — and rebuilding the plan to say so would clear every
+// planned session. The next week written reads the new words.
+func (a *API) saveBlockIntent(w http.ResponseWriter, r *http.Request) {
+	uid := userID(r)
+	var body struct {
+		Intent string `json:"intent"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, 400, map[string]string{"error": "intent: expected {\"intent\": \"...\"}"})
+		return
+	}
+	intent, err := cleanBlockIntent(body.Intent)
+	if err != nil {
+		writeJSON(w, 400, map[string]string{"error": err.Error()})
+		return
+	}
+	for _, b := range a.S.TrainingBlocks(uid) {
+		if b.Status == "active" {
+			b.Intent = intent
+			writeJSON(w, 200, a.S.SaveTrainingBlock(uid, b))
+			return
+		}
+	}
+	writeJSON(w, 404, map[string]string{"error": "there is no active plan to change"})
+}
+
 // restartBlock replaces the current plan with a new one.
 //
 // Existing future sessions are cleared; past ones are kept, because they are
@@ -2403,6 +2431,9 @@ func (a *API) restartBlock(w http.ResponseWriter, r *http.Request) {
 		EventID   string  `json:"event_id"`
 		PeakHours float64 `json:"peak_hours"`
 		Reason    string  `json:"reason"`
+		// Intent is what the athlete wants the plan to do, in their words.
+		// A previewed block carries its own, the one it was designed for.
+		Intent string `json:"intent"`
 		// Block is the preview the athlete read and approved. When present
 		// it is saved as-is: designing again here cost a second model call
 		// and saved a different block from the one they had just reviewed.
@@ -2424,7 +2455,7 @@ func (a *API) restartBlock(w http.ResponseWriter, r *http.Request) {
 			peak = fmt.Sprintf("%g", body.PeakHours)
 		}
 		var err error
-		block, err = a.buildBlockFor(callFor(r, uid), body.EventID, peak)
+		block, err = a.buildBlockFor(callFor(r, uid), body.EventID, peak, body.Intent)
 		if err != nil {
 			writeJSON(w, 400, map[string]string{"error": err.Error()})
 			return
@@ -2474,8 +2505,12 @@ func (a *API) restartBlock(w http.ResponseWriter, r *http.Request) {
 }
 
 // buildBlockFor resolves the event and volume, then lays out the weeks.
-func (a *API) buildBlockFor(c Call, eventIDStr, peakStr string) (TrainingBlock, error) {
+func (a *API) buildBlockFor(c Call, eventIDStr, peakStr, intent string) (TrainingBlock, error) {
 	uid := c.UserID
+	intent, err := cleanBlockIntent(intent)
+	if err != nil {
+		return TrainingBlock{}, err
+	}
 	var user User
 	for _, u := range a.S.Users() {
 		if u.ID == uid {
@@ -2642,6 +2677,7 @@ func (a *API) buildBlockFor(c Call, eventIDStr, peakStr string) (TrainingBlock, 
 	if err != nil {
 		return base, err
 	}
+	base.Intent = intent
 	base.Warnings = append(ValidateBlock(base, ev, user),
 		ValidateBlockStart(base.Weeks, recent, base.StartDate)...)
 	if a.Planner == nil || a.SplitWeeks {
@@ -2702,6 +2738,9 @@ func (a *API) designBlock(c Call, user User, ev *Event, base TrainingBlock,
 	}
 	if p := a.preferencesFor(uid); p != nil {
 		brief["athlete_preferences"] = p
+	}
+	if base.Intent != "" {
+		brief["block_intent"] = base.Intent
 	}
 
 	// Which disciplines this athlete's calendar actually supports. A block is

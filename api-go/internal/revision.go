@@ -82,6 +82,9 @@ type RevisionBrief struct {
 	// them rather than recommending what they have ruled out.
 	Preferences  *PlanPreferences   `json:"athlete_preferences,omitempty"`
 	Availability []WeekAvailability `json:"weekly_availability,omitempty"`
+	// BlockIntent is what the athlete wants this block to do, in their
+	// words, so a revision keeps serving it.
+	BlockIntent string `json:"block_intent,omitempty"`
 	// Priorities and SeasonOutline are the goal timeline, as in the week and
 	// the assessment: what leads now, and what leads later.
 	Priorities    *WeekFocus      `json:"priorities,omitempty"`
@@ -414,6 +417,7 @@ func BuildRevisionBrief(block TrainingBlock, ev *Event, assessment *ReadinessAss
 
 	var rb RevisionBrief
 	rb.CurrentWeek = currentWeek
+	rb.BlockIntent = block.Intent
 
 	if ev != nil {
 		weeks := 0

@@ -201,6 +201,7 @@ func (r *Redactor) RedactRevisionBrief(b RevisionBrief) RevisionBrief {
 	b.Preferences = r.Preferences(b.Preferences)
 	b.Priorities, b.SeasonOutline = r.Timeline(b.Priorities, b.SeasonOutline)
 	b.PostRace = r.Text(b.PostRace)
+	b.BlockIntent = r.Text(b.BlockIntent)
 	return b
 }
 

@@ -10,8 +10,10 @@ import (
 	"io"
 	"log"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 // Durable AI jobs.
@@ -411,14 +413,15 @@ func weekJobKey(r *http.Request, body []byte) string {
 	return ws.Format("2006-01-02")
 }
 
-// blockJobKey is the event and peak a block is for. The peak is part of it:
+// blockJobKey is the event, peak and intent a block is for. The peak is part of it:
 // a preview at 9 hours is a different answer from one at 11.
 func blockJobKey(r *http.Request, body []byte) string {
 	q := r.URL.Query()
-	ev, peak := q.Get("event_id"), q.Get("peak_hours")
+	ev, peak, intent := q.Get("event_id"), q.Get("peak_hours"), q.Get("intent")
 	var b struct {
 		EventID   string  `json:"event_id"`
 		PeakHours float64 `json:"peak_hours"`
+		Intent    string  `json:"intent"`
 	}
 	if json.Unmarshal(body, &b) == nil {
 		if b.EventID != "" {
@@ -427,6 +430,22 @@ func blockJobKey(r *http.Request, body []byte) string {
 		if b.PeakHours > 0 {
 			peak = fmt.Sprintf("%g", b.PeakHours)
 		}
+		if b.Intent != "" {
+			intent = b.Intent
+		}
 	}
-	return ev + "|" + peak
+	// Different words are a different block. Left out when empty, so a
+	// preview from before plans had an intent is still found. The key is
+	// indexed, so very long text is cut, on a character boundary because
+	// Postgres refuses a broken one. Two previews that differ only past the
+	// cut then share a key; that only costs resuming the wrong one.
+	intent = strings.TrimSpace(intent)
+	if intent == "" {
+		return ev + "|" + peak
+	}
+	for len(intent) > maxBlockIntent {
+		_, size := utf8.DecodeLastRuneInString(intent)
+		intent = intent[:len(intent)-size]
+	}
+	return ev + "|" + peak + "|" + intent
 }

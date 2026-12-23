@@ -75,6 +75,14 @@ def test_optional_inputs_bring_their_rules():
         assert n not in bare, n
 
 
+def test_a_plans_intent_brings_its_rule_and_ranks_below_this_weeks_request():
+    assert "block_intent" in names({"block_intent": "much faster on the bike"})
+    assert "block_intent" not in names({})
+    text, _ = prompts.week_system({"block_intent": "bike", "athlete_request": "keep Saturday free"})
+    assert text.index("**`block_intent`**") < text.index("**`athlete_request`**")
+    assert "outranks it" in text
+
+
 def test_a_simple_athlete_gets_a_much_shorter_prompt():
     simple, _ = prompts.week_system({"mode": "maintenance",
                                      "recent_training": [{"discipline": "run"}]})
