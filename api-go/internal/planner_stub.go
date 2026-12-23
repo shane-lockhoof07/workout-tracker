@@ -2,6 +2,7 @@ package internal
 
 import (
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -170,15 +171,29 @@ func StubOnboard(msg string, history []ChatMessage, profile map[string]any) Onbo
 		reply += " " + note
 	}
 
+	shape := "Easy-biased, one quality session, one longer effort at the weekend."
+	if strengthDays(sessions)*2 > len(sessions) {
+		shape = "Lifting days, one of them heavy, with rest between."
+	}
 	return OnboardTurn{
 		Reply: reply,
 		Phase: "ready", Observations: obs, Sessions: sessions,
 		PlanSummary: fmt.Sprintf(
-			"%.1f hours across %d sessions. Easy-biased, one quality session, one longer "+
-				"effort at the weekend. Adjust anything from the schedule once it's saved.",
-			target, len(sessions)),
+			"%.1f hours across %d sessions. %s Adjust anything from the schedule once it's saved.",
+			target, len(sessions), shape),
 		Stubbed: true,
 	}
+}
+
+// strengthDays counts the lifting sessions in a week.
+func strengthDays(sessions []PlannedSession) int {
+	n := 0
+	for _, s := range sessions {
+		if s.Sport == "strength" {
+			n++
+		}
+	}
+	return n
 }
 
 // experienceFromAnswers reads the background answer out of the conversation.
@@ -445,6 +460,10 @@ func stubFirstWeek(hours float64, bySport map[string]int, profile map[string]any
 		}
 	}
 
+	if primary == "strength" {
+		return stubStrengthWeek(hours, experience, required)
+	}
+
 	total := int(hours * 60)
 	n := sessionCount(hours, experience)
 
@@ -588,6 +607,65 @@ func stubFirstWeek(hours float64, bySport map[string]int, profile map[string]any
 	return out
 }
 
+// stubStrengthWeek is a first week for someone who lifts first.
+//
+// The endurance week above has a long session, quality sessions and easy
+// ones; read for a lifter it produced "Easy strength", "Quality strength"
+// and, because strength cannot hold the long session, a 90-minute long run
+// for a powerlifter with a meet coming. A lifter's week is lifting days, one
+// of them heavy, and at most one short easy session of anything else they
+// do, for the heart and for recovery.
+func stubStrengthWeek(hours float64, experience string, required []string) []PlannedSession {
+	total := int(hours * 60)
+	aerobic := ""
+	if len(required) > 1 && total >= 180 {
+		aerobic = required[1]
+		total -= 30
+	}
+	n := int(math.Round(float64(total) / 60))
+	// Lifting days by background: a newcomer recovers between sessions more
+	// slowly than someone used to the bar.
+	most := 3
+	switch experience {
+	case "recreational":
+		most = 4
+	case "experienced", "competitive":
+		most = 5
+	}
+	n = min(max(n, 3), most)
+	dur := min(max(total/n, 45), maxSessionFor("strength"))
+
+	// Days, Sunday first, so lifting days are spread and the aerobic session
+	// takes a day off from lifting.
+	days := map[int][]int{3: {1, 3, 5}, 4: {1, 2, 4, 5}, 5: {1, 2, 3, 5, 6}}[n]
+	aerobicDay := map[int]int{3: 2, 4: 3, 5: 4}[n]
+
+	var out []PlannedSession
+	add := func(day int, sport, intensity string, dur int, title, desc string, key bool) {
+		out = append(out, PlannedSession{
+			Date: weekdayDate(day), StartTime: "06:00", Sport: sport, DurationMin: dur,
+			Intensity: intensity, Title: title, Description: desc, Key: key, Status: "planned",
+			Venue: DefaultVenue(sport, intensity, dur, key),
+		})
+	}
+	for i, day := range days {
+		if i == 0 {
+			add(day, "strength", "hard", dur, "Heavy lift",
+				"Your main lift first: build over several sets to a heavy set of 3 to 5 with two reps "+
+					"in reserve, then lighter accessory work.", true)
+			continue
+		}
+		add(day, "strength", "moderate", dur, "Full body",
+			"Squat, hinge, push, pull. Two reps in reserve on everything this week.", false)
+	}
+	if aerobic != "" {
+		add(aerobicDay, aerobic, "easy", 30, "Easy "+aerobic,
+			"Conversational throughout. Recovery for the lifting days, not a workout of its own.", false)
+		sort.SliceStable(out, func(i, j int) bool { return out[i].Date < out[j].Date })
+	}
+	return out
+}
+
 // weekdayDate returns the date of the given weekday offset in the current week.
 func weekdayDate(offset int) string {
 	ws, _ := WeekBounds(time.Now())
@@ -627,10 +705,29 @@ func requiredDisciplines(profile map[string]any) []string {
 
 	// No event: fall back to what they actually do, which is the right answer
 	// when there is nothing to train for.
-	if hist := topSports(profile); len(hist) > 0 {
+	hist := topSports(profile)
+	// Someone who mostly lifts is a lifter. topSports leaves strength out
+	// because for an endurance athlete it supports the week rather than
+	// leading it; a bodybuilder with no history of anything else was handed
+	// a week of runs.
+	if strengthLed(profile) {
+		return append([]string{"strength"}, hist...)
+	}
+	if len(hist) > 0 {
 		return hist
 	}
 	return []string{"run", "bike"}
+}
+
+// strengthLed reports whether lifting is more than half of what the athlete
+// has trained lately.
+func strengthLed(profile map[string]any) bool {
+	mins := historyMinutes(profile)
+	total := 0
+	for _, v := range mins {
+		total += v
+	}
+	return total > 0 && mins["strength"]*2 > total
 }
 
 // eventKinds lists the kinds of upcoming events, nearest first.
@@ -660,6 +757,23 @@ func eventKinds(profile map[string]any) []string {
 
 // topSports lists the disciplines an athlete actually trains, most first.
 func topSports(profile map[string]any) []string {
+	mins := historyMinutes(profile)
+	var out []string
+	for k, v := range mins {
+		if v > 0 && k != "strength" {
+			out = append(out, k)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return mins[out[i]] > mins[out[j]] })
+	if len(out) > 3 {
+		out = out[:3]
+	}
+	return out
+}
+
+// historyMinutes is the athlete's weekly minutes by discipline over the last
+// twelve weeks.
+func historyMinutes(profile map[string]any) map[string]int {
 	mins := map[string]int{}
 	if w, ok := profile["last_12_weeks"].(map[string]any); ok {
 		if by, ok := w["minutes_per_week_by_sport"].(map[string]int); ok {
@@ -677,17 +791,7 @@ func topSports(profile map[string]any) []string {
 			}
 		}
 	}
-	var out []string
-	for k, v := range mins {
-		if v > 0 && k != "strength" {
-			out = append(out, k)
-		}
-	}
-	sort.Slice(out, func(i, j int) bool { return mins[out[i]] > mins[out[j]] })
-	if len(out) > 3 {
-		out = out[:3]
-	}
-	return out
+	return mins
 }
 
 // otherDisciplines orders the remaining required disciplines, least-trained
@@ -711,7 +815,9 @@ func otherDisciplines(required []string, primary string, bySport map[string]int)
 // smallest leg hardest.
 func eventDrivenPrimary(profile map[string]any) bool {
 	for _, k := range eventKinds(profile) {
-		if strings.HasPrefix(k, "triathlon") {
+		// A lifting meet leads the week however much the athlete has been
+		// running.
+		if strings.HasPrefix(k, "triathlon") || k == "strength" {
 			return true
 		}
 	}
