@@ -377,8 +377,8 @@ export const api = {
   // Changes what the active plan is for, without replacing the plan.
   saveBlockIntent: (intent) =>
     http.put('/blocks/intent', { intent }, { params: withUser() }).then(r => r.data),
-  onboardingComplete: (sessions, summary, block) =>
-    http.post('/onboarding/complete', { sessions, summary, block },
+  onboardingComplete: (sessions, summary, block, preferences) =>
+    http.post('/onboarding/complete', { sessions, summary, block, preferences },
       { params: withUser() }).then(r => r.data),
   // Withings is always your own: the server refuses anyone else's.
   withingsStatus: (user) => http.get('/withings/status', { params: { user } }).then(r => r.data),

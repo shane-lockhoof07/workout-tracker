@@ -23,13 +23,20 @@ const AMOUNTS = [
   { title: 'Some', value: 2 }, { title: 'A lot', value: 3 },
 ]
 
+// What lifting is for. It sets the reps and loads of every lifting session.
+const STRENGTH_STYLES = [
+  { title: 'Support my other training', value: '' },
+  { title: 'Build muscle (more reps)', value: 'muscle' },
+  { title: 'Get stronger (heavier, fewer reps)', value: 'max' },
+]
+
 const emit = defineEmits(['saved'])
 
 // Every discipline present from the first render: the template binds to
 // sessions_per_week[d].min before the stored preferences have arrived.
 const blank = () => Object.fromEntries(DISCIPLINES.map(d => [d.key, { min: 0, max: 0 }]))
 const blankWeights = () => Object.fromEntries(DISCIPLINES.map(d => [d.key, 0]))
-const prefs = ref({ sessions_per_week: blank(), notes: '', sport_weights: blankWeights(), focus_choices: [], manual_weeks: false })
+const prefs = ref({ sessions_per_week: blank(), notes: '', sport_weights: blankWeights(), strength_style: '', focus_choices: [], manual_weeks: false })
 const saving = ref(false)
 const saved = ref(false)
 const error = ref('')
@@ -47,6 +54,7 @@ async function load() {
     for (const d of DISCIPLINES) weights[d.key] = p.sport_weights?.[d.key] || 0
     prefs.value = {
       sessions_per_week: spw, notes: p.notes || '', sport_weights: weights,
+      strength_style: p.strength_style || '',
       // Answers to "which goal leads?" from the week dialog. Kept so they
       // round-trip: saving this form must not quietly erase them.
       focus_choices: p.focus_choices || [],
@@ -132,6 +140,11 @@ async function save() {
           />
         </template>
       </div>
+
+      <v-select
+        v-model="prefs.strength_style" :items="STRENGTH_STYLES" label="Lifting is for"
+        density="compact" variant="outlined" hide-details class="mb-4" style="max-width: 340px"
+      />
 
       <template v-if="prefs.focus_choices.length">
         <div class="text-body-2 mb-1">Which goal leads</div>

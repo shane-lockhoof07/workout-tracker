@@ -985,6 +985,8 @@ outranks it. Say in the summary how the week serves it."""),
 hold every week. `sessions_per_week` bounds are firm: a `max` of 1 for swim \
 means one swim in the whole week, counting any already done. Put the time the \
 bound frees into the disciplines that need it rather than shrinking the week. \
+`strength_style` is what lifting is for: `muscle` means sets of 8 to 12 close \
+to failure, `max` means sets of 1 to 5 with long rests. \
 `notes` are their own words; honour them as you would `athlete_request`. \
 Where a preference costs something against their goals, say so once in the \
 summary — and still honour it."""),

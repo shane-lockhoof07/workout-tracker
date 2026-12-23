@@ -1,6 +1,7 @@
 package internal
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -253,5 +254,120 @@ func TestALiftingWeekFromTheMixHasAHeavyDayAndSets(t *testing.T) {
 		if heavy == 0 {
 			t.Errorf("%s: no heavy day", p.name)
 		}
+	}
+}
+
+// The hours said are the hours in the week: a lifter with ten hours was told
+// "10.0 hours" over a week that held five and a half.
+func TestTheFirstWeekSaysTheHoursItHolds(t *testing.T) {
+	for _, hours := range []float64{3, 5, 10, 13} {
+		for _, exp := range []string{"new", "recreational", "experienced", "competitive"} {
+			for _, sport := range []string{"strength", "run", "bike"} {
+				prof := map[string]any{"experience": exp, "typical_weekly_hours": hours,
+					"last_4_weeks":  map[string]any{"hours_per_week": hours, "minutes_per_week_by_sport": map[string]int{sport: int(hours * 60)}},
+					"last_12_weeks": map[string]any{"minutes_per_week_by_sport": map[string]int{sport: int(hours * 60)}}}
+				turn := onboard(t, prof, map[string]string{"focus": "General fitness"})
+				held := sessionHours(turn.Sessions)
+				said := fmt.Sprintf("%.1f hours", held)
+				if !strings.HasPrefix(turn.PlanSummary, said) || !strings.Contains(turn.Reply, said) {
+					t.Errorf("%s %s with %g hours: the week holds %s; summary %q, reply %q", exp, sport, hours, said, turn.PlanSummary, turn.Reply)
+				}
+				if held < hours*0.85 && strings.Contains(turn.Reply, "close to your recent") {
+					t.Errorf("%s %s: %.1f hours called close to %g", exp, sport, held, hours)
+				}
+			}
+		}
+	}
+}
+
+func TestAChosenFocusLeadsTheFirstWeekAndIsKept(t *testing.T) {
+	for answer, want := range map[string]struct{ sport, style string }{
+		"Building muscle":  {"strength", StrengthMuscle},
+		"Getting stronger": {"strength", StrengthMax},
+		"Cycling":          {"bike", ""},
+	} {
+		// With no history, and with a history of something else.
+		for _, hist := range []map[string]int{nil, {"run": 240}} {
+			prof := map[string]any{"experience": "recreational", "typical_weekly_hours": 5.0,
+				"last_4_weeks":  map[string]any{"hours_per_week": 0.0, "minutes_per_week_by_sport": hist},
+				"last_12_weeks": map[string]any{"minutes_per_week_by_sport": hist}}
+			turn := onboard(t, prof, map[string]string{"focus": answer})
+			if got := leadingSport(turn.Sessions); got != want.sport {
+				t.Errorf("%s with history %v: led by %s", answer, hist, got)
+			}
+			p := turn.Preferences
+			if p == nil || p.StrengthStyle != want.style || p.SportWeights[want.sport] != 3 || p.Normalize() != nil {
+				t.Errorf("%s: preferences %+v", answer, p)
+			}
+		}
+	}
+	// Said about something to work around, it is not the focus.
+	prof := map[string]any{"experience": "recreational", "typical_weekly_hours": 5.0}
+	turn := onboard(t, prof, map[string]string{"focus": "General fitness", "concerns": "My lifting is weak"})
+	if turn.Preferences != nil || leadingSport(turn.Sessions) != "run" {
+		t.Errorf("a concern became the focus: %+v, led by %s", turn.Preferences, leadingSport(turn.Sessions))
+	}
+}
+
+func TestARaceOrAHuntStillDecidesTheWeekWhenThereIsAMeetToo(t *testing.T) {
+	prof := map[string]any{"experience": "recreational", "typical_weekly_hours": 6.0,
+		"events":       []map[string]any{{"name": "Meet", "kind": "strength"}, {"name": "Elk", "kind": "hunt"}},
+		"last_4_weeks": map[string]any{"minutes_per_week_by_sport": map[string]int{"run": 200}}}
+	if got := leadingSport(onboard(t, prof, nil).Sessions); got != "run" {
+		t.Errorf("led by %s; the hunt's most trained sport is running", got)
+	}
+}
+
+// Muscle and a one-rep max are different work: the same 55 minutes.
+func TestLiftingForMuscleAndForAMaxAreDifferentSets(t *testing.T) {
+	sets := func(style, intensity, phase string, recovery bool) []StrengthBlock {
+		b := WeekBrief{Units: "imperial", Phase: phase, Recovery: recovery, Preferences: &PlanPreferences{StrengthStyle: style},
+			Performance: map[string]any{"strength_1rm": []map[string]any{
+				{"lift": "Back squat", "one_rm_lb": 300.0}, {"lift": "Bench press", "one_rm_lb": 200.0}}}}
+		blocks := strengthBlocks(b, PlannedSession{Sport: "strength", DurationMin: 60, Intensity: intensity,
+			Key: intensity == "hard", Date: "2027-01-04"})
+		if len(blocks) == 0 {
+			t.Fatalf("%s %s: no sets", style, intensity)
+		}
+		return blocks
+	}
+	first := func(bs []StrengthBlock) BlockExercise { return bs[0].Exercises[0] }
+	for _, phase := range []string{"base", "build", "peak"} {
+		muscle, most := first(sets(StrengthMuscle, "hard", phase, false)), first(sets(StrengthMax, "hard", phase, false))
+		if muscle.Reps != "8" || muscle.Share >= most.Share || most.Reps >= "6" {
+			t.Errorf("%s heavy day: muscle %+v, max %+v", phase, muscle, most)
+		}
+	}
+	m, s := sets(StrengthMuscle, "moderate", "build", false), sets(StrengthMax, "moderate", "build", false)
+	if first(m).Reps != "10" || first(s).Reps != "5" || s[0].RestS <= m[0].RestS {
+		t.Errorf("full body: muscle %+v, max %+v", m[0], s[0])
+	}
+	// At heavyShare a made session raises the working max, so an easy day must
+	// not get there, whatever the rounding to 5 lb does.
+	for _, style := range []string{"", StrengthMuscle, StrengthMax} {
+		for _, e := range sets(style, "moderate", "build", false)[0].Exercises {
+			if e.Share >= heavyShare*0.97 {
+				t.Errorf("%q: %s at %.0f%% on a support day would raise the max", style, e.Name, e.Share*100)
+			}
+		}
+	}
+	// Neither chosen is what everyone had before.
+	plain := sets("", "moderate", "build", false)
+	if first(plain).Reps != "8" || plain[0].RestS != 90 || plain[0].Note != "Stop 3 reps short of failure." {
+		t.Errorf("the usual sets changed: %+v", plain[0])
+	}
+	for _, style := range []string{"", StrengthMuscle, StrengthMax} {
+		for _, e := range sets(style, "moderate", "build", true)[0].Exercises {
+			if e.Share > 0.6 {
+				t.Errorf("%q: a recovery week at %.0f%%", style, e.Share*100)
+			}
+		}
+	}
+}
+
+func TestAStrengthStyleThatDoesNotExistIsRefusedByName(t *testing.T) {
+	p := PlanPreferences{StrengthStyle: "huge"}
+	if err := p.Normalize(); err == nil || !strings.HasPrefix(err.Error(), "strength_style:") {
+		t.Errorf("got %v", err)
 	}
 }
