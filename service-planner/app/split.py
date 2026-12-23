@@ -194,12 +194,16 @@ unless they say. `hard` is true for intervals or other hard work. `indoors` is \
 true when they want it inside. `instead_of` is 0: what they ask for is an \
 addition, even on a day that already has that sport, and the app fits the other \
 sessions round it. Only when they say to swap or replace a planned session, or to \
-do this instead of it, is `instead_of` that session's `n`. If they give a rough time, \
+do this instead of it, is `instead_of` that session's `n`. The app writes any \
+session you add, so you can always make a new one: "recreate today's swim", "redo \
+it" or "if I delete it, can you make a new one?" is an `add` of the same sport on \
+the same date with `instead_of` its `n`, and nothing in `remove`. If they give a rough time, \
 such as early in the week, choose a day that fits; they see it before it is made.
 - `keep_rest`: true only when they want the other sessions left as they are.
 - `change_workouts`: the `n` of sessions where what is done should change, with \
 the day and length left alone: another exercise, another kind of interval or \
-ride, a workout from the library, or no access to some equipment. "Swap the \
+ride, a workout from the library, a session written out another way (a swim \
+as sets and repeats), or no access to some equipment. "Swap the \
 squats for lunges" is every session whose `exercises` include squats; "no \
 barbell this week" is every strength session that uses one. Never for a test: \
 that is `add`.
@@ -216,7 +220,7 @@ answer in one or two plain sentences, from what you know of training and the \
 week shown. If they name an exercise or a session that the week does not \
 have, change nothing for it and say here that it is not in the week. Never say \
 here that you will change or have changed something: only the lists change the \
-week. Otherwise "".
+week. Never say you cannot create, add or write a session. Otherwise "".
 
 `volume` follows what they want, not why: extra time, or feeling strong, is \
 `more`; being busy, tired or ill is less.
