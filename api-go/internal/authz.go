@@ -204,6 +204,7 @@ func (a *API) routeTable() []Route {
 		{"", "/api/blocks", Data, a.blocks},
 		{"", "/api/blocks/preview", Data, a.durable("block_preview", blockJobKey, a.previewBlock)},
 		{"", "/api/blocks/restart", Data, a.durable("block_build", blockJobKey, a.restartBlock)},
+		{"PUT", "/api/blocks/intent", Data, a.saveBlockIntent},
 		{"", "/api/fluid", Data, a.fluidIntake},
 		{"", "/api/fluid/manual", Data, a.manualIntake},
 		{"", "/api/fluid/push", Data, a.pushHydration},

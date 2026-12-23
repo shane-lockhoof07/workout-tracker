@@ -25,6 +25,7 @@ type WriteRequest struct {
 	Goals       []map[string]any `json:"goals,omitempty"`
 	Performance map[string]any   `json:"performance,omitempty"`
 	Notes       string           `json:"athlete_notes,omitempty"`
+	Intent      string           `json:"block_intent,omitempty"`
 	Request     string           `json:"athlete_request,omitempty"`
 	LastWeek    []string         `json:"last_week,omitempty"`
 	References  []map[string]any `json:"reference_workouts,omitempty"`
@@ -146,7 +147,8 @@ func applyWritten(b WeekBrief, s *PlannedSession, w WrittenSession) bool {
 
 func writeRequest(b WeekBrief, sessions []PlannedSession, idx []int) WriteRequest {
 	r := WriteRequest{Phase: b.Phase, Focus: b.Focus, Recovery: b.Recovery, Experience: b.Experience,
-		Units: b.Units, Goals: b.Goals, Request: b.AthleteRequest, References: b.ReferenceWorkouts}
+		Units: b.Units, Goals: b.Goals, Intent: b.BlockIntent, Request: b.AthleteRequest,
+		References: b.ReferenceWorkouts}
 	if b.Preferences != nil {
 		r.Notes = b.Preferences.Notes
 	}
@@ -217,6 +219,7 @@ type ChooseRequest struct {
 	Experience string           `json:"experience,omitempty"`
 	Goals      []map[string]any `json:"goals,omitempty"`
 	Notes      string           `json:"athlete_notes,omitempty"`
+	Intent     string           `json:"block_intent,omitempty"`
 	Request    string           `json:"athlete_request,omitempty"`
 	LastWeek   []string         `json:"last_week,omitempty"`
 	// Lifts is how each lift is going, from the logged sets.
@@ -259,7 +262,7 @@ type RepickRequest struct {
 func (a *API) ChooseWorkouts(b WeekBrief, sessions []PlannedSession, idx []int) (float64, error) {
 	wr := writeRequest(b, sessions, idx)
 	req := ChooseRequest{Goal: wr.Goal, Phase: wr.Phase, Focus: wr.Focus, Recovery: wr.Recovery,
-		Experience: wr.Experience, Goals: wr.Goals, Notes: wr.Notes, Request: wr.Request, LastWeek: wr.LastWeek}
+		Experience: wr.Experience, Goals: wr.Goals, Notes: wr.Notes, Intent: wr.Intent, Request: wr.Request, LastWeek: wr.LastWeek}
 	var at []int // numbered from 1, as in WriteSessions
 	for _, sl := range wr.Sessions {
 		if menu := menuFor(b, sessions[sl.N-1]); len(menu) > 0 {

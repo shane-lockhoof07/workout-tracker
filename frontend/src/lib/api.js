@@ -225,9 +225,10 @@ export const api = {
     http.post('/plan/week',
       { week_start: weekStart, mode: 'read', context, proposal, answers },
       { params: withUser() }).then(r => r.data),
-  startPreviewBlock: (eventId, peakHours) =>
+  // `intent` is what the athlete wants the plan to do, in their own words.
+  startPreviewBlock: (eventId, peakHours, intent) =>
     startJob('get', '/blocks/preview', null,
-      { event_id: eventId, peak_hours: peakHours }),
+      { event_id: eventId, peak_hours: peakHours, intent: intent || undefined }),
   startAssessment: () => startJob('post', '/assessment/run'),
   // Approving rewrites weeks (model calls), so it runs as a durable job;
   // dismissing is instant.
@@ -365,6 +366,9 @@ export const api = {
     http.post('/blocks/restart',
       { event_id: String(eventId ?? ''), peak_hours: peakHours, reason, block },
       { params: withUser() }).then(r => r.data),
+  // Changes what the active plan is for, without replacing the plan.
+  saveBlockIntent: (intent) =>
+    http.put('/blocks/intent', { intent }, { params: withUser() }).then(r => r.data),
   onboardingComplete: (sessions, summary, block) =>
     http.post('/onboarding/complete', { sessions, summary, block },
       { params: withUser() }).then(r => r.data),

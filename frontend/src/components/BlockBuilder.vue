@@ -39,6 +39,12 @@ const open = computed({
 const SEASON = ''
 const eventId = ref(null)
 const peakHours = ref(null)
+// What the athlete wants the plan to do, in their own words: "get much
+// faster on the bike". Dates and priorities decide the plan's shape; this
+// is the only place to say what matters most inside it. It goes to the
+// design and to every week written in the plan.
+const intent = ref('')
+const MAX_INTENT = 1000
 const reason = ref('')
 const preview = ref(null)
 const fillCost = ref(null)
@@ -80,6 +86,8 @@ const jobUser = ref(null)
 // block, but only redesigned when asked — every keystroke in the field used
 // to start a new model call.
 const previewedPeak = ref(null)
+// Likewise the words it was designed for.
+const previewedIntent = ref('')
 let waiting = null
 
 // The plan check's recommended peak for this athlete and race: what the
@@ -89,7 +97,12 @@ const recommendedPeak = ref(null)
 const candidate = computed(() => (preview.value ? { block: preview.value } : null))
 
 const RESUME_WITHIN_MS = 24 * 3600 * 1000
-const jobKey = () => `${eventId.value ?? ''}|${peakHours.value || ''}`
+// Mirrors blockJobKey in jobs.go: the words are left out when there are none.
+const cleanIntent = () => intent.value.trim()
+const jobKey = () => {
+  const base = `${eventId.value ?? ''}|${peakHours.value || ''}`
+  return cleanIntent() ? `${base}|${cleanIntent()}` : base
+}
 
 watch(open, (v) => {
   if (!v) {
@@ -101,6 +114,9 @@ watch(open, (v) => {
   reason.value = ''
   peakHours.value = null
   previewedPeak.value = null
+  // Replacing a plan keeps what the athlete said they wanted from it.
+  intent.value = props.activeBlock?.intent || ''
+  previewedIntent.value = ''
   recommendedPeak.value = null
   api.planAudit().then(a => { recommendedPeak.value = a?.recommended_peak_hours || null }).catch(() => {})
   eventId.value = hasTarget.value ? SEASON : null
@@ -110,7 +126,9 @@ watch(open, (v) => {
 watch(eventId, (v, old) => { if (open.value && v != null && old != null) load() })
 
 const peakChanged = computed(() =>
-  !!preview.value && (peakHours.value || null) !== (previewedPeak.value || null))
+  !!preview.value && ((peakHours.value || null) !== (previewedPeak.value || null) ||
+    cleanIntent() !== previewedIntent.value))
+const intentTooLong = computed(() => intent.value.length > MAX_INTENT)
 
 // Show the preview for the current event and peak: an earlier one if it is
 // still fresh and unused, otherwise design a new one.
@@ -123,7 +141,8 @@ async function load() {
     const fresh = prior && !prior.acknowledged &&
       Date.now() - new Date(prior.created_at).getTime() < RESUME_WITHIN_MS &&
       (prior.status === 'running' || prior.status === 'done')
-    await follow(fresh ? prior : await api.startPreviewBlock(eventId.value, peakHours.value || undefined))
+    await follow(fresh ? prior : await api.startPreviewBlock(eventId.value, peakHours.value || undefined,
+      cleanIntent()))
   } catch (e) {
     error.value = e.response?.data?.error || 'Could not build a preview.'
     loading.value = false
@@ -134,6 +153,7 @@ async function follow(job) {
   jobId.value = job.id
   jobUser.value = job.user_id
   const peak = peakHours.value || null
+  const words = cleanIntent()
   loading.value = true
   waiting?.abort()
   const ctl = new AbortController()
@@ -144,6 +164,7 @@ async function follow(job) {
     preview.value = res.block || res
     fillCost.value = res.estimated_fill_cost_usd ?? null
     previewedPeak.value = peak
+    previewedIntent.value = words
   } catch (e) {
     if (e.name === 'AbortError') return
     error.value = e.response?.data?.error || 'Could not build a preview.'
@@ -261,11 +282,24 @@ const peakWeek = computed(() => {
             </template>
           </p>
 
+          <v-textarea
+            v-model="intent" label="What should this plan focus on? (optional)"
+            placeholder="e.g. get much faster on the bike for the triathlons"
+            rows="2" auto-grow density="compact" variant="outlined"
+            :counter="MAX_INTENT" :error="intentTooLong" class="mb-1"
+          />
+          <p class="text-caption text-disabled mb-4">
+            In your own words. The plan is designed around it, and every week
+            written in the plan is told it. You can change it later without
+            replacing the plan.
+          </p>
+
           <v-btn
             v-if="peakChanged && !loading"
             size="small" variant="tonal" class="mb-3" prepend-icon="mdi-refresh"
+            :disabled="intentTooLong"
             @click="load"
-          >Redesign for {{ peakHours || 'automatic' }} peak hours</v-btn>
+          >Redesign the plan</v-btn>
 
           <div v-if="loading" class="d-flex flex-column align-center py-6 ga-2">
             <v-progress-circular indeterminate size="28" />

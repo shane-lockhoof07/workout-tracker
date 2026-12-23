@@ -3,7 +3,9 @@ package internal
 import (
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // Training blocks.
@@ -48,6 +50,13 @@ type TrainingBlock struct {
 	Status    string  `json:"status"` // active | superseded | complete
 	CreatedAt string  `json:"created_at"`
 	Note      string  `json:"note,omitempty"`
+	// Intent is what the athlete wants this plan to do, in their own words:
+	// "get much faster on the bike for the triathlons". Dates and priorities
+	// decide the shape of a block, but not what the athlete most wants out
+	// of it, and the only way to say that used to be regenerating weeks or
+	// setting a harder target time. It goes to the block design and to every
+	// week written inside the block (block_intent in the briefs).
+	Intent string `json:"intent,omitempty"`
 
 	// Provenance. A block designed by a model and one produced by the
 	// built-in periodisation are different artefacts, and the difference
@@ -75,6 +84,22 @@ type TrainingBlock struct {
 	// Progress is the prediction against the results so far. Computed when
 	// blocks are read, never stored.
 	Progress *BlockProgress `json:"progress,omitempty"`
+}
+
+// maxBlockIntent bounds the plan's intent, like the preference notes: it
+// goes into every week's brief.
+const maxBlockIntent = 1000
+
+// cleanBlockIntent tidies the athlete's words for a plan and checks their
+// length. Nothing else in the app writes this field, so the bound refuses
+// only text typed past the counter the form shows. Counted in characters,
+// as the form counts them, so accented text is not refused short of it.
+func cleanBlockIntent(s string) (string, error) {
+	s = strings.TrimSpace(s)
+	if utf8.RuneCountInString(s) > maxBlockIntent {
+		return "", fmt.Errorf("intent: keep it to %d characters or fewer — it goes into every week's plan request", maxBlockIntent)
+	}
+	return s, nil
 }
 
 // BlockWeek is one week's intent — volume and emphasis, not sessions. The
@@ -236,6 +261,11 @@ func (a *API) acceptPreviewedBlock(uid int, b TrainingBlock) (TrainingBlock, err
 			user = u
 		}
 	}
+	intent, err := cleanBlockIntent(b.Intent)
+	if err != nil {
+		return b, err
+	}
+	b.Intent = intent
 	b.ID = 0
 	b.UserID = uid
 	b.Progress = nil
@@ -278,5 +308,5 @@ func (a *API) BuildBlockFor(uid, eventID int) (TrainingBlock, error) {
 	saved := a.Planner
 	a.Planner = nil
 	defer func() { a.Planner = saved }()
-	return a.buildBlockFor(NewCall(uid), strconv.Itoa(eventID), "")
+	return a.buildBlockFor(NewCall(uid), strconv.Itoa(eventID), "", "")
 }
