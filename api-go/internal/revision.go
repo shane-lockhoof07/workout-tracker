@@ -532,7 +532,7 @@ func RecentDisciplineHours(acts []Activity, disciplines []string,
 	mins := 0
 	for _, a := range acts {
 		d := LocalDate(a.StartTime)
-		if d < from || d >= to {
+		if d < from || d >= to || a.Sport == sportWalk {
 			continue
 		}
 		if len(want) > 0 && !want[a.Sport] {
@@ -544,7 +544,7 @@ func RecentDisciplineHours(acts []Activity, disciplines []string,
 }
 
 // otherSportCredit is how much of an hour of non-plan training — hiking,
-// walking, rucking — counts toward a triathlete's starting volume. Half: it
+// rucking, hunting — counts toward a triathlete's starting volume. Half: it
 // builds the aerobic base and the tendons a build ramps from, but it is not
 // swimming, riding or running.
 const otherSportCredit = 0.5
@@ -552,6 +552,8 @@ const otherSportCredit = 0.5
 // TrainingBaselineHours is the weekly volume a new block should build from:
 // the plan's own disciplines in full, everything else at half credit,
 // averaged over the four complete weeks before weekStart.
+//
+// Walks do not count at all; they came in as hikes when this was written.
 //
 // Counting walking in full started a 70.3 block from ten hours of "training"
 // that was four hours of swim, bike and run. Counting it not at all started
@@ -573,7 +575,7 @@ func TrainingBaselineHours(acts []Activity, disciplines []string,
 	mins := 0.0
 	for _, a := range acts {
 		d := LocalDate(a.StartTime)
-		if d < from || d >= to {
+		if d < from || d >= to || a.Sport == sportWalk {
 			continue
 		}
 		m := float64(a.DurationS / 60)

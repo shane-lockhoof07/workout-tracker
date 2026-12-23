@@ -318,3 +318,34 @@ func TestFeedbackGivenAfterFridaysDraftIsReadOnSaturday(t *testing.T) {
 	}
 	keep(t, a, "nothing has changed")
 }
+
+// Looked up by the wrong name, the load was always zero and this never fired.
+func TestALoadSpikeEasesTheNextWeek(t *testing.T) {
+	a, store, _ := keptApp(t)
+	var acts []internal.Activity
+	for d := 1; d <= 60; d++ {
+		mins := 40
+		if d <= 7 {
+			mins = 150
+		}
+		v := internal.ScoreVectors("bike", "moderate", mins, 0, 80, 0)
+		acts = append(acts, internal.Activity{ID: 7000 + d, UserID: 1, Sport: "bike", DurationS: mins * 60,
+			Intensity: "moderate", StartTime: friday.AddDate(0, 0, -d), Vectors: v, Contrib: internal.ScoreContrib("bike", v)})
+	}
+	store.SetActivities(1, acts)
+	hours := activeWeek(store).Hours
+	keep(t, a, "wrote next week")
+	if got := activeWeek(store); got.Hours >= hours {
+		t.Errorf("a week far above normal left the next one at %.1fh", got.Hours)
+	}
+}
+
+func TestWalksDoNotHideAMissedWeek(t *testing.T) {
+	session := internal.PlannedSession{ID: 1, Sport: "run", Date: "2026-12-08", DurationMin: 60, Status: "missed"}
+	walk := internal.Activity{ID: 2, Sport: "walk", DurationS: 5 * 3600, StartTime: friday.AddDate(0, 0, -2),
+		Vectors: internal.Vectors{AerobicLoad: 30}}
+	c := internal.ComputeCompliance("2026-12-06", []internal.PlannedSession{session}, []internal.Activity{walk})
+	if c.ActualMinutes != 0 || c.Unplanned != 0 || c.ActualLoad.AerobicLoad != 30 {
+		t.Errorf("%+v", c)
+	}
+}

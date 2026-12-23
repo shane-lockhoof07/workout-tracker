@@ -28,17 +28,20 @@ FIT_SPORT_MAP = {
     "indoor_cycling": "bike", "virtual_activity": "bike",
     "swimming": "swim", "lap_swimming": "swim", "open_water_swimming": "swim",
     "training": "strength", "strength_training": "strength", "fitness_equipment": "strength",
-    "hiking": "hike", "walking": "hike", "mountaineering": "hike",
+    "hiking": "hike", "mountaineering": "hike", "rucking": "ruck",
+    "walking": "walk", "indoor_walking": "walk", "casual_walking": "walk", "speed_walking": "walk",
     "hunting": "hunt",
 }
 
 
-def parse_fit(data: bytes) -> dict[str, Any] | None:
-    """Pull the session summary out of a .fit file.
+def parse_fit(data: bytes) -> list[dict[str, Any]]:
+    """Pull the session summaries out of a .fit file.
 
-    Only the `session` message is read — that carries the totals. The per-record
-    stream is far larger and nothing in the load model needs it.
+    Only the `session` messages are read — they carry the totals. The per-record
+    stream is far larger and nothing in the load model needs it. A triathlon has
+    a session for each leg, and one for each transition, which is left out.
     """
+    out: list[dict[str, Any]] = []
     try:
         with fitdecode.FitReader(io.BytesIO(data)) as fit:
             for frame in fit:
@@ -57,8 +60,10 @@ def parse_fit(data: bytes) -> dict[str, Any] | None:
                 sport = (val("sport") or "").lower()
                 sub = (val("sub_sport") or "").lower()
                 duration = val("total_timer_time") or val("total_elapsed_time") or 0
+                if "transition" in (sport, sub):
+                    continue
 
-                return {
+                out.append({
                     "start_time": start.isoformat() if isinstance(start, datetime) else None,
                     "sport": FIT_SPORT_MAP.get(sub) or FIT_SPORT_MAP.get(sport, "other"),
                     "sub_sport": sub or sport,
@@ -71,10 +76,10 @@ def parse_fit(data: bytes) -> dict[str, Any] | None:
                     "calories": val("total_calories"),
                     "name": (val("event") or sport or "Activity").replace("_", " ").title(),
                     "source": "fit",
-                }
+                })
     except Exception as e:  # noqa: BLE001
         log.warning("could not parse .fit: %s", e)
-    return None
+    return out
 
 
 # Garmin's CSV export uses display headers, and they vary by locale and by
@@ -90,7 +95,8 @@ CSV_SPORT_MAP = {
     "running": "run", "trail running": "run", "treadmill running": "run",
     "cycling": "bike", "road cycling": "bike", "mountain biking": "bike",
     "indoor cycling": "bike", "pool swim": "swim", "open water swimming": "swim",
-    "strength training": "strength", "hiking": "hike", "walking": "hike",
+    "strength training": "strength", "hiking": "hike", "walking": "walk",
+    "rucking": "ruck",
 }
 
 
@@ -226,7 +232,7 @@ def parse_archive(data: bytes) -> dict[str, Any]:
             if lower.endswith((".fit", ".fit.gz")):
                 parsed = parse_fit(raw)
                 if parsed:
-                    activities.append(parsed)
+                    activities.extend(parsed)
                     fit_count += 1
                 else:
                     failed += 1

@@ -24,7 +24,7 @@ const filterSport = ref('all')
 const search = ref('')
 
 const SPORT_ITEMS = Object.keys(SPORTS)
-  .filter(k => k !== 'hunt')
+  .filter(k => k !== 'hunt' && k !== 'walk')
   .map(k => ({ value: k, title: SPORTS[k].label }))
 const INTENSITIES = ['easy', 'moderate', 'hard', 'max']
 const PHASES = ['base', 'build', 'peak', 'taper', 'recovery', 'maintenance']

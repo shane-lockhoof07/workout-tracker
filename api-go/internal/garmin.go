@@ -34,6 +34,9 @@ type GarminActivity struct {
 	Intensity        string          `json:"intensity"`
 	StrengthSets     []GarminSet     `json:"strength_sets,omitempty"`
 	Raw              json.RawMessage `json:"raw,omitempty"`
+
+	// Legs are the swim, ride and run of a race the watch recorded as one.
+	Legs []GarminActivity `json:"legs,omitempty"`
 }
 
 type GarminSet struct {
@@ -250,6 +253,48 @@ func (g *GarminClient) Logout(userID int) (map[string]any, error) {
 	return out, nil
 }
 
+// withLegs lists every race's legs after it, as activities of their own.
+func withLegs(incoming []GarminActivity) []GarminActivity {
+	out := make([]GarminActivity, 0, len(incoming))
+	for _, ga := range incoming {
+		out = append(out, ga)
+		out = append(out, ga.Legs...)
+	}
+	return out
+}
+
+// archiveSplitRaces archives each race whose legs have just been stored, so
+// its hours are not counted twice. The legs are what the load model can use:
+// the whole is six hours of no sport in particular. It stays on record, and
+// this happens only when a leg is new, so an athlete who brings the whole
+// back and archives the legs instead keeps it that way.
+func archiveSplitRaces(acts []Activity, incoming []GarminActivity, had map[int64]bool) {
+	split := map[int64]bool{}
+	for _, ga := range incoming {
+		for _, leg := range ga.Legs {
+			if ga.GarminActivityID != 0 && !had[leg.GarminActivityID] {
+				split[ga.GarminActivityID] = true
+			}
+		}
+	}
+	for i := range acts {
+		if split[acts[i].GarminActivityID] {
+			acts[i].Archived = true
+		}
+	}
+}
+
+// garminIDs is the set of Garmin ids already stored.
+func garminIDs(acts []Activity) map[int64]bool {
+	out := map[int64]bool{}
+	for _, a := range acts {
+		if a.GarminActivityID != 0 {
+			out[a.GarminActivityID] = true
+		}
+	}
+	return out
+}
+
 // ConvertActivity turns an ingested Garmin activity into the app's own, scoring
 // it through the same load model everything else uses.
 func ConvertActivity(ga GarminActivity, userID int, refs AthleteRefs) (Activity, error) {
@@ -259,6 +304,10 @@ func ConvertActivity(ga GarminActivity, userID int, refs AthleteRefs) (Activity,
 	if err != nil {
 		// Some endpoints return a space separator instead.
 		start, err = time.ParseInLocation("2006-01-02 15:04:05", ga.StartTime, time.Local)
+		if err != nil {
+			// A .fit file holds the instant itself, with its zone.
+			start, err = time.Parse(time.RFC3339, ga.StartTime)
+		}
 		if err != nil {
 			return Activity{}, fmt.Errorf("unparseable start time %q: %w", ga.StartTime, err)
 		}

@@ -291,6 +291,10 @@ polls through the day; the weekly readiness assessment runs only after that
 day's sync, so it never judges yesterday's data. A file import (`.fit`, CSV,
 or a full export `.zip`) is the fallback when Garmin's sign-in changes.
 
+A race recorded as one multisport activity is split: `service-garmin` looks up its
+legs (`add_legs`), each is stored as a swim, ride or run of its own, and the whole
+is archived so its hours are not counted twice. Transitions are left out.
+
 **Withings.** `service-garmin` also reads body weight from Withings scales
 (`app/withings.py`), since it is the service with internet access and the token
 volume. Its client secret and tokens stay there. Weights are read after each

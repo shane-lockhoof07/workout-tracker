@@ -57,9 +57,15 @@ SPORT_MAP = {
     "strength_training": "strength", "indoor_cardio": "strength",
     "hiit": "strength", "pilates": "strength", "yoga": "strength",
     "hiking": "hike", "mountaineering": "hike", "backcountry_skiing": "hike",
-    "walking": "hike", "indoor_walking": "hike",
+    # A walk is not a hike. Most are the dog or the shops, and scored as hikes
+    # they put more load on the legs than all the running did.
+    "walking": "walk", "indoor_walking": "walk", "casual_walking": "walk",
+    "speed_walking": "walk",
     "rucking": "ruck",
 }
+
+# Activities made of others, one after the next: a triathlon, a brick.
+MULTISPORT_TYPES = {"multi_sport", "multisport", "triathlon", "duathlon"}
 
 
 @dataclass
@@ -85,6 +91,9 @@ class GarminClient:
         self.state = SyncState()
         self.api: Garmin | None = None
         self.username: str | None = None
+        # Races already split into legs: activity id -> legs. The sync reads the
+        # same recent activities every hour, and a race does not change.
+        self._legs: dict[int, list[dict[str, Any]]] = {}
         # A login paused waiting for an MFA code: (api, client_state).
         self._pending: tuple[Garmin, Any] | None = None
 
@@ -395,6 +404,63 @@ class GarminClient:
             })
         return out
 
+    def add_legs(self, activity: dict[str, Any]) -> dict[str, Any]:
+        """Give a multisport activity its legs, each shaped like an activity.
+
+        Garmin lists a triathlon as one activity of type multi_sport and names
+        its parts only in the activity's own record. Without them a race is
+        six hours of "other": no swim, no ride, no run. Transitions are left
+        out, being neither training nor a sport; the gap between two legs'
+        times still shows how long they took.
+
+        A failure leaves the activity whole, and the next sync tries again.
+        """
+        aid = activity.get("garmin_activity_id")
+        if activity.get("sub_sport") not in MULTISPORT_TYPES or not aid:
+            return activity
+        if aid not in self._legs:
+            try:
+                parent = self._call(self.api.get_activity, aid) or {}
+                meta = parent.get("metadataDTO") or {}
+                ids = meta.get("childIds") or []
+                if not ids:
+                    log.warning("multisport activity %s names no legs: metadata has %s",
+                                aid, sorted(meta))
+                    return activity
+                children = [self._call(self.api.get_activity, i) or {} for i in ids]
+            except Exception as e:  # noqa: BLE001
+                log.warning("could not read the legs of activity %s: %s", aid, e)
+                return activity
+            self._legs[aid] = [leg for c in children if (leg := self._leg(c))]
+        if self._legs[aid]:
+            activity["legs"] = self._legs[aid]
+        return activity
+
+    @staticmethod
+    def _leg(child: dict[str, Any]) -> dict[str, Any] | None:
+        """One leg, or None for a transition or a leg with no start or length.
+
+        A single activity's record keeps its totals under summaryDTO and
+        spells some of them differently from the list.
+        """
+        s = child.get("summaryDTO") or {}
+        kind = child.get("activityTypeDTO") or child.get("activityType") or {}
+        if "transition" in (kind.get("typeKey") or "").lower():
+            return None
+        if not child.get("activityId") or not s.get("startTimeLocal") or not s.get("duration"):
+            return None
+        leg = GarminClient._normalise_activity({
+            **s,
+            "activityId": child["activityId"],
+            "activityName": child.get("activityName"),
+            "activityType": kind,
+            "avgPower": s.get("averagePower"),
+            "normPower": s.get("normalizedPower"),
+        })
+        # This endpoint writes tenths of a second, which the list does not.
+        leg["start_time"] = str(leg["start_time"]).split(".")[0]
+        return leg
+
     def backfill(self, years: int = 3) -> Iterator[dict[str, Any]]:
         """Walk backwards through history, yielding activities as they arrive.
 
@@ -416,7 +482,7 @@ class GarminClient:
                 for a in batch:
                     self.state.fetched += 1
                     self.state.oldest_seen = (a.get("start_time") or "")[:10]
-                    yield a
+                    yield self.add_legs(a)
                 chunk_end = chunk_start - timedelta(days=1)
         except Exception as e:  # noqa: BLE001
             self.state.error = str(e)

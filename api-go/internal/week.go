@@ -1081,7 +1081,9 @@ func summariseVolumeTrend(acts []Activity, weekStart string, weeks int) []map[st
 		}
 		ws, _ := WeekBounds(d)
 		key := ws.Format("2006-01-02")
-		mins[key] += a.DurationS / 60
+		if a.Sport != sportWalk { // listed below, but not training hours
+			mins[key] += a.DurationS / 60
+		}
 		if byDisc[key] == nil {
 			byDisc[key] = map[string]int{}
 		}

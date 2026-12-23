@@ -253,6 +253,7 @@ def activities(user_id: int, days: int = 30, limit: int = 100) -> dict[str, Any]
             sets = client.strength_sets(a["garmin_activity_id"])
             if sets:
                 a["strength_sets"] = sets
+        client.add_legs(a)
     return {"activities": out, "count": len(out)}
 
 
@@ -346,11 +347,11 @@ async def import_file(file: UploadFile = File(...)) -> dict[str, Any]:
         rows = importer.parse_csv(data)
         result = {"activities": rows, "csv_rows": len(rows), "fit_files": 0, "failed": 0}
     elif name.endswith(".fit"):
-        one = importer.parse_fit(data)
+        found = importer.parse_fit(data)
         result = {
-            "activities": [one] if one else [],
-            "fit_files": 1 if one else 0, "csv_rows": 0,
-            "failed": 0 if one else 1,
+            "activities": found,
+            "fit_files": 1 if found else 0, "csv_rows": 0,
+            "failed": 0 if found else 1,
         }
     else:
         raise HTTPException(400, "expected a .fit, .csv, or .zip file")

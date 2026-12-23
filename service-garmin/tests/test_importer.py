@@ -54,3 +54,29 @@ def test_zip_archive_is_walked():
     result = importer.parse_archive(buf.getvalue())
     assert result["csv_rows"] == 2
     assert len(result["activities"]) == 2
+
+
+def test_a_triathlon_file_gives_each_leg_and_no_transitions(monkeypatch):
+    from datetime import datetime, timezone
+
+    class Msg:
+        name = "session"
+
+        def __init__(self, sport, hour, secs):
+            self.f = {"sport": sport, "start_time": datetime(2026, 10, 4, hour, tzinfo=timezone.utc),
+                      "total_timer_time": secs}
+
+        def get_value(self, k):
+            return self.f[k]
+
+    frames = [Msg("swimming", 13, 2100), Msg("transition", 14, 240), Msg("cycling", 15, 10200),
+              Msg("running", 18, 7200)]
+
+    class Reader:
+        def __init__(self, _): pass
+        def __enter__(self): return iter(frames)
+        def __exit__(self, *_): return False
+
+    monkeypatch.setattr(importer.fitdecode, "FitReader", Reader)
+    monkeypatch.setattr(importer.fitdecode, "FitDataMessage", Msg)
+    assert [a["sport"] for a in importer.parse_fit(b"x")] == ["swim", "bike", "run"]

@@ -170,7 +170,7 @@ async function toggleArchived() {
 }
 
 const sportOptions = Object.keys(SPORTS)
-  .filter(k => k !== 'other')
+  .filter(k => k !== 'other' && k !== 'walk')
   .map(k => ({ value: k, title: SPORTS[k].label }))
 </script>
 

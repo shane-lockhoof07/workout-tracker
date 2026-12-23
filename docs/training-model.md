@@ -101,6 +101,11 @@ its label. A few representative values:
 | Threshold bike | 0.45 | 1.00 | 0.20 | 0.35 | Shared central adaptation at high intensity |
 | Swim | 0.10 | 0.15 | 1.00 | 0.05 | Famously non-transferring |
 
+A walk (a watch's "walking", as against "hiking" or "rucking") adds a little to the
+load, about a third of a hike's aerobic cost and less on the legs, and is not
+training: it is left out of training hours and specificity, and never stands in for
+a planned session.
+
 The principle underneath the numbers: **central adaptations** (cardiac output,
 plasma volume, mitochondrial density, capillarization) transfer well between
 modalities. **Peripheral adaptations** (sport-specific muscle recruitment, gait
