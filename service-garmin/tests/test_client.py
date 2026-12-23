@@ -188,3 +188,70 @@ def test_backfill_records_progress(client):
     assert client.state.fetched == len(got)
     assert client.state.error is None
     assert client.state.running is False, "state must be cleared when finished"
+
+
+# A race as Garmin gives it: one line in the list, and the legs only by id.
+# Written from the documented shape, not captured from an account.
+def _race(client, legs=None):
+    def leg(i, kind, start, secs, metres, **more):
+        return {"activityId": i, "activityName": f"Leg {i}", "activityTypeDTO": {"typeKey": kind},
+                "summaryDTO": {"startTimeLocal": start, "duration": secs, "distance": metres, **more}}
+    records = {
+        900: {"activityId": 900, "metadataDTO": {"childIds": [901, 902, 903, 904, 905] if legs is None else legs}},
+        901: leg(901, "open_water_swimming", "2026-10-04T07:00:00.0", 2100.5, 1900, averageHR=150),
+        902: leg(902, "transition_v2", "2026-10-04T07:35:00.0", 240, 300),
+        903: leg(903, "road_biking", "2026-10-04T07:39:00.0", 10200, 90000, averagePower=185.0),
+        904: leg(904, "transition_v2", "2026-10-04T10:29:00.0", 180, 100),
+        905: leg(905, "running", "2026-10-04T10:32:00.0", 7200, 21100),
+    }
+    client.api.get_activity.side_effect = lambda i: records[i]
+    client.api.get_activities.return_value = [{
+        "activityId": 900, "activityType": {"typeKey": "multi_sport"},
+        "startTimeLocal": "2026-10-04 07:00:00", "duration": 19920}]
+    return client.activities()[0]
+
+
+def test_a_race_comes_with_its_legs_and_without_its_transitions(client):
+    race = client.add_legs(_race(client))
+    assert [(x["sport"], x["garmin_activity_id"]) for x in race["legs"]] == [
+        ("swim", 901), ("bike", 903), ("run", 905)]
+    swim, bike, _ = race["legs"]
+    assert swim["start_time"] == "2026-10-04T07:00:00" and swim["duration_s"] == 2100
+    assert swim["avg_hr"] == 150 and bike["avg_power"] == 185
+
+
+def test_a_race_is_only_looked_up_once(client):
+    race = _race(client)
+    client.add_legs(race)
+    calls = client.api.get_activity.call_count
+    again = client.add_legs(client.activities()[0])
+    assert client.api.get_activity.call_count == calls
+    assert len(again["legs"]) == 3
+
+
+def test_a_race_whose_legs_cannot_be_read_stays_whole_and_is_tried_again(client):
+    race = _race(client)
+    works = client.api.get_activity.side_effect
+    client.api.get_activity.side_effect = RuntimeError("Garmin is down")
+    assert "legs" not in client.add_legs(race)
+    client.api.get_activity.side_effect = works
+    assert len(client.add_legs(race)["legs"]) == 3
+
+
+def test_a_race_that_names_no_legs_stays_whole(client):
+    assert "legs" not in client.add_legs(_race(client, legs=[]))
+
+
+def test_only_races_are_looked_up(client):
+    run = {"garmin_activity_id": 5, "sub_sport": "running"}
+    assert client.add_legs(run) == run
+    client.api.get_activity.assert_not_called()
+
+
+@pytest.mark.parametrize("kind,sport", [
+    ("walking", "walk"), ("indoor_walking", "walk"), ("hiking", "hike"), ("rucking", "ruck")])
+def test_a_walk_a_hike_and_a_ruck_are_told_apart(client, kind, sport):
+    client.api.get_activities.return_value = [{
+        "activityId": 1, "activityType": {"typeKey": kind},
+        "startTimeLocal": "2026-09-01T06:00:00", "duration": 1800}]
+    assert client.activities()[0]["sport"] == sport

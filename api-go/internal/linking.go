@@ -154,7 +154,7 @@ func Reconcile(activities []Activity, sessions []PlannedSession, now time.Time) 
 
 	for ai, a := range activities {
 		// A user's own link is authoritative and never re-decided.
-		if a.LinkSource == "user" || a.Archived {
+		if a.LinkSource == "user" || a.Archived || a.Sport == sportWalk {
 			continue
 		}
 		for si, p := range sessions {
@@ -429,6 +429,9 @@ func ComputeCompliance(weekStart string, sessions []PlannedSession, activities [
 	for _, a := range activities {
 		c.ActualLoad = c.ActualLoad.Add(a.Vectors)
 		mins := a.DurationS / 60
+		if a.Sport == sportWalk { // its load counts above; the time is not training done
+			continue
+		}
 		c.ActualMinutes += mins
 		if c.MinutesBySport == nil {
 			c.MinutesBySport = map[string]int{}

@@ -5,6 +5,7 @@ export const SPORTS = {
   ruck: { color: '#f5a623', icon: 'mdi-bag-personal', label: 'Ruck' },
   strength: { color: '#a78bfa', icon: 'mdi-dumbbell', label: 'Strength' },
   hike: { color: '#84cc16', icon: 'mdi-hiking', label: 'Hike' },
+  walk: { color: '#a3a380', icon: 'mdi-walk', label: 'Walk' },
   hunt: { color: '#f97316', icon: 'mdi-pine-tree', label: 'Hunt' },
   other: { color: '#8b95a7', icon: 'mdi-heart-pulse', label: 'Other' },
 }

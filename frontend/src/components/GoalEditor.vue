@@ -74,7 +74,7 @@ async function remove() {
 const kindItems = Object.entries(GOAL_KINDS).map(([value, v]) => ({ value, title: v.label }))
 const discItems = [
   { value: '', title: 'Not discipline-specific' },
-  ...Object.keys(SPORTS).filter(k => k !== 'other' && k !== 'hunt' && k !== 'hike')
+  ...Object.keys(SPORTS).filter(k => k !== 'other' && k !== 'hunt' && k !== 'hike' && k !== 'walk')
     .map(k => ({ value: k, title: SPORTS[k].label })),
 ]
 // Only events still ahead can anchor a new goal; one already linked to a past

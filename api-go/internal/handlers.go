@@ -962,7 +962,7 @@ func (a *API) readinessRaw(uid int) []EventReadiness {
 	counts := map[string]int{}
 	total := 0
 	for _, act := range acts {
-		if act.StartTime.Before(since) {
+		if act.StartTime.Before(since) || act.Sport == sportWalk {
 			continue
 		}
 		counts[act.Sport]++
@@ -1912,6 +1912,7 @@ func (a *API) syncGarmin(uid, days int) (added, updated, metrics, linked int, er
 	defer unlock()
 	existing := a.S.Activities(uid)
 	phone := a.phoneActivities(uid)
+	had := garminIDs(existing)
 	// Built from the stored activities rather than an in-memory map, so a
 	// restart does not lose the mapping and re-add everything as new. Scoped
 	// to this user by construction.
@@ -1942,7 +1943,7 @@ func (a *API) syncGarmin(uid, days int) (added, updated, metrics, linked int, er
 		bySportTime[activityKey(x.Sport, x.StartTime)] = x.ID
 	}
 
-	for _, ga := range incoming {
+	for _, ga := range withLegs(incoming) {
 		conv, cerr := ConvertActivity(ga, uid, refs)
 		if cerr != nil {
 			continue
@@ -2013,6 +2014,7 @@ func (a *API) syncGarmin(uid, days int) (added, updated, metrics, linked int, er
 		added++
 	}
 
+	archiveSplitRaces(existing, incoming, had)
 	SortActivities(existing)
 	a.S.SetActivities(uid, existing)
 	unlock() // the next call waits on Garmin
@@ -2182,6 +2184,7 @@ func (a *API) garminBackfill(w http.ResponseWriter, r *http.Request) {
 	defer unlock()
 	existing := a.S.Activities(uid)
 	phone := a.phoneActivities(uid)
+	had := garminIDs(existing)
 	seen := map[int64]bool{}
 	// Sport plus start time as well as the id, for the same reason as the
 	// sync path: Garmin does not always return the same id for a session it
@@ -2195,7 +2198,7 @@ func (a *API) garminBackfill(w http.ResponseWriter, r *http.Request) {
 	}
 
 	added, skipped := 0, 0
-	for _, ga := range batch {
+	for _, ga := range withLegs(batch) {
 		if ga.GarminActivityID != 0 && seen[ga.GarminActivityID] {
 			continue
 		}
@@ -2219,6 +2222,7 @@ func (a *API) garminBackfill(w http.ResponseWriter, r *http.Request) {
 		existing = append(existing, conv)
 		added++
 	}
+	archiveSplitRaces(existing, batch, had)
 	SortActivities(existing)
 	a.S.SetActivities(uid, existing)
 	unlock()
@@ -2280,6 +2284,7 @@ func (a *API) garminImport(w http.ResponseWriter, r *http.Request) {
 	refs := a.S.Refs(uid)
 	existing := a.S.Activities(uid)
 	phone := a.phoneActivities(uid)
+	had := garminIDs(existing)
 	byGarmin := map[int64]bool{}
 	for _, x := range existing {
 		if x.GarminActivityID != 0 {
@@ -2295,7 +2300,7 @@ func (a *API) garminImport(w http.ResponseWriter, r *http.Request) {
 	}
 
 	added, dupes, skipped := 0, 0, 0
-	for _, ga := range incoming {
+	for _, ga := range withLegs(incoming) {
 		conv, err := ConvertActivity(ga, uid, refs)
 		if err != nil {
 			skipped++
@@ -2319,6 +2324,7 @@ func (a *API) garminImport(w http.ResponseWriter, r *http.Request) {
 		existing = append(existing, conv)
 		added++
 	}
+	archiveSplitRaces(existing, incoming, had)
 	SortActivities(existing)
 	a.S.SetActivities(uid, existing)
 
@@ -3152,7 +3158,7 @@ func (a *API) trainingProfile(uid int) map[string]any {
 		total := 0
 		var longest int
 		for _, x := range acts {
-			if x.StartTime.Before(since) {
+			if x.StartTime.Before(since) || x.Sport == sportWalk {
 				continue
 			}
 			m := x.DurationS / 60

@@ -39,12 +39,21 @@ var sportProfiles = map[string]sportProfile{
 	"bike": {aerobic: 0.85, neuro: 0.08, structLow: 0.20, structUp: 0.02, metabolic: 0.30},
 	"swim": {aerobic: 0.80, neuro: 0.05, structLow: 0.05, structUp: 0.35, metabolic: 0.30},
 	// Rucking: high structural, low metabolic. Pack weight is applied on top.
-	"ruck":     {aerobic: 0.75, neuro: 0.15, structLow: 0.90, structUp: 0.10, metabolic: 0.15},
-	"hike":     {aerobic: 0.60, neuro: 0.10, structLow: 0.65, structUp: 0.05, metabolic: 0.10},
+	"ruck": {aerobic: 0.75, neuro: 0.15, structLow: 0.90, structUp: 0.10, metabolic: 0.15},
+	"hike": {aerobic: 0.60, neuro: 0.10, structLow: 0.65, structUp: 0.05, metabolic: 0.10},
+	// A walk is on your feet but barely above rest: about a third of a hike's
+	// aerobic cost, and less than that on the legs, with no pack and no climb
+	// to speak of (a hilly one still earns the elevation factor).
+	"walk":     {aerobic: 0.20, neuro: 0.02, structLow: 0.15, structUp: 0.01, metabolic: 0.03},
 	"hunt":     {aerobic: 0.70, neuro: 0.18, structLow: 1.00, structUp: 0.15, metabolic: 0.12},
 	"strength": {aerobic: 0.25, neuro: 1.00, structLow: 0.55, structUp: 0.55, metabolic: 0.35},
 	"other":    {aerobic: 0.60, neuro: 0.20, structLow: 0.35, structUp: 0.20, metabolic: 0.30},
 }
+
+// sportWalk is a walk: counted lightly in the load, never as a training
+// session. It is not planned, does not stand in for a planned session, and is
+// left out of training hours and of how specific the training is.
+const sportWalk = "walk"
 
 // packLoadK is the multiplier a loaded carry applies to structural cost.
 //
@@ -102,6 +111,7 @@ var transferMatrix = map[string]map[string]float64{
 	"swim":     {"run": 0.10, "bike": 0.15, "swim": 1.00, "ruck": 0.05, "strength": 0.05},
 	"ruck":     {"run": 0.60, "bike": 0.40, "swim": 0.10, "ruck": 1.00, "strength": 0.20},
 	"hike":     {"run": 0.40, "bike": 0.30, "swim": 0.05, "ruck": 0.75, "strength": 0.10},
+	"walk":     {"run": 0.20, "bike": 0.15, "swim": 0.05, "ruck": 0.40, "strength": 0.05},
 	"hunt":     {"run": 0.45, "bike": 0.35, "swim": 0.05, "ruck": 0.95, "strength": 0.15},
 	"strength": {"run": 0.20, "bike": 0.25, "swim": 0.05, "ruck": 0.45, "strength": 1.00},
 	"other":    {"run": 0.30, "bike": 0.30, "swim": 0.10, "ruck": 0.30, "strength": 0.15},
