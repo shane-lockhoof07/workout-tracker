@@ -6,6 +6,7 @@ import { sport, duration, dateLabel } from '../lib/format'
 import EventEditor from '../components/EventEditor.vue'
 import LinkReview from '../components/LinkReview.vue'
 import PlanCheck from '../components/PlanCheck.vue'
+import GoalsTabs from '../components/GoalsTabs.vue'
 
 const { mobile } = useDisplay()
 const events = ref([])
@@ -172,6 +173,7 @@ function signed(seconds) {
 
 <template>
   <div class="pa-4">
+    <GoalsTabs />
     <!-- flex-wrap, or three buttons and a title push the page 190px wider
          than the screen and the last one is unreachable. -->
     <v-alert

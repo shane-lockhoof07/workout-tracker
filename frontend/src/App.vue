@@ -21,8 +21,9 @@ const baseNav = [
   { to: '/workout', icon: 'mdi-dumbbell', label: 'Workout' },
   { to: '/combined', icon: 'mdi-account-multiple-outline', label: 'Both users' },
   { to: '/activities', icon: 'mdi-format-list-bulleted', label: 'Activities' },
-  { to: '/readiness', icon: 'mdi-chart-arc', label: 'Readiness' },
-  { to: '/goals', icon: 'mdi-target', label: 'Goals & Events' },
+  // One entry for both: Readiness is a tab beside Goals & Events (GoalsTabs),
+  // so the entry stays lit on either route.
+  { to: '/goals', icon: 'mdi-target', label: 'Goals & Readiness', also: ['/readiness'] },
   { to: '/testing', icon: 'mdi-clipboard-pulse-outline', label: 'Testing' },
   { to: '/shifts', icon: 'mdi-briefcase-clock-outline', label: 'Shifts' },
   { to: '/fluid', icon: 'mdi-cup-water', label: 'Fluid intake' },
@@ -215,7 +216,7 @@ watch(() => route.path, () => { mobileOpen.value = false })
           :to="n.to"
           :prepend-icon="n.icon"
           :title="n.label"
-          :active="route.path === n.to"
+          :active="route.path === n.to || !!n.also?.includes(route.path)"
           color="primary"
           rounded="lg"
         >

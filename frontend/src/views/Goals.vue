@@ -9,6 +9,7 @@ import BlockBuilder from '../components/BlockBuilder.vue'
 import PlanPreferences from '../components/PlanPreferences.vue'
 import SeasonOutline from '../components/SeasonOutline.vue'
 import BlockBenchmarks from '../components/BlockBenchmarks.vue'
+import GoalsTabs from '../components/GoalsTabs.vue'
 
 const { mobile } = useDisplay()
 const goals = ref([])
@@ -122,6 +123,7 @@ function daysOut(date) {
 
 <template>
   <div class="pa-4">
+    <GoalsTabs />
     <!-- Events -->
     <div class="d-flex align-center ga-2 mb-3">
       <v-icon icon="mdi-flag-checkered" size="18" color="primary" />
