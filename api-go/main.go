@@ -159,7 +159,7 @@ func serve() {
 		AI:          aiStore(store),
 		Library:     libraryStore(store),
 		Workouts:    workoutStore(store),
-		Races:       raceStore(store),
+		PRs:         prStore(store, live),
 		Calls:       callStore(store),
 	}
 	// Go lays out each week and the model writes it up (internal/structure.go,
@@ -399,12 +399,13 @@ func workoutStore(store internal.Store) internal.WorkoutStore {
 	return internal.NewMemWorkouts()
 }
 
-// raceStore is where race results go, as for the library.
-func raceStore(store internal.Store) internal.RaceStore {
+// prStore is where personal records go. The demo starts with some, so the page
+// has something to show.
+func prStore(store internal.Store, live map[int]bool) internal.PRStore {
 	if pg, ok := store.(*db.Store); ok {
-		return &db.Races{DB: pg.Conn()}
+		return &db.PRs{DB: pg.Conn()}
 	}
-	return internal.NewMemRaces()
+	return demo.NewPRs(store.Now(), live)
 }
 
 // callStore is where model calls are logged: only in Postgres.

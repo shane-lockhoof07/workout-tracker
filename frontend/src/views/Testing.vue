@@ -4,7 +4,7 @@ import { api, currentUser } from '../lib/api'
 import { sport, dateLabel, isoDate, parseTime } from '../lib/format'
 import TestTrendChart from '../components/TestTrendChart.vue'
 import InfoTip from '../components/InfoTip.vue'
-import RaceResults from '../components/RaceResults.vue'
+import TestingTabs from '../components/TestingTabs.vue'
 
 // Fitness testing.
 //
@@ -261,6 +261,7 @@ const DIRECTION = {
 
 <template>
   <div class="pa-4">
+    <TestingTabs />
     <div class="d-flex align-center ga-2 mb-4 flex-wrap">
       <span class="text-body-1 font-weight-medium">Fitness testing</span>
       <v-chip v-if="profile" size="x-small" variant="tonal">
@@ -314,9 +315,6 @@ const DIRECTION = {
         >{{ profile.riegel.note }}</v-alert>
       </v-card-text>
     </v-card>
-
-    <!-- Races: the results training is for, with the PR at each event -->
-    <RaceResults />
 
     <!-- One card per test, each with its own history -->
     <v-row dense>
@@ -411,7 +409,10 @@ const DIRECTION = {
                 v-if="t.applied" icon="mdi-check-circle-outline" size="12" color="success"
               ><v-tooltip activator="parent" location="top">Applied to references</v-tooltip></v-icon>
               <v-chip v-if="t.archived" size="x-small" variant="tonal">archived</v-chip>
+              <!-- Logged on a linked PR, so it is changed there -->
+              <v-chip v-if="t.from_pr" size="x-small" variant="tonal" to="/prs">PR</v-chip>
               <v-btn
+                v-if="!t.from_pr"
                 icon size="x-small" variant="text"
                 :aria-label="t.archived ? 'Restore result' : 'Archive result'"
                 @click="setResultArchived(t, !t.archived)"
@@ -423,6 +424,7 @@ const DIRECTION = {
                 </v-tooltip>
               </v-btn>
               <v-btn
+                v-if="!t.from_pr"
                 icon="mdi-close" size="x-small" variant="text"
                 aria-label="Delete result"
                 @click="removeResult(t.id)"

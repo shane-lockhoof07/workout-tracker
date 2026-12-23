@@ -118,6 +118,17 @@ type TestResult struct {
 	// Archived keeps a result on record but out of trends, references and
 	// planning — a botched test, one done ill, a value entered wrong.
 	Archived bool `json:"archived,omitempty"`
+	// FromPR names the PR this result was logged on, when it was not logged
+	// as a test. It is read through the PR's link (prs.go), never stored here.
+	FromPR string `json:"from_pr,omitempty"`
+	prKey  string
+}
+
+// notForPredictions says a result is on the test's card only: a race logged on
+// a PR that the athlete did not offer to the predictions. A 5K from ten years
+// ago says nothing about how today's pace fades.
+func (t TestResult) notForPredictions() bool {
+	return t.Kind == TestRunTT && t.FromPR != "" && !t.Applied
 }
 
 // Protocols is the catalog. Kept as data so the UI can render the whole
@@ -677,7 +688,7 @@ func FitRiegelExponent(results []TestResult) (float64, int, bool) {
 	var pts []point
 
 	for _, r := range results {
-		if r.Kind != TestRunTT {
+		if r.Kind != TestRunTT || r.notForPredictions() {
 			continue
 		}
 		mi, t := r.Inputs["distance_mi"], r.Inputs["time_s"]

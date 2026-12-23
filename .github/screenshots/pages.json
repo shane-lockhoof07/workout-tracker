@@ -13,6 +13,8 @@
     { "name": "readiness", "route": "/readiness", "view": "Readiness.vue", "wide": true },
     { "name": "goals", "route": "/goals", "view": "Goals.vue" },
     { "name": "testing", "route": "/testing", "view": "Testing.vue", "wide": true },
+    { "name": "prs", "route": "/prs", "view": "Prs.vue", "wide": true },
+    { "name": "prs-detail", "route": "/prs", "view": "Prs.vue", "click": "70.3: all results" },
     { "name": "shifts", "route": "/shifts", "view": "Shifts.vue" },
     { "name": "fluid", "route": "/fluid", "view": "Fluid.vue" },
     { "name": "account", "route": "/account", "view": "Account.vue" },

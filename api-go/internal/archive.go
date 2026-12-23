@@ -66,7 +66,7 @@ func (a *API) sessionsLive(uid int) []PlannedSession {
 	return liveSessions(a.S.Sessions(uid))
 }
 func (a *API) testsLive(uid int) []TestResult {
-	return liveTests(a.S.Tests(uid), a.S.ArchivedTests(uid))
+	return liveTests(a.allTests(uid), a.S.ArchivedTests(uid))
 }
 
 // refGroups lists, for each reference value, the test kinds that set it.

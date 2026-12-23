@@ -14,6 +14,7 @@ import Activities from './views/Activities.vue'
 import Readiness from './views/Readiness.vue'
 import Goals from './views/Goals.vue'
 import Testing from './views/Testing.vue'
+import Prs from './views/Prs.vue'
 import Onboarding from './views/Onboarding.vue'
 import Shifts from './views/Shifts.vue'
 import Fluid from './views/Fluid.vue'
@@ -57,6 +58,7 @@ const router = createRouter({
     { path: '/readiness', component: Readiness, name: 'Readiness' },
     { path: '/goals', component: Goals, name: 'Goals' },
     { path: '/testing', component: Testing, name: 'Testing' },
+    { path: '/prs', component: Prs, name: 'PRs' },
     { path: '/shifts', component: Shifts, name: 'Shifts' },
     { path: '/fluid', component: Fluid, name: 'Fluid' },
     { path: '/login', component: Login, name: 'Login', meta: { public: true } },

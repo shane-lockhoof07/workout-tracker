@@ -24,7 +24,7 @@ const baseNav = [
   // One entry for both: Readiness is a tab beside Goals & Events (GoalsTabs),
   // so the entry stays lit on either route.
   { to: '/goals', icon: 'mdi-target', label: 'Goals & Readiness', also: ['/readiness'] },
-  { to: '/testing', icon: 'mdi-clipboard-pulse-outline', label: 'Testing' },
+  { to: '/testing', icon: 'mdi-clipboard-pulse-outline', label: 'Testing & PRs', also: ['/prs'] },
   { to: '/shifts', icon: 'mdi-briefcase-clock-outline', label: 'Shifts' },
   { to: '/fluid', icon: 'mdi-cup-water', label: 'Fluid intake' },
 ]

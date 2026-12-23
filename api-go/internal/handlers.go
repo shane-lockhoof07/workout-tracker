@@ -144,8 +144,8 @@ type API struct {
 	Library LibraryStore
 	// Workouts holds workouts logged on the phone. See workouts.go.
 	Workouts WorkoutStore
-	// Races holds race results and the PRs worked out from them. See races.go.
-	Races    RaceStore
+	// PRs holds personal-record results and the athlete's own PRs. See prs.go.
+	PRs      PRStore
 	training sync.Map // user id -> *sync.Mutex; see trainingLock
 }
 
@@ -3662,15 +3662,7 @@ func (a *API) tests(w http.ResponseWriter, r *http.Request) {
 		// A new time trial may change the fitted Riegel exponent, which
 		// changes every run prediction — worth telling the user.
 		if body.Kind == TestRunTT {
-			if exp, n, fitted := FitRiegelExponent(a.testsLive(uid)); fitted {
-				refs := a.S.Refs(uid)
-				if refs.RunExponent != exp {
-					refs.RunExponent = exp
-					a.S.SetRefs(uid, refs)
-					changes = append(changes, fmt.Sprintf(
-						"Riegel exponent refitted to %.3f from %d time trials", exp, n))
-				}
-			}
+			changes = append(changes, a.refitRunExponent(uid)...)
 		}
 
 		// A result may be the baseline an active block was waiting for.
@@ -3680,7 +3672,20 @@ func (a *API) tests(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, 200, withCustomDisplay(a.S.Tests(uid), a.customs(uid)))
+	writeJSON(w, 200, withCustomDisplay(a.allTests(uid), a.customs(uid)))
+}
+
+// refitRunExponent fits the run exponent to the time trials on record, and
+// says so when it changed.
+func (a *API) refitRunExponent(uid int) []string {
+	exp, n, fitted := FitRiegelExponent(a.testsLive(uid))
+	refs := a.S.Refs(uid)
+	if !fitted || refs.RunExponent == exp {
+		return nil
+	}
+	refs.RunExponent = exp
+	a.S.SetRefs(uid, refs)
+	return []string{fmt.Sprintf("Riegel exponent refitted to %.3f from %d time trials", exp, n)}
 }
 
 func (a *API) testDetail(w http.ResponseWriter, r *http.Request) {

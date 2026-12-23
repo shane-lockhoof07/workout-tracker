@@ -35,7 +35,7 @@ func latestTest(tests []TestResult, kinds ...TestKind) (TestResult, bool) {
 	var best TestResult
 	found := false
 	for _, t := range tests {
-		if !want[t.Kind] {
+		if !want[t.Kind] || t.notForPredictions() {
 			continue
 		}
 		if !found || t.Date > best.Date {
