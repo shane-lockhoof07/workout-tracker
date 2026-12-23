@@ -125,9 +125,13 @@ watch(open, (v) => {
 
 watch(eventId, (v, old) => { if (open.value && v != null && old != null) load() })
 
+// Only a model reads the words when it lays out the weeks. The built-in
+// design goes by dates and priorities, so designing again for other words
+// would give the same weeks: they are saved with it as they stand.
+const byModel = computed(() => !!preview.value?.provider)
 const peakChanged = computed(() =>
   !!preview.value && ((peakHours.value || null) !== (previewedPeak.value || null) ||
-    cleanIntent() !== previewedIntent.value))
+    byModel.value && cleanIntent() !== previewedIntent.value))
 const intentTooLong = computed(() => intent.value.length > MAX_INTENT)
 
 // Show the preview for the current event and peak: an earlier one if it is
@@ -180,7 +184,7 @@ async function commit() {
   try {
     // Save the block that was read, not a fresh design of it.
     const res = await api.buildBlock(eventId.value, previewedPeak.value || undefined,
-      reason.value, preview.value)
+      reason.value, { ...preview.value, intent: cleanIntent() })
     if (jobId.value) api.ackJob(jobId.value, jobUser.value).catch(() => {})
     emit('built', res)
     open.value = false
@@ -283,15 +287,19 @@ const peakWeek = computed(() => {
           </p>
 
           <v-textarea
-            v-model="intent" label="What should this plan focus on? (optional)"
+            v-model="intent" label="Plan focus (optional)"
             placeholder="e.g. get much faster on the bike for the triathlons"
             rows="2" auto-grow density="compact" variant="outlined"
             :counter="MAX_INTENT" :error="intentTooLong" class="mb-1"
           />
           <p class="text-caption text-disabled mb-4">
-            In your own words. The plan is designed around it, and every week
-            written in the plan is told it. You can change it later without
-            replacing the plan.
+            In your own words. It decides which workouts are picked and how
+            they are written, every week of the plan.
+            <template v-if="byModel">The weeks below are designed around it too.</template>
+            <template v-else>
+              The hours for each sport come from your events, goals and general mix.
+            </template>
+            You can change it later without replacing the plan.
           </p>
 
           <v-btn
@@ -400,7 +408,7 @@ const peakWeek = computed(() => {
         </v-btn>
         <v-btn
           size="small" variant="flat" color="primary"
-          :loading="saving" :disabled="!preview || loading || peakChanged" @click="commit"
+          :loading="saving" :disabled="!preview || loading || peakChanged || intentTooLong" @click="commit"
         >{{ activeBlock ? 'Replace plan' : 'Save plan' }}</v-btn>
       </v-card-actions>
     </v-card>
