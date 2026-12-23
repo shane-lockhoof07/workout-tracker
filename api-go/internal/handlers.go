@@ -202,19 +202,7 @@ func (a *API) dashboard(w http.ResponseWriter, r *http.Request) {
 	}
 
 	sessions := a.sessionsLive(uid)
-	var upcoming []PlannedSession
 	today := now.Format("2006-01-02")
-	for _, s := range sessions {
-		if s.Date >= today && s.Status == "planned" {
-			upcoming = append(upcoming, s)
-		}
-	}
-	sort.Slice(upcoming, func(i, j int) bool {
-		return upcoming[i].Date+upcoming[i].StartTime < upcoming[j].Date+upcoming[j].StartTime
-	})
-	if len(upcoming) > 5 {
-		upcoming = upcoming[:5]
-	}
 
 	metrics := a.S.Metrics(uid)
 	var recent []DailyMetric
@@ -224,9 +212,6 @@ func (a *API) dashboard(w http.ResponseWriter, r *http.Request) {
 		recent = metrics
 	}
 
-	if upcoming == nil {
-		upcoming = []PlannedSession{}
-	}
 	if recent == nil {
 		recent = []DailyMetric{}
 	}
@@ -236,7 +221,9 @@ func (a *API) dashboard(w http.ResponseWriter, r *http.Request) {
 		"week_activities": len(thisWeek),
 		"week_load":       weekLoad,
 		"week_hours":      weekHours(thisWeek),
-		"upcoming":        upcoming,
+		"today":           todaySessions(sessions, today),
+		"upcoming":        upcomingSessions(sessions, today, 5),
+		"goals":           dashboardGoals(a.liveGoals(uid)),
 		"recent_metrics":  recent,
 		"readiness":       readinessOrEmpty(a.readinessFor(uid)),
 	})

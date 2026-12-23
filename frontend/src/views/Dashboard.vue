@@ -2,7 +2,7 @@
 import { ref, watch, computed } from 'vue'
 import { useDisplay } from 'vuetify'
 import { api, currentUser, users } from '../lib/api'
-import { sport, mins, relativeDay, isoDate, duration } from '../lib/format'
+import { sport, mins, relativeDay, isoDate, duration, dateLabel, GOAL_KINDS } from '../lib/format'
 import LoadChart from '../components/LoadChart.vue'
 import SessionCard from '../components/SessionCard.vue'
 import TestTrendChart from '../components/TestTrendChart.vue'
@@ -76,7 +76,25 @@ const fitnessBars = computed(() => {
     }))
 })
 
-const nextEvent = computed(() => d.value?.readiness?.[0])
+// Every upcoming event, not only the nearest: a later A-race slipping behind
+// matters more than a nearby C-race on track, and the nearest alone hid it.
+const events = computed(() => d.value?.readiness || [])
+// A goal tied to an event is listed under it, beside the event's readiness;
+// the rest (or any whose event has no readiness entry) stand on their own.
+const eventIds = computed(() => new Set(events.value.map(e => e.event.id)))
+const goalsFor = (eventId) => (d.value?.goals || []).filter(g => g.event_id === eventId)
+const looseGoals = computed(() =>
+  (d.value?.goals || []).filter(g => !g.event_id || !eventIds.value.has(g.event_id)))
+
+const TRAJECTORY = {
+  ahead: { text: 'Ahead', color: 'success', icon: 'mdi-trending-up' },
+  on_track: { text: 'On track', color: 'success', icon: 'mdi-check-circle-outline' },
+  behind: { text: 'Behind', color: 'warning', icon: 'mdi-trending-down' },
+  at_risk: { text: 'At risk', color: 'error', icon: 'mdi-alert-outline' },
+}
+const readinessColor = (e) => e.insufficient_data ? 'secondary'
+  : e.overall.readiness >= 75 ? 'success'
+  : e.overall.readiness >= 55 ? 'warning' : 'error'
 
 const setupState = ref(null)
 const setupIncomplete = computed(() => setupState.value && !setupState.value.complete)
@@ -158,6 +176,28 @@ const pinnedTrends = computed(() => {
         </v-btn>
       </div>
     </v-alert>
+    <!-- Today first: what to do now is the question most visits ask, and
+         without it the schedule was the only page worth opening. Finished
+         sessions stay, so a done day reads as done rather than empty. -->
+    <v-card flat color="surface" border class="mb-3">
+      <v-card-title class="text-body-2 py-3 d-flex align-center">
+        Today
+        <span class="text-caption text-medium-emphasis ml-2">{{ dateLabel(today) }}</span>
+        <v-spacer />
+        <v-btn to="/schedule" variant="text" size="small" color="primary">Schedule →</v-btn>
+      </v-card-title>
+      <v-card-text class="pt-0">
+        <div v-if="!d.today?.length" class="text-caption text-medium-emphasis py-1">
+          Nothing scheduled today — a rest day.
+        </div>
+        <v-row v-else dense>
+          <v-col v-for="s in d.today" :key="s.id" cols="12" md="6" lg="4">
+            <SessionCard :session="s" expanded />
+          </v-col>
+        </v-row>
+      </v-card-text>
+    </v-card>
+
     <!-- Top strip: this week at a glance -->
     <v-row dense class="mb-2">
       <v-col cols="6" md="3">
@@ -381,49 +421,91 @@ const pinnedTrends = computed(() => {
 
       <!-- Right column -->
       <v-col cols="12" lg="4">
-        <v-card v-if="nextEvent" flat color="surface" border class="mb-3">
-          <v-card-text class="py-3">
-            <div class="d-flex align-center ga-2 mb-2">
-              <v-icon icon="mdi-flag-checkered" size="16" color="primary" />
-              <span class="text-body-2 font-weight-medium">{{ nextEvent.event.name }}</span>
+        <!-- How each goal is trending. Event scores and trajectories are the
+             readiness model's, computed in Go; goals without an event have no
+             trend to compute, so they show where the athlete said they stand. -->
+        <v-card flat color="surface" border class="mb-3">
+          <v-card-title class="text-body-2 py-3 d-flex align-center">
+            Goals
+            <v-spacer />
+            <v-btn to="/readiness" variant="text" size="small" color="primary">Readiness →</v-btn>
+          </v-card-title>
+          <v-card-text class="pt-0">
+            <div
+              v-if="!events.length && !looseGoals.length"
+              class="text-caption text-medium-emphasis py-1"
+            >
+              No events or goals yet —
+              <router-link to="/goals" class="text-primary">add one</router-link>
+              to see how you are tracking.
             </div>
-            <div class="d-flex align-center ga-3">
+            <div v-for="e in events" :key="'e' + e.event.id" class="d-flex align-center ga-3 mb-3">
               <v-progress-circular
-                :model-value="nextEvent.insufficient_data ? 0 : nextEvent.overall.readiness"
-                size="64" width="6"
-                :color="nextEvent.insufficient_data ? 'secondary'
-                  : nextEvent.overall.readiness >= 75 ? 'success'
-                  : nextEvent.overall.readiness >= 55 ? 'warning' : 'error'"
+                :model-value="e.insufficient_data ? 0 : e.overall.readiness"
+                size="44" width="4" :color="readinessColor(e)" class="flex-shrink-0"
               >
-                <v-icon
-                  v-if="nextEvent.insufficient_data" icon="mdi-help"
-                  size="16" color="secondary"
-                />
-                <span v-else class="text-body-2 mono">{{ nextEvent.overall.readiness }}</span>
+                <v-icon v-if="e.insufficient_data" icon="mdi-help" size="14" color="secondary" />
+                <span v-else class="text-caption mono">{{ e.overall.readiness }}</span>
               </v-progress-circular>
-              <div>
+              <div class="flex-grow-1" style="min-width: 0">
+                <div class="d-flex align-center ga-2">
+                  <span class="text-body-2 font-weight-medium truncate">{{ e.event.name }}</span>
+                  <v-spacer />
+                  <v-chip
+                    v-if="!e.insufficient_data && TRAJECTORY[e.overall.trajectory]"
+                    size="x-small" variant="tonal" class="flex-shrink-0"
+                    :color="TRAJECTORY[e.overall.trajectory].color"
+                    :prepend-icon="TRAJECTORY[e.overall.trajectory].icon"
+                  >{{ TRAJECTORY[e.overall.trajectory].text }}</v-chip>
+                </div>
                 <div class="text-caption text-medium-emphasis">
-                  {{ nextEvent.days_out }} days out
-                </div>
-                <div v-if="nextEvent.insufficient_data" class="text-caption text-medium-emphasis">
-                  Not enough history to score yet
-                </div>
-                <div v-else class="text-caption">
-                  Trajectory:
-                  <span class="font-weight-medium">{{ nextEvent.overall.trajectory.replace('_', ' ') }}</span>
+                  {{ e.days_out }} days out
+                  <template v-if="e.insufficient_data"> · not enough history to score yet</template>
                 </div>
                 <div
-                  v-if="nextEvent.biggest_lever && !nextEvent.insufficient_data"
-                  class="text-caption text-medium-emphasis"
+                  v-if="e.biggest_lever && !e.insufficient_data"
+                  class="text-caption text-disabled"
                 >
-                  Biggest lever: {{ nextEvent.biggest_lever }}
+                  Biggest lever: {{ e.biggest_lever }}
+                </div>
+                <div
+                  v-for="g in goalsFor(e.event.id)" :key="'eg' + g.id"
+                  class="d-flex align-center ga-2 text-caption"
+                >
+                  <v-icon icon="mdi-target" size="12" class="text-medium-emphasis" />
+                  <span class="truncate">{{ g.name }}</span>
+                  <v-spacer />
+                  <span v-if="g.target_value" class="mono text-medium-emphasis flex-shrink-0">
+                    {{ g.current_value || 0 }} → {{ g.target_value }}{{ g.unit }}
+                  </span>
                 </div>
               </div>
             </div>
-            <v-btn
-              to="/readiness" variant="text" size="x-small" color="primary"
-              class="mt-2 px-0"
-            >All events →</v-btn>
+            <div v-for="g in looseGoals" :key="'g' + g.id" class="d-flex align-center ga-3 mb-3">
+              <div class="goal-icon flex-shrink-0">
+                <v-icon
+                  :icon="g.discipline ? sport(g.discipline).icon
+                    : (GOAL_KINDS[g.kind]?.icon || 'mdi-target')"
+                  :color="g.discipline ? sport(g.discipline).color : 'primary'" size="18"
+                />
+              </div>
+              <div class="flex-grow-1" style="min-width: 0">
+                <div class="d-flex align-center ga-2">
+                  <span class="text-body-2 font-weight-medium truncate">{{ g.name }}</span>
+                  <v-spacer />
+                  <span
+                    v-if="g.target_value" class="text-caption mono text-medium-emphasis flex-shrink-0"
+                  >{{ g.current_value || 0 }} → {{ g.target_value }}{{ g.unit }}</span>
+                </div>
+                <div class="text-caption text-medium-emphasis">
+                  Priority {{ g.priority }}
+                  <template v-if="g.target_date"> · by {{ dateLabel(g.target_date) }}</template>
+                </div>
+              </div>
+            </div>
+            <v-btn to="/goals" variant="text" size="small" color="primary" class="px-0">
+              All goals →
+            </v-btn>
           </v-card-text>
         </v-card>
 
@@ -558,6 +640,9 @@ const pinnedTrends = computed(() => {
   border-radius: 6px;
   padding: 8px 10px;
   height: 100%;
+}
+.goal-icon {
+  width: 44px; display: flex; justify-content: center;
 }
 .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bar-row { cursor: default; }
