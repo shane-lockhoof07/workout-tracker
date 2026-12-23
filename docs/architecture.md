@@ -152,6 +152,11 @@ days unless pinned. Admins read it through the API; there is no page for it yet:
 
 Filling a block goes through the same path, week by week.
 
+What the lifting is for (`strength_style` in the preferences) sets its reps and
+loads (`schemeFor` in `sets.go`): muscle gets more reps nearer failure, a max gets
+fewer with longer rests, and the default leaves the legs fresh for other sports.
+Setup saves it, and the general mix, when the athlete picks a focus there.
+
 **Progression.** `progress.go` reads the workouts logged on the phone. Nothing is
 stored: it is worked out from the logs each time, so a corrected test or log
 corrects what follows.

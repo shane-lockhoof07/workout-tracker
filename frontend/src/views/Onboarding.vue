@@ -81,6 +81,7 @@ function handleTurn(sent, res) {
       sessions: res.sessions,
       summary: res.plan_summary,
       block: res.block,
+      preferences: res.preferences,
     }
   }
   scroll()
@@ -139,7 +140,8 @@ async function acceptPlan() {
   applying.value = true
   try {
     const res = await api.onboardingComplete(
-      proposal.value.sessions, proposal.value.summary, proposal.value.block)
+      proposal.value.sessions, proposal.value.summary, proposal.value.block,
+      proposal.value.preferences)
     await loadState()
     proposal.value = null
 

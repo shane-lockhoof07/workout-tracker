@@ -2,6 +2,7 @@ package internal
 
 import (
 	"fmt"
+	"math"
 	"sort"
 	"strings"
 	"time"
@@ -91,6 +92,7 @@ func StubOnboard(msg string, history []ChatMessage, profile map[string]any) Onbo
 	// read its own data — and it is the same complaint whether the question
 	// comes from the stub or the model.
 	var questions []OnboardQuestion
+	focusAt := -1 // which answer is about focus
 	if experience, _ := profile["experience"].(string); experience == "" {
 		questions = append(questions, OnboardQuestion{
 			ID: "background", Question: "How would you describe your training background?",
@@ -101,10 +103,11 @@ func StubOnboard(msg string, history []ChatMessage, profile map[string]any) Onbo
 				"New to structured training"}})
 	}
 	if len(eventKinds(profile)) == 0 {
+		focusAt = len(questions)
 		questions = append(questions, OnboardQuestion{
 			ID: "focus", Question: "What matters most over the next few months?",
 			Why:     "This decides what the plan protects when the week gets tight.",
-			Options: []string{"An upcoming race", "General fitness", "Hunt preparation", "Getting back into it"}})
+			Options: focusOptions})
 	}
 	if h, _ := profile["typical_weekly_hours"].(float64); h <= 0 {
 		questions = append(questions, OnboardQuestion{
@@ -142,8 +145,16 @@ func StubOnboard(msg string, history []ChatMessage, profile map[string]any) Onbo
 		profile["typical_weekly_hours"] = stated
 		profile["stated_hours"] = stated
 	}
+	focus := focusFromAnswer(answerTo(focusAt, history, msg))
+	if focus != nil {
+		profile["stated_focus"] = focus.sports
+		profile["strength_style"] = focus.prefs.StrengthStyle
+	}
 	target := firstWeekHours(hours, profile)
 	sessions := stubFirstWeek(target, bySport, profile)
+	// Say what the week holds, not what was aimed for: sessions are capped by
+	// sport, and a lifting week stops well short of ten hours.
+	planned := sessionHours(sessions)
 	// The closing message has to match the situation. Saying "close to what
 	// you've been doing" to someone with no history is obviously wrong, and
 	// undermines everything that follows.
@@ -153,16 +164,25 @@ func StubOnboard(msg string, history []ChatMessage, profile map[string]any) Onbo
 		reply = fmt.Sprintf(
 			"Here's a first week at about %.1f hours, based on what you told me rather "+
 				"than your history — there isn't any synced yet. Once a few weeks of real "+
-				"data land, the plans get considerably better.", target)
-	case target > hours*1.15:
+				"data land, the plans get considerably better.", planned)
+	case planned > hours*1.15:
 		reply = fmt.Sprintf(
 			"Here's a first week at about %.1f hours. That's up from your recent %.1f, "+
 				"which is a deliberate step rather than a jump — fitness comes back faster "+
-				"than tendons do.", target, hours)
+				"than tendons do.", planned, hours)
+	case target < hours*0.85:
+		reply = fmt.Sprintf(
+			"Here's a first week at about %.1f hours. That's below your recent %.1f, "+
+				"to fit the time you said you have.", planned, hours)
+	case planned < hours*0.85:
+		reply = fmt.Sprintf(
+			"Here's a first week at about %.1f hours. That's below your recent %.1f, "+
+				"because no single session runs past a sensible length. Add to it from the "+
+				"schedule if you want more.", planned, hours)
 	default:
 		reply = fmt.Sprintf(
 			"Here's a first week at about %.1f hours — close to your recent %.1f, "+
-				"deliberately not more. The point of week one is to finish it.", target, hours)
+				"deliberately not more. The point of week one is to finish it.", planned, hours)
 	}
 
 	// Acknowledge anything they flagged, so it does not look ignored.
@@ -170,15 +190,90 @@ func StubOnboard(msg string, history []ChatMessage, profile map[string]any) Onbo
 		reply += " " + note
 	}
 
+	shape := "Easy-biased, one quality session, one longer effort at the weekend."
+	if strengthDays(sessions)*2 > len(sessions) {
+		shape = "Lifting days, one of them heavy, with rest between."
+	}
+	var prefs *PlanPreferences
+	if focus != nil {
+		prefs = &focus.prefs
+	}
 	return OnboardTurn{
-		Reply: reply,
+		Reply: reply, Preferences: prefs,
 		Phase: "ready", Observations: obs, Sessions: sessions,
 		PlanSummary: fmt.Sprintf(
-			"%.1f hours across %d sessions. Easy-biased, one quality session, one longer "+
-				"effort at the weekend. Adjust anything from the schedule once it's saved.",
-			target, len(sessions)),
+			"%.1f hours across %d sessions. %s Adjust anything from the schedule once it's saved.",
+			planned, len(sessions), shape),
 		Stubbed: true,
 	}
+}
+
+// focusOptions are the answers offered for what matters most. The ones that
+// name a kind of training are read by focusFromAnswer.
+var focusOptions = []string{"An upcoming race", "General fitness", "Building muscle", "Getting stronger",
+	"Cycling", "Hunt preparation", "Getting back into it"}
+
+// statedFocus is what an answer about focus asks for: the sports of the first
+// week, and the preferences that keep later weeks on it.
+type statedFocus struct {
+	sports []string
+	prefs  PlanPreferences
+}
+
+func focusFromAnswer(answer string) *statedFocus {
+	low := strings.ToLower(answer)
+	has := func(words ...string) bool {
+		for _, w := range words {
+			if strings.Contains(low, w) {
+				return true
+			}
+		}
+		return false
+	}
+	lifter := map[string]int{"strength": 3}
+	switch {
+	case has("muscle", "bodybuild", "hypertrophy"):
+		return &statedFocus{[]string{"strength"}, PlanPreferences{SportWeights: lifter, StrengthStyle: StrengthMuscle}}
+	case has("stronger", "powerlift", "lifting"):
+		return &statedFocus{[]string{"strength"}, PlanPreferences{SportWeights: lifter, StrengthStyle: StrengthMax}}
+	case has("cycling", "cyclist", "bike"):
+		return &statedFocus{[]string{"bike"}, PlanPreferences{SportWeights: map[string]int{"bike": 3, "strength": 1}}}
+	}
+	return nil
+}
+
+// answerTo is the athlete's answer to the nth question. Questions are asked
+// one at a time, so it is their nth message. Reading only that one keeps
+// "my lifting is weak", said about something to work around, from being
+// taken as the focus.
+func answerTo(n int, history []ChatMessage, latest string) string {
+	if n < 0 {
+		return ""
+	}
+	for _, m := range history {
+		if m.Role != "user" {
+			continue
+		}
+		if n == 0 {
+			return m.Text
+		}
+		n--
+	}
+	if n == 0 {
+		return latest
+	}
+	return ""
+}
+
+// strengthDays counts the lifting sessions in a week.
+func strengthDays(sessions []PlannedSession) int {
+	n := 0
+	for _, s := range sessions {
+		if s.Sport == "strength" {
+			n++
+		}
+	}
+	return n
 }
 
 // experienceFromAnswers reads the background answer out of the conversation.
@@ -401,6 +496,14 @@ func acknowledge(questionID, answer string) string {
 			return "Hunt prep — loaded carries and vertical are the priority."
 		case strings.Contains(low, "fitness"):
 			return "General fitness — consistency matters more than any single session."
+		case focusFromAnswer(answer) != nil:
+			switch f := focusFromAnswer(answer); {
+			case f.prefs.StrengthStyle == StrengthMuscle:
+				return "Building muscle — lifting leads the week, at reps and effort that grow it."
+			case f.prefs.StrengthStyle == StrengthMax:
+				return "Getting stronger — lifting leads the week, with one heavy day to build on."
+			}
+			return "Cycling — the bike leads the week, with a little lifting to support it."
 		case strings.Contains(low, "back into"):
 			return "Coming back — we'll rebuild volume before adding intensity."
 		}
@@ -443,6 +546,11 @@ func stubFirstWeek(hours float64, bySport map[string]int, profile map[string]any
 				primary, most = d, v
 			}
 		}
+	}
+
+	if primary == "strength" {
+		style, _ := profile["strength_style"].(string)
+		return stubStrengthWeek(hours, experience, required, style)
 	}
 
 	total := int(hours * 60)
@@ -588,6 +696,70 @@ func stubFirstWeek(hours float64, bySport map[string]int, profile map[string]any
 	return out
 }
 
+// stubStrengthWeek is a first week for someone who lifts first.
+//
+// The endurance week above has a long session, quality sessions and easy
+// ones; read for a lifter it produced "Easy strength", "Quality strength"
+// and, because strength cannot hold the long session, a 90-minute long run
+// for a powerlifter with a meet coming. A lifter's week is lifting days, one
+// of them heavy, and at most one short easy session of anything else they
+// do, for the heart and for recovery.
+func stubStrengthWeek(hours float64, experience string, required []string, style string) []PlannedSession {
+	total := int(hours * 60)
+	aerobic := ""
+	if len(required) > 1 && total >= 180 {
+		aerobic = required[1]
+		total -= 30
+	}
+	n := int(math.Round(float64(total) / 60))
+	// Lifting days by background: a newcomer recovers between sessions more
+	// slowly than someone used to the bar.
+	most := 3
+	switch experience {
+	case "recreational":
+		most = 4
+	case "experienced", "competitive":
+		most = 5
+	}
+	n = min(max(n, 3), most)
+	dur := min(max(total/n, 45), maxSessionFor("strength"))
+
+	// Days, Sunday first, so lifting days are spread and the aerobic session
+	// takes a day off from lifting.
+	days := map[int][]int{3: {1, 3, 5}, 4: {1, 2, 4, 5}, 5: {1, 2, 3, 5, 6}}[n]
+	aerobicDay := map[int]int{3: 2, 4: 3, 5: 4}[n]
+
+	heavy := "Your main lift first: build over several sets to a heavy set of 3 to 5 with two reps " +
+		"in reserve, then lighter accessory work."
+	full := "Squat, hinge, push, pull. Two reps in reserve on everything this week."
+	if style == StrengthMuscle {
+		heavy = "Your main lift first: 4 sets of 8 with two reps in reserve, then accessory work at 10 to 12 reps."
+		full = "Squat, hinge, push, pull: 3 to 4 sets of 10 to 12 each. Two reps in reserve on everything this week."
+	}
+
+	var out []PlannedSession
+	add := func(day int, sport, intensity string, dur int, title, desc string, key bool) {
+		out = append(out, PlannedSession{
+			Date: weekdayDate(day), StartTime: "06:00", Sport: sport, DurationMin: dur,
+			Intensity: intensity, Title: title, Description: desc, Key: key, Status: "planned",
+			Venue: DefaultVenue(sport, intensity, dur, key),
+		})
+	}
+	for i, day := range days {
+		if i == 0 {
+			add(day, "strength", "hard", dur, "Heavy lift", heavy, true)
+			continue
+		}
+		add(day, "strength", "moderate", dur, "Full body", full, false)
+	}
+	if aerobic != "" {
+		add(aerobicDay, aerobic, "easy", 30, "Easy "+aerobic,
+			"Conversational throughout. Recovery for the lifting days, not a workout of its own.", false)
+		sort.SliceStable(out, func(i, j int) bool { return out[i].Date < out[j].Date })
+	}
+	return out
+}
+
 // weekdayDate returns the date of the given weekday offset in the current week.
 func weekdayDate(offset int) string {
 	ws, _ := WeekBounds(time.Now())
@@ -625,12 +797,43 @@ func requiredDisciplines(profile map[string]any) []string {
 		}
 	}
 
+	// No event, but they said what they want. That beats history, which only
+	// says what they used to do.
+	if stated, ok := profile["stated_focus"].([]string); ok && len(stated) > 0 {
+		out := append([]string{}, stated...)
+		for _, d := range topSports(profile) {
+			if d != stated[0] {
+				out = append(out, d)
+			}
+		}
+		return out
+	}
+
 	// No event: fall back to what they actually do, which is the right answer
 	// when there is nothing to train for.
-	if hist := topSports(profile); len(hist) > 0 {
+	hist := topSports(profile)
+	// Someone who mostly lifts is a lifter. topSports leaves strength out
+	// because for an endurance athlete it supports the week rather than
+	// leading it; a bodybuilder with no history of anything else was handed
+	// a week of runs.
+	if strengthLed(profile) {
+		return append([]string{"strength"}, hist...)
+	}
+	if len(hist) > 0 {
 		return hist
 	}
 	return []string{"run", "bike"}
+}
+
+// strengthLed reports whether lifting is more than half of what the athlete
+// has trained lately.
+func strengthLed(profile map[string]any) bool {
+	mins := historyMinutes(profile)
+	total := 0
+	for _, v := range mins {
+		total += v
+	}
+	return total > 0 && mins["strength"]*2 > total
 }
 
 // eventKinds lists the kinds of upcoming events, nearest first.
@@ -660,6 +863,23 @@ func eventKinds(profile map[string]any) []string {
 
 // topSports lists the disciplines an athlete actually trains, most first.
 func topSports(profile map[string]any) []string {
+	mins := historyMinutes(profile)
+	var out []string
+	for k, v := range mins {
+		if v > 0 && k != "strength" {
+			out = append(out, k)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return mins[out[i]] > mins[out[j]] })
+	if len(out) > 3 {
+		out = out[:3]
+	}
+	return out
+}
+
+// historyMinutes is the athlete's weekly minutes by discipline over the last
+// twelve weeks.
+func historyMinutes(profile map[string]any) map[string]int {
 	mins := map[string]int{}
 	if w, ok := profile["last_12_weeks"].(map[string]any); ok {
 		if by, ok := w["minutes_per_week_by_sport"].(map[string]int); ok {
@@ -677,17 +897,7 @@ func topSports(profile map[string]any) []string {
 			}
 		}
 	}
-	var out []string
-	for k, v := range mins {
-		if v > 0 && k != "strength" {
-			out = append(out, k)
-		}
-	}
-	sort.Slice(out, func(i, j int) bool { return mins[out[i]] > mins[out[j]] })
-	if len(out) > 3 {
-		out = out[:3]
-	}
-	return out
+	return mins
 }
 
 // otherDisciplines orders the remaining required disciplines, least-trained
@@ -710,8 +920,16 @@ func otherDisciplines(required []string, primary string, bySport map[string]int)
 // bike by time; letting a swim-heavy history lead the week would train the
 // smallest leg hardest.
 func eventDrivenPrimary(profile map[string]any) bool {
+	if _, ok := profile["stated_focus"]; ok {
+		return true
+	}
 	for _, k := range eventKinds(profile) {
 		if strings.HasPrefix(k, "triathlon") {
+			return true
+		}
+		// A lifting meet leads the week however much the athlete has been
+		// running, unless a hunt or a race has already decided the sports.
+		if k == "strength" && requiredDisciplines(profile)[0] == "strength" {
 			return true
 		}
 	}

@@ -288,6 +288,9 @@ type OnboardTurn struct {
 	Observations []string          `json:"observations,omitempty"`
 	Sessions     []PlannedSession  `json:"sessions,omitempty"`
 	PlanSummary  string            `json:"plan_summary,omitempty"`
+	// Preferences are what the answers say about every week, not only the
+	// first. Saved with the plan, so the weeks after it keep the focus.
+	Preferences *PlanPreferences `json:"preferences,omitempty"`
 	// Block is the arc the first week belongs to — phases, weekly hours,
 	// recovery placement, taper. Present only once the athlete has named a
 	// target event and the conversation has reached "ready".

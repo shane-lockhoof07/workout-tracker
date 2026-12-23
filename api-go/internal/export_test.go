@@ -37,3 +37,5 @@ func (a *API) PRResultDelete(w http.ResponseWriter, r *http.Request)  { a.prResu
 func (a *API) PRTrackerSave(w http.ResponseWriter, r *http.Request)   { a.prTrackerSave(w, r) }
 func (a *API) PRTrackerDelete(w http.ResponseWriter, r *http.Request) { a.prTrackerDelete(w, r) }
 func (a *API) TestsForTest(w http.ResponseWriter, r *http.Request)    { a.tests(w, r) }
+
+func (a *API) OnboardingComplete(w http.ResponseWriter, r *http.Request) { a.onboardingComplete(w, r) }

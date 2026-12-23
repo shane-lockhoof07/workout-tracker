@@ -41,6 +41,10 @@ type PlanPreferences struct {
 	// little, 2 some, 3 a lot. It becomes the general-focus objective in
 	// the goal timeline (timeline.go).
 	SportWeights map[string]int `json:"sport_weights,omitempty"`
+	// StrengthStyle is what lifting is for: StrengthMuscle, StrengthMax, or
+	// "" for strength that supports everything else. It sets the reps and
+	// loads (sets.go).
+	StrengthStyle string `json:"strength_style,omitempty"`
 	// FocusChoices are the athlete's answers when two A objectives competed
 	// for the same weeks, kept so each conflict is asked about once.
 	FocusChoices []FocusChoice `json:"focus_choices,omitempty"`
@@ -49,6 +53,11 @@ type PlanPreferences struct {
 	ManualWeeks bool   `json:"manual_weeks,omitempty"`
 	UpdatedAt   string `json:"updated_at,omitempty"`
 }
+
+const (
+	StrengthMuscle = "muscle"
+	StrengthMax    = "max"
+)
 
 // maxPreferenceNotes bounds the free text: it goes into every brief.
 const maxPreferenceNotes = 1000
@@ -60,7 +69,7 @@ var preferenceDisciplines = map[string]bool{
 // Empty reports whether there is nothing to tell the planner.
 func (p PlanPreferences) Empty() bool {
 	return len(p.SessionsPerWeek) == 0 && strings.TrimSpace(p.Notes) == "" &&
-		len(p.SportWeights) == 0 && len(p.FocusChoices) == 0
+		len(p.SportWeights) == 0 && p.StrengthStyle == "" && len(p.FocusChoices) == 0
 }
 
 // maxFocusChoices bounds the stored conflict answers. Old ones are about
@@ -113,6 +122,12 @@ func (p *PlanPreferences) Normalize() error {
 		p.SportWeights = nil
 	}
 
+	switch p.StrengthStyle {
+	case "", StrengthMuscle, StrengthMax:
+	default:
+		return fmt.Errorf("strength_style: %q is not one of muscle or max", p.StrengthStyle)
+	}
+
 	var choices []FocusChoice
 	for _, c := range p.FocusChoices {
 		if len(c.Between) != 2 || c.Between[0] == c.Between[1] {
@@ -143,6 +158,26 @@ func (p *PlanPreferences) Normalize() error {
 func (a *API) rememberFocusChoice(uid int, c FocusChoice) error {
 	p := a.S.Preferences(uid)
 	p.FocusChoices = append(p.FocusChoices, c)
+	if err := p.Normalize(); err != nil {
+		return err
+	}
+	p.UpdatedAt = a.S.Now().Format(time.RFC3339)
+	a.S.SavePreferences(uid, p)
+	return nil
+}
+
+// saveOnboardingFocus keeps the focus chosen at setup, so the weeks after the
+// first follow it. It fills in only what the athlete has not set themselves:
+// setup can be run again, and must not undo their form.
+func (a *API) saveOnboardingFocus(uid int, chosen *PlanPreferences) error {
+	if chosen == nil {
+		return nil
+	}
+	p := a.S.Preferences(uid)
+	if len(p.SportWeights) > 0 || p.StrengthStyle != "" {
+		return nil
+	}
+	p.SportWeights, p.StrengthStyle = chosen.SportWeights, chosen.StrengthStyle
 	if err := p.Normalize(); err != nil {
 		return err
 	}

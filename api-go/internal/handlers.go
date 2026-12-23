@@ -3309,6 +3309,8 @@ func (a *API) onboardingComplete(w http.ResponseWriter, r *http.Request) {
 		// target event. Saving it here is what makes onboarding produce a
 		// plan rather than a week.
 		Block *BlockDesign `json:"block,omitempty"`
+		// Preferences are the focus the athlete chose in the conversation.
+		Preferences *PlanPreferences `json:"preferences,omitempty"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, 400, map[string]string{"error": err.Error()})
@@ -3316,6 +3318,11 @@ func (a *API) onboardingComplete(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(body.Sessions) == 0 {
 		writeJSON(w, 400, map[string]string{"error": "no sessions to save"})
+		return
+	}
+
+	if err := a.saveOnboardingFocus(uid, body.Preferences); err != nil {
+		writeJSON(w, 400, map[string]string{"error": err.Error()})
 		return
 	}
 
