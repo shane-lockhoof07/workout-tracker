@@ -263,5 +263,6 @@ export const MISSED_REASONS = [
   'Ill or run down',
   'Sore or a niggle',
   'Weather or travel',
+  'Lazy',
   'Did something else instead',
 ]
