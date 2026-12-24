@@ -3,6 +3,7 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useDisplay } from 'vuetify'
 import { api, currentUser, me, signedOut, users } from './lib/api'
+import { turnOff } from './lib/push'
 import GarminStatus from './components/GarminStatus.vue'
 
 const route = useRoute()
@@ -17,6 +18,7 @@ const isDemo = computed(() => health.value ? health.value.mode === 'demo' : fals
 
 const baseNav = [
   { to: '/dashboard', icon: 'mdi-view-dashboard-outline', label: 'Dashboard' },
+  { to: '/report', icon: 'mdi-newspaper-variant-outline', label: 'Weekly report' },
   { to: '/schedule', icon: 'mdi-calendar-month-outline', label: 'Schedule' },
   { to: '/workout', icon: 'mdi-dumbbell', label: 'Workout' },
   { to: '/combined', icon: 'mdi-account-multiple-outline', label: 'Both users' },
@@ -50,6 +52,7 @@ const viewingOther = computed(() => me.value && currentUser.value && currentUser
 const viewedName = computed(() => users.value.find(u => u.id === currentUser.value)?.name || 'another user')
 
 async function signOut() {
+  await turnOff() // their report should not go on arriving here
   await api.logout()
   router.replace('/login')
 }

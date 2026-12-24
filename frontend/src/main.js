@@ -7,6 +7,7 @@ import './style.css'
 
 import App from './App.vue'
 import Dashboard from './views/Dashboard.vue'
+import Report from './views/Report.vue'
 import Schedule from './views/Schedule.vue'
 import Workout from './views/Workout.vue'
 import Combined from './views/Combined.vue'
@@ -51,6 +52,7 @@ const router = createRouter({
     { path: '/', redirect: '/dashboard' },
     { path: '/setup', component: Onboarding, name: 'Setup' },
     { path: '/dashboard', component: Dashboard, name: 'Dashboard' },
+    { path: '/report', component: Report, name: 'Weekly report' },
     { path: '/schedule', component: Schedule, name: 'Schedule' },
     { path: '/workout', component: Workout, name: 'Workout' },
     { path: '/combined', component: Combined, name: 'Combined' },

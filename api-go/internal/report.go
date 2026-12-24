@@ -1,0 +1,177 @@
+package internal
+
+import (
+	"errors"
+	"fmt"
+	"net/http"
+	"slices"
+	"time"
+)
+
+// The weekly report: how last week went, the athlete's health against their
+// own normal, and how each planned event is coming along. It is worked out when
+// it is opened; on Sunday morning a notification (push.go) says it is ready.
+
+const (
+	reportHour = 9 // on Sunday, after that morning's sync and assessment
+	// What a week's training, and its health, are compared with.
+	usualWeeks, usualDays = 4, 56
+)
+
+type WeeklyReport struct {
+	WeekStart string `json:"week_start"`
+	WeekEnd   string `json:"week_end"`
+	Summary   string `json:"summary"` // also what the notification says
+	Minutes   int    `json:"minutes"`
+	// UsualMinutes is the average of the four weeks before.
+	UsualMinutes   int            `json:"usual_minutes"`
+	MinutesBySport map[string]int `json:"minutes_by_sport"`
+	// Plan is nil when nothing planned for the week was done or missed.
+	Plan   *Compliance      `json:"plan"`
+	Health []ReportHealth   `json:"health"`
+	Events []EventReadiness `json:"events"`
+}
+
+// ReportHealth is one measure's average over the week, and usually.
+type ReportHealth struct {
+	Key   string  `json:"key"` // the DailyMetric field
+	Avg   float64 `json:"avg"`
+	Usual float64 `json:"usual"` // 0: no readings
+}
+
+var reportHealth = []struct {
+	key string
+	get func(DailyMetric) float64
+}{
+	{"hrv_ms", func(m DailyMetric) float64 { return float64(m.HRVMs) }},
+	{"resting_hr", func(m DailyMetric) float64 { return float64(m.RestingHR) }},
+	{"sleep_h", func(m DailyMetric) float64 { return m.SleepH }},
+	{"stress_avg", func(m DailyMetric) float64 { return float64(m.StressAvg) }},
+	{"weight_kg", func(m DailyMetric) float64 { return m.WeightKg }},
+}
+
+// meanMetric skips days without a reading, which are stored as 0.
+func meanMetric(metrics []DailyMetric, from, to string, get func(DailyMetric) float64) float64 {
+	sum, n := 0.0, 0.0
+	for _, m := range metrics {
+		if v := get(m); v > 0 && m.Date >= from && m.Date <= to {
+			sum, n = sum+v, n+1
+		}
+	}
+	return round1(sum / max(n, 1))
+}
+
+// weeklyReport is on the last week that has closed where the athlete is.
+func (a *API) weeklyReport(u User, now time.Time) WeeklyReport {
+	start, _ := WeekBounds(now.In(userZone(u)))
+	from := start.AddDate(0, 0, -7).Format("2006-01-02")
+	to := addDays(from, 6)
+	acts := a.activitiesLive(u.ID)
+	trained := func(from, to string) Compliance { // with no plan, everything done is Unplanned
+		return ComputeCompliance(from, nil, slices.DeleteFunc(slices.Clone(acts), func(x Activity) bool {
+			d := LocalDate(x.StartTime)
+			return d < from || d > to
+		}))
+	}
+	week := trained(from, to)
+	r := WeeklyReport{WeekStart: from, WeekEnd: to, Minutes: week.ActualMinutes, MinutesBySport: week.MinutesBySport,
+		UsualMinutes: trained(addDays(from, -7*usualWeeks), addDays(from, -1)).ActualMinutes / usualWeeks,
+		Health:       []ReportHealth{}, Events: readinessOrEmpty(a.readinessFor(u.ID))}
+	metrics := a.S.Metrics(u.ID)
+	for _, h := range reportHealth {
+		if avg := meanMetric(metrics, from, to, h.get); avg > 0 {
+			r.Health = append(r.Health, ReportHealth{h.key, avg,
+				meanMetric(metrics, addDays(from, -usualDays), addDays(from, -1), h.get)})
+		}
+	}
+	for _, c := range a.complianceFor(u.ID, 1) {
+		if c.WeekStart == from {
+			r.Plan = &c
+		}
+	}
+	r.Summary = reportSummary(r, week.Unplanned)
+	return r
+}
+
+// reportSummary leaves health out: as a notification it is on the lock screen.
+func reportSummary(r WeeklyReport, workouts int) string {
+	s := "No training was recorded last week"
+	if workouts > 0 {
+		s = fmt.Sprintf("You trained %dh %02dm last week (%s)", r.Minutes/60, r.Minutes%60, count(workouts, "workout"))
+	}
+	if p := r.Plan; p != nil {
+		s += fmt.Sprintf(", with %d of %s done", p.Completed+p.Modified+p.Substituted, count(p.Planned, "planned session"))
+	}
+	return s + "."
+}
+
+func count(n int, what string) string {
+	if n == 1 {
+		return "1 " + what
+	}
+	return fmt.Sprintf("%d %ss", n, what)
+}
+
+// userZone is the athlete's time zone, or the server's if theirs is unknown.
+func userZone(u User) *time.Location {
+	if loc, err := time.LoadLocation(u.Timezone); err == nil && u.Timezone != "" {
+		return loc
+	}
+	return time.Local
+}
+
+// SendReport tells the athlete's phones their report is ready, if it is Sunday
+// from nine on where they are, and returns how many it told. The rest of the
+// day counts, for a server that was off at nine or a phone that failed.
+func (a *API) SendReport(u User, now time.Time) (int, error) {
+	t := now.In(userZone(u))
+	if t.Weekday() != time.Sunday || t.Hour() < reportHour || !a.canPush() {
+		return 0, nil
+	}
+	week, sent := t.AddDate(0, 0, -7).Format("2006-01-02"), 0
+	subs, err := a.Push.PushSubscriptions(u.ID)
+	for _, sub := range subs {
+		if sub.ReportedWeek == week {
+			continue
+		}
+		e := a.push(u.ID, sub.Endpoint)
+		if e == nil {
+			sent++
+			e = a.Push.MarkReported(u.ID, sub.Endpoint, week)
+		}
+		err = errors.Join(err, e)
+	}
+	return sent, err
+}
+
+// reportLoop wakes on the quarter hour, apart from the main loop: that one
+// ticks from whenever the server started and can spend minutes in a sync.
+func (s *Scheduler) reportLoop() {
+	for {
+		time.Sleep(time.Until(time.Now().Truncate(15 * time.Minute).Add(15 * time.Minute)))
+		for _, u := range s.api.S.Users() {
+			s.runReport(u)
+		}
+	}
+}
+
+func (s *Scheduler) runReport(u User) {
+	run, sent := JobRun{Job: "weekly_report", UserID: u.ID, StartedAt: time.Now()}, 0
+	defer func() {
+		if rec := recover(); rec != nil {
+			run.Err = fmt.Sprintf("panic: %v", rec)
+		}
+		if run.FinishedAt, run.OK = time.Now(), run.Err == ""; sent > 0 || !run.OK {
+			s.record(run)
+		}
+	}()
+	sent, err := s.api.SendReport(u, run.StartedAt)
+	run.Detail = fmt.Sprintf("sent to %d device(s)", sent)
+	if err != nil {
+		run.Err = err.Error()
+	}
+}
+
+func (a *API) report(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, a.weeklyReport(a.userByID(userID(r)), a.S.Now()))
+}

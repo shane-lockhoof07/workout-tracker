@@ -318,6 +318,10 @@ export const api = {
       { params: withUser() }).then(r => r.data),
   applyPlan: (sessions) =>
     http.post('/plan/apply', { sessions }, { params: withUser() }).then(r => r.data),
+  report: () => http.get('/report', { params: withUser() }).then(r => r.data),
+  // Always your own, whoever you are viewing.
+  pushStatus: () => http.get('/push').then(r => r.data),
+  pushSubscribe: (endpoint, timezone) => http.post('/push', { endpoint, timezone }),
   readiness: () => http.get('/readiness', { params: withUser() }).then(r => r.data),
   fluid: (days) => http.get('/fluid', { params: withUser({ days }) }).then(r => r.data),
   logIntake: (body) =>

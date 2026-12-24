@@ -34,6 +34,7 @@ func (a *API) WithingsCallback(w http.ResponseWriter, r *http.Request) {
 	a.withingsCallback(w, r)
 }
 
+func (a *API) ReportPage(w http.ResponseWriter, r *http.Request)      { a.report(w, r) }
 func (a *API) PRList(w http.ResponseWriter, r *http.Request)          { a.prList(w, r) }
 func (a *API) PRHide(w http.ResponseWriter, r *http.Request)          { a.prHide(w, r) }
 func (a *API) PRResultCreate(w http.ResponseWriter, r *http.Request)  { a.prResultCreate(w, r) }

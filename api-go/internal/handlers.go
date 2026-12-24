@@ -147,6 +147,7 @@ type API struct {
 	Workouts WorkoutStore
 	// PRs holds personal-record results and the athlete's own PRs. See prs.go.
 	PRs      PRStore
+	Push     PushStore
 	training sync.Map // user id -> *sync.Mutex; see trainingLock
 }
 

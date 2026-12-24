@@ -121,6 +121,7 @@ func (s *Scheduler) Start() {
 	}
 
 	go s.loop()
+	go s.reportLoop()
 }
 
 func (s *Scheduler) Stop() {

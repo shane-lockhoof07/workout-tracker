@@ -162,6 +162,9 @@ func serve() {
 		PRs:         prStore(store, live),
 		Calls:       callStore(store),
 	}
+	if pg, ok := store.(*db.Store); ok {
+		api.Push = &db.Push{DB: pg.Conn()}
+	}
 	// Go lays out each week and the model writes it up (internal/structure.go,
 	// internal/write.go). PLANNER_MODE=full has the model write whole weeks,
 	// as before.
