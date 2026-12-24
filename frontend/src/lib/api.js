@@ -340,6 +340,7 @@ export const api = {
   saveTest: (t) => http.post('/tests', t, { params: withUser() }).then(r => r.data),
   deleteTest: (id) => http.delete(`/tests/${id}`, { params: withUser() }).then(r => r.data),
   fitnessProfile: () => http.get('/fitness-profile', { params: withUser() }).then(r => r.data),
+  wrapped: (year) => http.get('/wrapped', { params: withUser({ year }) }).then(r => r.data),
   prs: () => http.get('/prs', { params: withUser() }).then(r => r.data),
   hidePR: (key, hidden) => http.post('/prs/hide', { key, hidden }, { params: withUser() }).then(r => r.data),
   savePRResult: (r) => http.post('/prs/results', r, { params: withUser() }).then(res => res.data),
@@ -391,6 +392,9 @@ export const api = {
   calendarFinish: (user, code, state) =>
     http.post('/calendar/finish', { code, state }, { params: { user }, timeout: 180000 }).then(r => r.data),
   calendarSync: (user) => http.post('/calendar/sync', {}, { params: { user }, timeout: 180000 }).then(r => r.data),
+  calendarList: (user) => http.get('/calendar/calendars', { params: { user } }).then(r => r.data.calendars),
+  calendarChoose: (user, counted) =>
+    http.post('/calendar/calendars', { counted }, { params: { user }, timeout: 180000 }).then(r => r.data),
   calendarDisconnect: (user) => http.post('/calendar/disconnect', {}, { params: { user } }).then(r => r.data),
   // Withings is always your own: the server refuses anyone else's.
   withingsStatus: (user) => http.get('/withings/status', { params: { user } }).then(r => r.data),
@@ -425,6 +429,9 @@ export const api = {
   events: () => http.get('/events', { params: withUser() }).then(r => r.data),
   createEvent: (e) => http.post('/events', e, { params: withUser() }).then(r => r.data),
   updateEvent: (id, e) => http.put(`/events/${id}`, e, { params: withUser() }).then(r => r.data),
+  // How an event went. Empty means there is nothing to say.
+  saveEventReview: (id, review) =>
+    http.put(`/events/${id}/review`, { review }, { params: withUser() }).then(r => r.data),
   deleteEvent: (id) => http.delete(`/events/${id}`, { params: withUser() }).then(r => r.data),
   goals: () => http.get('/goals', { params: withUser() }).then(r => r.data),
   createGoal: (g) => http.post('/goals', g, { params: withUser() }).then(r => r.data),

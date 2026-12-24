@@ -257,6 +257,56 @@ func TestAMissedWeekEasesTheNextOne(t *testing.T) {
 	}
 }
 
+// Skipping for want of motivation costs the session, not next week's hours. The
+// same week missed for any other reason eases it (the test above).
+func TestSessionsSkippedForWantOfMotivationDoNotEaseTheNextWeek(t *testing.T) {
+	a, store, _ := keptApp(t)
+	miss := func(note string) {
+		ss := store.Sessions(1)
+		for i := range ss {
+			if ss[i].Date >= "2026-12-06" && ss[i].Date < week {
+				ss[i].Status, ss[i].StatusNote = "missed", note
+			}
+		}
+		store.SetSessions(1, ss)
+	}
+	ss := store.Sessions(1)
+	for i := 0; i < 4; i++ {
+		ss = append(ss, internal.PlannedSession{ID: store.NextID(), UserID: 1, Date: "2026-12-0" + string(rune('6'+i)),
+			Sport: "run", DurationMin: 60, Intensity: "easy"})
+	}
+	store.SetSessions(1, ss)
+	miss("Not motivated, cold and dark")
+	planned := activeWeek(store).Hours
+	keep(t, a, "wrote")
+	if got := activeWeek(store).Hours; got != planned {
+		t.Errorf("eased from %.1fh to %.1fh", planned, got)
+	}
+
+	// Worn out as well: the HRV decides, whatever they put it down to.
+	a, store, _ = keptApp(t)
+	miss("Not motivated")
+	setHRV(store, 60, 48)
+	planned = activeWeek(store).Hours
+	keep(t, a, "wrote")
+	if got := activeWeek(store).Hours; got >= planned {
+		t.Errorf("low HRV was ignored: %.1fh from %.1fh", got, planned)
+	}
+}
+
+func TestOnlyMissedSessionsCountAsNotMotivated(t *testing.T) {
+	c := internal.ComputeCompliance("2026-12-06", []internal.PlannedSession{
+		{DurationMin: 60, Status: "completed"},
+		{DurationMin: 45, Status: "missed", StatusNote: "not motivated"},
+		{DurationMin: 30, Status: "missed", StatusNote: "Ran out of time"},
+		{DurationMin: 20, Status: "modified", StatusNote: "Not motivated"},
+	}, nil)
+	pct, mins, ok := c.Fit()
+	if c.Missed != 2 || c.NotMotivated != 1 || c.CompliancePct != 50 || !ok || mins != 110 || pct < 66 || pct > 67 {
+		t.Errorf("%+v: fit %.1f%% of %d min", c, pct, mins)
+	}
+}
+
 // A peak the athlete set is theirs: the cut is a question, not a change.
 func TestEasingAnAthletesOwnPlanWaitsForTheirYes(t *testing.T) {
 	a, store, _ := keptApp(t)

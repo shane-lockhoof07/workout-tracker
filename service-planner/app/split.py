@@ -29,7 +29,9 @@ place.
 for a hilly race or a hunt, longer repeats for a long race, single-leg \
 strength for running and carrying. `block_intent` is what the athlete wants \
 this block to do, in their words: in a session it is about, pick the option \
-that serves it best.
+that serves it best. `past_event_reviews`, if present, are finished events and \
+how they went, in the athlete's words: prefer what trains a weakness they \
+describe, when the goal needs it too.
 3. `phase`: simple and general in `base`, closest to the goal in `build` and \
 `peak`, gentlest in a `taper` or a `recovery_week`.
 4. Change from `last_week`, and between this week's sessions: not the same \
@@ -128,6 +130,9 @@ athlete's notes, when it suits the session.
 words. Respect them in the content; `block_intent` is what this block is for, \
 so say how a session serves it when it does. If they mention pain or injury, keep the work gentle \
 around it and say to stop if it hurts.
+- `past_event_reviews`, if present, are finished events and how they went, in \
+the athlete's words. Where a session works on something they describe, say so \
+in its cue or `why`. Never write as if one is still ahead.
 - `reference_workouts`, if present, show the style wanted.
 
 Write in the athlete's `units`. Also return `summary`: two sentences to the \

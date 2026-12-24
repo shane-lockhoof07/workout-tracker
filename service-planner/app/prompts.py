@@ -32,7 +32,9 @@ stimulus at all.
 3. Is the gap a fitness problem or an adherence problem? High compliance with a \
 persistent gap means the plan needs to change. Low compliance means the plan \
 needs to be followed — or made smaller so it can be. These call for opposite \
-advice, and getting it backwards wastes the athlete's time.
+advice, and getting it backwards wastes the athlete's time. Sessions counted in \
+`missed_not_motivated` were skipped for want of motivation, not time or energy: \
+they are no reason for a smaller or easier plan.
 
 4. What should they change? Be specific and few. Two good recommendations beat \
 five vague ones. Prefer frequency over duration for a weak discipline; \
@@ -617,7 +619,13 @@ do, in their own words ("much faster on the bike"). Let it set the emphasis: \
 write it into the focus lines of the weeks it fits, and say in `rationale` \
 how the block serves it. It does not move the event's date or taper, and it \
 does not justify a ramp the hours cannot take; where it costs the event, say \
-so in `risks`.\
+so in `risks`.
+
+Where `past_event_reviews` is present, it is how the athlete's finished events \
+went, in their own words, with the target and result where known. It is the \
+best evidence there is of how a plan worked for them: keep what they say \
+worked, and shape emphasis, long sessions and taper around what let them \
+down. Say in `rationale` what you took from it.\
 """
 
 BLOCK_SCHEMA = {
@@ -875,7 +883,9 @@ different result. Where a session carries a `reason`, that is the athlete \
 telling you why, and it should change your response: illness means come back \
 gently regardless of what the block says; a conflict means the session was in \
 the wrong slot, not too hard; "ran out of time" repeated across weeks means \
-the week is too full.
+the week is too full; "not motivated" means neither time nor energy ran out, so \
+keep the week's hours and difficulty as they would have been, and do not add \
+work to make up for it.
 - **modified** — they did the session but not as prescribed. Check \
 `last_week_actual` for which way: consistently harder than asked means the \
 easy days are not easy and the next quality session should be protected; \
@@ -910,7 +920,8 @@ when it matters."""),
 - **recent_compliance** shows the pattern across several weeks. \
 `load_vs_planned` above 1 means they are doing more than asked; well below \
 means the plan is too big. Three weeks near 60% is the clearest signal in the \
-brief: plan less."""),
+brief: plan less. Leave out sessions counted in `missed_not_motivated` when \
+judging that: they were skipped for want of motivation, not time or energy."""),
 
     ("rules", _always, """\
 Rules for every week:
@@ -990,6 +1001,15 @@ to failure, `max` means sets of 1 to 5 with long rests. \
 `notes` are their own words; honour them as you would `athlete_request`. \
 Where a preference costs something against their goals, say so once in the \
 summary — and still honour it."""),
+
+    ("past_event_reviews", lambda b: bool(b.get("past_event_reviews")), """\
+**`past_event_reviews`** are events already finished, with how each went in \
+the athlete's own words, and the target and result where known. Nothing here \
+is ahead of them, so do not train for it. Use what they say worked, and train \
+what let them down where it matters to what they are working toward now: legs \
+that went on the run ask for more running off the bike, a stomach that turned \
+asks for fuelling practice on long sessions. One bad day is not a pattern, \
+and what the athlete asks for now outranks it."""),
 
     ("request", lambda b: bool(b.get("athlete_request")), """\
 **`athlete_request`** is what the athlete typed when they asked for this \
@@ -1225,6 +1245,10 @@ have hit 60% for three weeks, the plan is wrong for their life, not the other \
 way round. Reduce it to something they will finish. A completed smaller plan \
 builds more fitness than an abandoned larger one.
 
+  `missed_not_motivated` counts missed sessions the athlete says they did not \
+feel like doing. Neither time nor energy ran out, so leave them out when judging \
+whether the plan is too big: they are no reason to cut hours or difficulty.
+
   **First check whether they trained.** Completion counts sessions matched to \
 the plan; `actual_hours` and `volume_trend` count what was recorded. A week \
 marked `off_plan` is one where most sessions went unmatched but at least most \
@@ -1293,6 +1317,10 @@ and leave the decision to them.
 `block_intent`, when present, is what the athlete wants this block to do, in \
 their own words. Revisions keep serving it: a week whose focus you change \
 still names it where it fits.
+
+`past_event_reviews`, when present, are how the athlete's finished events went, \
+in their own words. They say what to weigh when a change is already called \
+for; an old race is not by itself a reason to change the plan.
 
 `priorities` and `season_outline`, when present, are the athlete's whole \
 timeline, computed from the dates and priorities of everything they are working \

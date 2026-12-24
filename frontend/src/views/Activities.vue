@@ -125,11 +125,11 @@ const sportOptions = Object.keys(SPORTS).map(k => ({ value: k, title: SPORTS[k].
 
     <v-progress-linear v-if="loading" indeterminate color="primary" class="mb-2" />
 
-    <v-card flat color="surface" border>
+    <v-card flat color="surface" border class="activity-list">
       <v-list density="compact" bg-color="transparent">
         <v-list-item
           v-for="a in items" :key="a.id" @click="open(a)"
-          class="border-b" :class="{ 'archived-row': a.archived }"
+          class="border-b scroll-item" :class="{ 'archived-row': a.archived }"
         >
           <template #prepend>
             <v-icon :icon="sport(a.sport).icon" :color="sport(a.sport).color" size="18" class="mr-3" />
@@ -314,6 +314,10 @@ const sportOptions = Object.keys(SPORTS).map(k => ({ value: k, title: SPORTS[k].
 
 <style scoped>
 .archived-row { opacity: 0.55; }
+/* Rows fade by their place on the screen, not in the card: anything that clips
+   by scrolling, as both of these do by default, would be measured instead. */
+.activity-list { overflow: clip; }
+.activity-list > .v-list { overflow: visible; }
 .border-b { border-bottom: 1px solid rgba(255, 255, 255, 0.05); }
 .deleted-set { opacity: 0.35; }
 .vectors { background: rgba(255, 255, 255, 0.02); border-radius: 6px; padding: 10px; }

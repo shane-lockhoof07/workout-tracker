@@ -6,7 +6,11 @@ import { readPR, prPlaceholder, prUnit, clock } from '../lib/prs'
 
 // Logging one result on a PR.
 const open = defineModel({ type: Boolean })
-const props = defineProps({ tracker: { type: Object, default: null } })
+const props = defineProps({
+  tracker: { type: Object, default: null },
+  // What is already known of the result, such as a race's name and date.
+  preset: { type: Object, default: () => ({}) },
+})
 const emit = defineEmits(['saved'])
 
 const form = ref({})
@@ -21,8 +25,8 @@ const isRecent = (iso) => (Date.now() - new Date(iso + 'T12:00:00')) / 864e5 <= 
 
 watch(open, (v) => {
   if (!v) return
-  const date = isoDate(new Date())
-  form.value = { date, value: '', parts: {}, name: '', notes: '', apply: true }
+  const date = props.preset.date || isoDate(new Date())
+  form.value = { date, value: '', parts: {}, name: props.preset.name || '', notes: '', apply: isRecent(date) }
   error.value = ''
   done.value = null
 })

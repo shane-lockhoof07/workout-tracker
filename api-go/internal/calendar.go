@@ -244,6 +244,41 @@ func (a *API) calendarSyncNow(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, res)
 }
 
+// calendarList names the calendars they could count as busy, asked of Google
+// each time.
+func (a *API) calendarList(w http.ResponseWriter, r *http.Request) {
+	if !a.calendarReady(w) {
+		return
+	}
+	var out map[string]any
+	if err := a.Garmin.service("GET", "google/calendars", userID(r), nil, nil, &out); err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// calendarChoose saves which calendars count, then syncs, so that the busy
+// times of one turned off are gone when it answers.
+func (a *API) calendarChoose(w http.ResponseWriter, r *http.Request) {
+	if !a.calendarReady(w) {
+		return
+	}
+	var in struct {
+		Counted map[string]bool `json:"counted"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&in); err != nil || len(in.Counted) == 0 {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "counted: say which calendars to change"})
+		return
+	}
+	var out map[string]any
+	if err := a.Garmin.service("POST", "google/calendars", userID(r), nil, in, &out); err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+		return
+	}
+	a.calendarSyncNow(w, r)
+}
+
 // calendarDisconnect forgets the sign-in and the busy times that came with
 // it, so plans stop working around a calendar no longer read.
 func (a *API) calendarDisconnect(w http.ResponseWriter, r *http.Request) {

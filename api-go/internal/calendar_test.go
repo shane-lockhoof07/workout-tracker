@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -114,6 +115,41 @@ func TestSomeoneWithNoCalendarKeepsTheirBlocks(t *testing.T) {
 	before := st.Blocks(1)
 	if res, err := a.SyncCalendar(1); err != nil || res.Connected || !slices.Equal(before, st.Blocks(1)) {
 		t.Errorf("%+v %v", res, err)
+	}
+}
+
+func TestTurningACalendarOffClearsItsBusyTimesAtOnce(t *testing.T) {
+	now := time.Date(2026, 12, 21, 9, 0, 0, 0, time.Local)
+	var calls []string
+	var sent struct{ Counted map[string]bool }
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls = append(calls, r.URL.Path)
+		if r.URL.Path == "/google/calendars" {
+			json.NewDecoder(r.Body).Decode(&sent)
+		}
+		json.NewEncoder(w).Encode(map[string]any{"connected": true, "busy": []any{}})
+	}))
+	defer srv.Close()
+	st := demo.NewStore(now, nil)
+	st.SetNow(now)
+	st.SetBlocks(1, []internal.CalendarBlock{{UserID: 1, ID: 1, Date: "2026-12-24", StartTime: "18:00", EndTime: "19:00", Busy: true}})
+	a := &internal.API{S: st, Garmin: &internal.GarminClient{BaseURL: srv.URL, HTTP: srv.Client()}}
+	choose := func(body string) int {
+		w := httptest.NewRecorder()
+		a.CalendarChoose(w, internal.WithUser(httptest.NewRequest("POST", "/api/calendar/calendars", strings.NewReader(body)), 1))
+		return w.Code
+	}
+	if code := choose(`{}`); code != http.StatusBadRequest || len(calls) != 0 {
+		t.Errorf("nothing to change: %d %v", code, calls)
+	}
+	if code := choose(`{"counted":{"hers@group.calendar.google.com":false}}`); code != http.StatusOK {
+		t.Fatalf("answered %d", code)
+	}
+	if on, named := sent.Counted["hers@group.calendar.google.com"]; on || !named || !slices.Equal(calls, []string{"/google/calendars", "/google/sync"}) {
+		t.Errorf("sent %v to %v", sent, calls)
+	}
+	if left := st.Blocks(1); len(left) != 0 {
+		t.Errorf("still busy: %+v", left)
 	}
 }
 

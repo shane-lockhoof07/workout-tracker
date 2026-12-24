@@ -19,6 +19,8 @@ import os
 import secrets
 import threading
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime
 from typing import Any
 from urllib.parse import quote, urlencode, urlsplit
@@ -52,6 +54,9 @@ CALLBACK_URL = os.getenv("GOOGLE_CALLBACK_URL", "").strip()
 STORE = os.path.join(TOKEN_ROOT, "google")
 
 CALENDAR_NAME = "Training"
+# What outlives a sign-in: connecting again makes no second calendar, and does
+# not go back to counting one they turned off.
+LASTING = ("calendar_id", "counted")
 # Google lets the writer choose an event's id, from a-v and 0-9. Made from the
 # session's id, so the same session is always the same event.
 EVENT_PREFIX = "session"
@@ -80,8 +85,7 @@ def _path(user_id: int) -> str:
 
 
 def _load(user_id: int) -> dict[str, Any]:
-    """What is kept for someone. Disconnected, that is only which calendar is
-    theirs, so that connecting again does not make a second one."""
+    """What is kept for someone. Disconnected, that is only what LASTING names."""
     try:
         with open(_path(user_id)) as fh:
             return json.load(fh)
@@ -152,18 +156,31 @@ class _Calendar:
                 return items
             params["pageToken"] = page["nextPageToken"]
 
-    def busy(self, start: str, end: str) -> list[dict[str, str]]:
-        """When they are busy, on calendars that are their own.
+    def calendars(self) -> list[dict[str, Any]]:
+        """Their calendars, and whether each one's busy times count.
 
-        Someone else's calendar shared with them is not their time, even with
-        full rights to it, which couples often give each other. A person's main
-        calendar is named by their address, so another person's is told apart
-        from one both use by its id.
+        Until they say otherwise, those that are their own do. Someone else's
+        calendar shared with them is not their time, even with full rights to
+        it, which couples often give each other. A person's main calendar is
+        named by their address, so another person's is told apart from one both
+        use by its id. An extra calendar someone shared with full rights looks
+        like their own, which is why they can choose.
         """
-        ids = [c["id"] for c in self.pages("/users/me/calendarList", maxResults=250)
-               if c["id"] != self.kept.get("calendar_id")
-               and (c.get("primary") or (c.get("accessRole") == "owner"
-                                         and c["id"].endswith("@group.calendar.google.com")))]
+        chosen = self.kept.get("counted") or {}
+        out = []
+        for c in self.pages("/users/me/calendarList", maxResults=250):
+            if c["id"] == self.kept.get("calendar_id"):
+                continue
+            main = bool(c.get("primary"))
+            own = main or (c.get("accessRole") == "owner"
+                           and c["id"].endswith("@group.calendar.google.com"))
+            out.append({"id": c["id"], "name": c.get("summaryOverride") or c.get("summary") or c["id"],
+                        "main": main, "counted": bool(chosen.get(c["id"], own))})
+        return sorted(out, key=lambda c: (not c["main"], c["name"].lower()))
+
+    def busy(self, start: str, end: str) -> list[dict[str, str]]:
+        """When they are busy, on the calendars that count."""
+        ids = [c["id"] for c in self.calendars() if c["counted"]]
         out: list[dict[str, str]] = []
         for i in range(0, len(ids), 50):  # the most Google takes at once
             got = self.call("POST", "/freeBusy", json={
@@ -245,6 +262,19 @@ def _unavailable(e: Exception) -> HTTPException:
     return HTTPException(502, "Google Calendar is not answering. Try again later.")
 
 
+@contextmanager
+def _asking(user_id: int, kept: dict[str, Any]) -> Iterator[_Calendar]:
+    """Calls to Google for one person, with what goes wrong put in words."""
+    try:
+        yield _Calendar(user_id, kept)
+    except SignedOut as e:
+        log.warning("google calendar: user %d is signed out", user_id)
+        _save(user_id, {**kept, "signed_out": True})
+        raise HTTPException(401, "Google has signed you out. Connect it again under Account.") from e
+    except (GoogleError, requests.RequestException) as e:
+        raise _unavailable(e) from e
+
+
 class FinishBody(BaseModel):
     code: str
     state: str
@@ -255,6 +285,10 @@ class Session(BaseModel):
     title: str
     start: str
     end: str
+
+
+class CountedBody(BaseModel):
+    counted: dict[str, bool]
 
 
 class SyncBody(BaseModel):
@@ -310,7 +344,7 @@ def finish(body: FinishBody, user_id: int) -> dict[str, Any]:
                                      "Connect again and tick every box.")
         if not got.get("refresh_token"):
             raise HTTPException(400, "Google gave a sign-in that would not last. Connect again.")
-        kept = {k: v for k, v in _load(user_id).items() if k == "calendar_id"}
+        kept = {k: v for k, v in _load(user_id).items() if k in LASTING}
         _save(user_id, {**kept, "access_token": got["access_token"], "refresh_token": got["refresh_token"],
                         "expires_at": time.time() + int(got.get("expires_in", 3600))})
     log.info("user %d connected Google Calendar", user_id)
@@ -322,7 +356,7 @@ def disconnect(user_id: int) -> dict[str, Any]:
     with _lock:
         kept = _load(user_id)
         if kept.get("refresh_token"):
-            _save(user_id, {k: v for k, v in kept.items() if k == "calendar_id"})
+            _save(user_id, {k: v for k, v in kept.items() if k in LASTING})
             try:
                 requests.post(REVOKE_URL, data={"token": kept["refresh_token"]}, timeout=30)
             except requests.RequestException as e:
@@ -338,13 +372,28 @@ def sync(body: SyncBody, user_id: int) -> dict[str, Any]:
         # is an ordinary answer.
         if "refresh_token" not in kept or kept.get("signed_out"):
             return {"connected": False, "busy": [], "changed": 0}
-        cal = _Calendar(user_id, kept)
-        try:
+        with _asking(user_id, kept) as cal:
             return {"connected": True, "busy": cal.busy(body.start, body.end),
                     "changed": cal.write(body.start, body.end, body.sessions)}
-        except SignedOut as e:
-            log.warning("google calendar: user %d is signed out", user_id)
-            _save(user_id, {**kept, "signed_out": True})
-            raise HTTPException(401, "Google has signed you out. Connect it again under Account.") from e
-        except (GoogleError, requests.RequestException) as e:
-            raise _unavailable(e) from e
+
+
+@router.get("/calendars")
+def calendars(user_id: int) -> dict[str, Any]:
+    with _lock:
+        kept = _load(user_id) if configured() else {}
+        if "refresh_token" not in kept or kept.get("signed_out"):
+            return {"calendars": []}
+        with _asking(user_id, kept) as cal:
+            return {"calendars": cal.calendars()}
+
+
+@router.post("/calendars")
+def choose(body: CountedBody, user_id: int) -> dict[str, Any]:
+    """Keep what they changed. A calendar not named here follows the rule in
+    calendars(), so one they add later does too."""
+    with _lock:
+        kept = _load(user_id)
+        if "refresh_token" not in kept:
+            raise HTTPException(400, "Google Calendar is not connected")
+        _save(user_id, {**kept, "counted": {**(kept.get("counted") or {}), **body.counted}})
+    return {"saved": True}

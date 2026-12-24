@@ -345,7 +345,7 @@ func (m *MemStore) UpdateActivity(uid int, a internal.Activity) bool {
 func (m *MemStore) SaveEvent(uid int, e internal.Event) internal.Event {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	e.UserID = uid
+	e.UserID, e.Review = uid, nil // only SaveEventReview writes a review
 	if e.ID == 0 {
 		e.ID = m.s.id()
 		m.s.Events[uid] = append(m.s.Events[uid], e)
@@ -353,6 +353,7 @@ func (m *MemStore) SaveEvent(uid int, e internal.Event) internal.Event {
 	}
 	for i := range m.s.Events[uid] {
 		if m.s.Events[uid][i].ID == e.ID {
+			e.Review = m.s.Events[uid][i].Review
 			m.s.Events[uid][i] = e
 			return e
 		}
@@ -361,6 +362,18 @@ func (m *MemStore) SaveEvent(uid int, e internal.Event) internal.Event {
 	// working from stale state still ends up with its event saved.
 	m.s.Events[uid] = append(m.s.Events[uid], e)
 	return e
+}
+
+func (m *MemStore) SaveEventReview(uid, id int, review string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range m.s.Events[uid] {
+		if m.s.Events[uid][i].ID == id {
+			m.s.Events[uid][i].Review = &review
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (m *MemStore) DeleteEvent(uid, id int) bool {

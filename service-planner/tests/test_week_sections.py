@@ -5,7 +5,7 @@ lifter, shift rules for a desk worker — so the assembly is tested both ways:
 a rule appears when its situation does, and is absent otherwise.
 """
 
-from app import prompts
+from app import prompts, split
 
 
 def names(brief):
@@ -81,6 +81,16 @@ def test_a_plans_intent_brings_its_rule_and_ranks_below_this_weeks_request():
     text, _ = prompts.week_system({"block_intent": "bike", "athlete_request": "keep Saturday free"})
     assert text.index("**`block_intent`**") < text.index("**`athlete_request`**")
     assert "outranks it" in text
+
+
+def test_past_events_bring_their_rule_and_are_not_trained_for():
+    text, got = prompts.week_system({"past_event_reviews": [{"kind": "triathlon_70.3", "review": "legs went"}]})
+    assert "past_event_reviews" in got
+    assert "do not train for it" in text
+    assert "brick" not in got  # the race is over
+    assert "past_event_reviews" not in names({})
+    for other in (prompts.BLOCK_SYSTEM, prompts.REVISION_SYSTEM, split.CHOOSE_SYSTEM, split.WRITE_SYSTEM):
+        assert "`past_event_reviews`" in other
 
 
 def test_a_simple_athlete_gets_a_much_shorter_prompt():
