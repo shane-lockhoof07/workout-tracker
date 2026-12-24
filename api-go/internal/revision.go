@@ -85,6 +85,8 @@ type RevisionBrief struct {
 	// BlockIntent is what the athlete wants this block to do, in their
 	// words, so a revision keeps serving it.
 	BlockIntent string `json:"block_intent,omitempty"`
+	// PastEventReviews are how their latest events went (event_review.go).
+	PastEventReviews []map[string]any `json:"past_event_reviews,omitempty"`
 	// Priorities and SeasonOutline are the goal timeline, as in the week and
 	// the assessment: what leads now, and what leads later.
 	Priorities    *WeekFocus      `json:"priorities,omitempty"`

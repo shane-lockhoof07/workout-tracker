@@ -288,3 +288,24 @@ func TestTimelineAndRevisionBriefsAreRedacted(t *testing.T) {
 		t.Error("redacting changed the originals")
 	}
 }
+
+func TestEventReviewsAreRedactedWhereverThePlannerReadsThem(t *testing.T) {
+	users := []User{{ID: 1, Name: "Alex Example", Username: "alex"}, {ID: 2, Name: "Sam Sample", Username: "sam"}}
+	red := NewRedactor(users, 1, true)
+	reviews := func() []map[string]any {
+		return []map[string]any{{"name": "10k", "review": "Sam Sample paced me too fast"}}
+	}
+	b := WeekBrief{PastEventReviews: reviews()}
+	redactWeekFreeText(red, &b)
+	rb := red.RedactRevisionBrief(RevisionBrief{PastEventReviews: reviews()})
+	for where, got := range map[string][]map[string]any{
+		"week": b.PastEventReviews, "revision": rb.PastEventReviews, "write": writeRequest(b, nil, nil).PastEvents,
+	} {
+		if len(got) != 1 {
+			t.Fatalf("%s: the review was not sent: %v", where, got)
+		}
+		if s := got[0]["review"].(string); strings.Contains(s, "Sam") || !strings.Contains(s, "too fast") {
+			t.Errorf("%s: %q", where, s)
+		}
+	}
+}

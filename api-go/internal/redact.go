@@ -198,6 +198,11 @@ func (r *Redactor) RedactRevisionBrief(b RevisionBrief) RevisionBrief {
 		weeks[i] = r.RedactMap(w)
 	}
 	b.RemainingWeeks = weeks
+	reviews := make([]map[string]any, len(b.PastEventReviews))
+	for i, e := range b.PastEventReviews {
+		reviews[i] = r.RedactMap(e)
+	}
+	b.PastEventReviews = reviews
 	b.Preferences = r.Preferences(b.Preferences)
 	b.Priorities, b.SeasonOutline = r.Timeline(b.Priorities, b.SeasonOutline)
 	b.PostRace = r.Text(b.PostRace)

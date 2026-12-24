@@ -5,6 +5,7 @@ import { api, currentUser } from '../lib/api'
 import { GOAL_KINDS, sport, dateLabel, isoDate, elevation } from '../lib/format'
 import GoalEditor from '../components/GoalEditor.vue'
 import EventEditor from '../components/EventEditor.vue'
+import EventReview from '../components/EventReview.vue'
 import BlockBuilder from '../components/BlockBuilder.vue'
 import PlanPreferences from '../components/PlanPreferences.vue'
 import SeasonOutline from '../components/SeasonOutline.vue'
@@ -20,6 +21,8 @@ const editing = ref(null)
 const showGoal = ref(false)
 const editingEvent = ref(null)
 const showEvent = ref(false)
+const reviewing = ref(null)
+const showReview = ref(false)
 const today = isoDate(new Date())
 const blocks = ref([])
 const showBlock = ref(false)
@@ -73,6 +76,7 @@ function newGoal() { editing.value = null; showGoal.value = true }
 function editGoal(g) { editing.value = g; showGoal.value = true }
 function newEvent() { editingEvent.value = null; showEvent.value = true }
 function editEvent(e) { editingEvent.value = e; showEvent.value = true }
+function reviewEvent(e) { reviewing.value = e; showReview.value = true }
 
 const eventById = computed(() =>
   Object.fromEntries(events.value.map(e => [e.id, e]))
@@ -240,6 +244,16 @@ function daysOut(date) {
                 {{ (se.distance_m / 1000).toFixed(se.distance_m >= 10000 ? 0 : 1) }}k
               </v-chip>
             </div>
+            <!-- From the day itself: a race run this morning can be written
+                 up before the app asks. -->
+            <template v-if="e.date <= today">
+              <div v-if="e.result" class="text-caption mt-2">Result {{ e.result }}</div>
+              <div v-if="e.review" class="text-caption mt-2 review">{{ e.review }}</div>
+              <v-btn
+                variant="text" height="44" color="primary" class="text-none px-1 mt-1"
+                prepend-icon="mdi-comment-text-outline" @click.stop="reviewEvent(e)"
+              >{{ e.review ? 'Edit how it went' : 'Add how it went' }}</v-btn>
+            </template>
           </v-card-text>
         </v-card>
       </v-col>
@@ -373,6 +387,7 @@ function daysOut(date) {
       v-model="showEvent" :event="editingEvent"
       @saved="load" @deleted="load"
     />
+    <EventReview v-model="showReview" :event="reviewing" @saved="load" />
   </div>
 </template>
 
@@ -383,6 +398,7 @@ function daysOut(date) {
 .edit-hint { opacity: 0; transition: opacity .15s; }
 .clickable:hover .edit-hint, .v-list-item:hover .edit-hint { opacity: .5; }
 .past { opacity: .55; }
+.review { white-space: pre-line; overflow-wrap: anywhere; }
 .empty {
   background: rgba(255, 255, 255, 0.02);
   border: 1px dashed rgba(255, 255, 255, 0.1);

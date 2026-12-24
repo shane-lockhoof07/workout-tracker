@@ -42,4 +42,8 @@ func (a *API) PRTrackerSave(w http.ResponseWriter, r *http.Request)   { a.prTrac
 func (a *API) PRTrackerDelete(w http.ResponseWriter, r *http.Request) { a.prTrackerDelete(w, r) }
 func (a *API) TestsForTest(w http.ResponseWriter, r *http.Request)    { a.tests(w, r) }
 
+func (a *API) EventsForTest(w http.ResponseWriter, r *http.Request) { a.events(w, r) }
+func (a *API) EventReview(w http.ResponseWriter, r *http.Request)   { a.eventReview(w, r) }
+func (a *API) PastEventReviews(uid int) []map[string]any            { return a.pastEventReviews(uid) }
+
 func (a *API) OnboardingComplete(w http.ResponseWriter, r *http.Request) { a.onboardingComplete(w, r) }

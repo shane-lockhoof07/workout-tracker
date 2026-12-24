@@ -353,6 +353,33 @@ func TestEventsCascade(t *testing.T) {
 	}
 }
 
+func TestAnEventsReviewSurvivesAnEditAndIsTheAthletesOwn(t *testing.T) {
+	s := testStore(t)
+	s.SeedUsers()
+	ev := s.SaveEvent(1, internal.Event{Name: "10k", Kind: "run", Date: "2026-11-26"})
+	if got := s.Events(1)[0].Review; ev.Review != nil || got != nil {
+		t.Fatalf("a new event has a review: %v %v", ev.Review, got)
+	}
+	if ok, err := s.SaveEventReview(2, ev.ID, "not mine"); ok || err != nil {
+		t.Errorf("another user reviewed it: %v %v", ok, err)
+	}
+	// Empty is an answer, told apart from none.
+	for _, want := range []string{"", "Went out too fast."} {
+		if ok, err := s.SaveEventReview(1, ev.ID, want); !ok || err != nil {
+			t.Fatalf("SaveEventReview: %v %v", ok, err)
+		}
+		if got := s.Events(1)[0].Review; got == nil || *got != want {
+			t.Errorf("review = %v, want %q", got, want)
+		}
+	}
+	ev.Location = "Denver"
+	saved := s.SaveEvent(1, ev)
+	if got := s.Events(1)[0]; got.Location != "Denver" || got.Review == nil || saved.Review == nil ||
+		*saved.Review != "Went out too fast." {
+		t.Errorf("an edit lost the review: saved %+v, stored %+v", saved, got)
+	}
+}
+
 func TestMetricsUpsertPreservesHistory(t *testing.T) {
 	s := testStore(t)
 	s.SeedUsers()
