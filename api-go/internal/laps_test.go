@@ -98,7 +98,11 @@ func reps(views []lapView) string {
 	var out []string
 	for i, v := range views {
 		if v.Rep > 0 {
-			out = append(out, fmt.Sprintf("%d=%d %s", i+1, v.Rep, v.Verdict))
+			rep := fmt.Sprint(v.Rep)
+			if v.Reps > 1 {
+				rep += fmt.Sprintf("-%d", v.Rep+v.Reps-1)
+			}
+			out = append(out, fmt.Sprintf("%d=%s %s", i+1, rep, v.Verdict))
 		}
 	}
 	return strings.Join(out, ", ")
@@ -154,6 +158,53 @@ func TestLapsAreMatchedToTheRepeatsTheyWere(t *testing.T) {
 			t.Errorf("%s: nothing compared", c.name)
 			continue
 		}
+		if got := reps(views); got != c.want || sets.Summary != c.summary {
+			t.Errorf("%s:\n got %s | %s\nwant %s | %s", c.name, got, sets.Summary, c.want, c.summary)
+		}
+	}
+}
+
+// swum is a lap of some yards at a pace per 100, with rest in it.
+func swum(yards, per100, rest float64) Lap {
+	return Lap{DurationS: yards/100*per100 + rest, DistanceM: yards * metresPerYard}
+}
+
+func TestSwumRepeatsThatRanTogetherStillCount(t *testing.T) {
+	wall, rep := Lap{DurationS: 15}, swum(300, 101, 0)
+	const eights = "8 × 300 yd at threshold pace (1:39–1:43 /100yd), 15 s rest between reps"
+	describe := func(set string) string {
+		return partsText([]WritePart{{"warm-up", 10, "600 yd easy, 1:51–1:56 /100yd, building at the end"},
+			{"main set", 40, set}, {"cool-down", 5, "300 yd easy"}}, nil)
+	}
+	warm, cool := swum(600, 113, 0), swum(300, 115, 0)
+	for _, c := range []struct {
+		name, set     string
+		laps          []Lap
+		want, summary string
+	}{
+		{"two pairs, one with its rest in the lap and one swum straight", eights,
+			[]Lap{warm, rep, wall, rep, wall, swum(600, 102, 15), wall, rep, wall, swum(600, 102, 0), wall, rep, cool},
+			"2=1 on target, 4=2 on target, 6=3-4 on target, 8=5 on target, 10=6-7 on target, 12=8 on target",
+			"8 of 8 repeats found in the laps (4 ran together): 8 on target."},
+		// 1:46 a 100 is slower than the target, but not once the 15 s are out.
+		{"rest is allowed for, and slow is still slow", eights,
+			[]Lap{warm, swum(600, 103, 15), wall, swum(600, 107, 15), wall, swum(1200, 95, 0), cool},
+			"2=1-2 on target, 4=3-4 slower, 6=5-8 faster",
+			"8 of 8 repeats found in the laps (8 ran together): 2 on target, 4 faster, 2 slower."},
+		{"all present, so the warm-up is no pair", eights,
+			[]Lap{swum(600, 100, 0), rep, rep, rep, rep, rep, rep, rep, rep, cool},
+			"2=1 on target, 3=2 on target, 4=3 on target, 5=4 on target, 6=5 on target, 7=6 on target, 8=7 on target, 9=8 on target",
+			"8 of 8 repeats found in the laps: 8 on target."},
+		{"stopped early, and the warm-up does not make it up", eights, []Lap{warm, rep, rep, swum(600, 125, 0), swum(500, 120, 0)},
+			"2=1 on target, 3=2 on target", "2 of 8 repeats found in the laps: 2 on target."},
+		{"a cool-down as long as a pair, then the wall", "3 × 150 yd at threshold pace (1:39–1:43 /100yd), 15 s rest between reps",
+			[]Lap{warm, swum(150, 101, 0), swum(300, 101, 0), wall}, "2=1 on target", "1 of 3 repeats found in the laps: 1 on target."},
+		{"nine is not ten", "10 × 100 yd at threshold pace (1:39–1:43 /100yd), 10 s rest between reps",
+			[]Lap{warm, swum(900, 101, 80), cool}, "2=1-9 on target", "9 of 10 repeats found in the laps (9 ran together): 9 on target."},
+		{"across two sets, with the longer rest", "2 × 2 × 100 yd at threshold pace (1:39–1:43 /100yd), 15 s rest between reps, 1 min between sets",
+			[]Lap{warm, swum(400, 101, 90), cool}, "2=1-4 on target", "4 of 4 repeats found in the laps (4 ran together): 4 on target."},
+	} {
+		views, sets := CompareLaps("swim", "imperial", describe(c.set), c.laps)
 		if got := reps(views); got != c.want || sets.Summary != c.summary {
 			t.Errorf("%s:\n got %s | %s\nwant %s | %s", c.name, got, sets.Summary, c.want, c.summary)
 		}

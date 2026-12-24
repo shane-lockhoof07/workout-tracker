@@ -51,7 +51,7 @@ const effort = (l) => l.pace || (l.avg_power ? `${l.avg_power} W` : '')
           </thead>
           <tbody>
             <tr v-for="(l, i) in laps" :key="i" :class="{ rep: l.rep }">
-              <td>{{ i + 1 }}<div v-if="l.rep" class="font-weight-medium">Rep {{ l.rep }}</div></td>
+              <td>{{ i + 1 }}<div v-if="l.rep" class="font-weight-medium">{{ l.reps ? `Reps ${l.rep}–${l.rep + l.reps - 1}` : `Rep ${l.rep}` }}</div></td>
               <td class="mono">{{ duration(Math.round(l.duration_s)) }}</td>
               <td class="mono">{{ distance(l.distance_m, activity.sport) }}</td>
               <td class="mono">{{ effort(l) }}<div v-if="l.verdict" :class="COLORS[l.verdict]">{{ l.verdict }}</div></td>

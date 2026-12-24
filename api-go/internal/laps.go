@@ -5,6 +5,7 @@ import (
 	"math"
 	"net/http"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -42,6 +43,12 @@ const (
 	// autoLapShare is how many of the laps are the same round distance when
 	// the watch, not the athlete, made them.
 	autoLapShare = 0.7
+	// Several swum repeats in one lap have to come this close to a whole
+	// number of them, in repeats: ten 100s are not nine.
+	blendSlack = 0.4
+	// And be no slower than this past the target, or it is easy swimming that
+	// happens to be as long.
+	blendPace = 0.08
 )
 
 // setTarget is the range a repeat was to be held in: seconds per distance, or
@@ -59,6 +66,11 @@ type plannedSets struct {
 	reps   []float64
 	climb  bool
 	target setTarget
+
+	// For a swim: seconds of rest after each repeat, and the metres of the
+	// warm-up and cool-down either side.
+	rests      []float64
+	warm, cool float64
 }
 
 var (
@@ -66,6 +78,8 @@ var (
 	swimSetRe   = regexp.MustCompile(`^(?:(\d+) × )?(\d+) × (\d+) (yd|m) at [^(]+\([^)]*\)`)
 	repeatSetRe = regexp.MustCompile(`^(\d+) × (\d+) min at [^(]+\([^)]*\)`)
 	ladderSetRe = regexp.MustCompile(`^(\d+(?:-\d+)+) min ladder at [^(]+\([^)]*\)`)
+	restRe      = regexp.MustCompile(`, (?:(\d+) min ?)?(?:(\d+) s )?(rest between reps|between sets)`)
+	swimEasyRe  = regexp.MustCompile(`(?m)^\s*- (warm-up|cool-down), \d+ min: (\d+) (yd|m) easy`)
 	oneSetRe    = regexp.MustCompile(`^(\d+) min at [^(]+\([^)]*\)`)
 	steadySetRe = regexp.MustCompile(`^steady at tempo, [^.]*`)
 	paceRe      = regexp.MustCompile(`(\d+):(\d\d)–(\d+):(\d\d) (/mi|/km|/100yd|/100m)`)
@@ -95,6 +109,24 @@ func readSets(description string) *plannedSets {
 		}
 		p.text, p.timed = m[0], false
 		repeat(max(1, num(m[1]))*num(m[2]), float64(num(m[3]))*metres)
+		rest := map[string]float64{}
+		for _, r := range restRe.FindAllStringSubmatch(line[2], -1) {
+			rest[r[3]] = float64(num(r[1])*60 + num(r[2]))
+		}
+		for i := range p.reps {
+			if (i+1)%max(1, num(m[2])) == 0 {
+				p.rests = append(p.rests, rest["between sets"])
+			} else {
+				p.rests = append(p.rests, rest["rest between reps"])
+			}
+		}
+		for _, e := range swimEasyRe.FindAllStringSubmatch(description, -1) {
+			if d := float64(num(e[2])) * metres; e[1] == "warm-up" {
+				p.warm = d
+			} else {
+				p.cool = d
+			}
+		}
 	} else if m := repeatSetRe.FindStringSubmatch(line[2]); m != nil {
 		p.text = m[0]
 		repeat(num(m[1]), float64(num(m[2])*60))
@@ -130,6 +162,35 @@ func (p *plannedSets) is(l Lap, rep float64) bool {
 	return math.Abs(l.DurationS-rep) <= max(repSlackS, rep*repSlack)
 }
 
+// blended reports whether a lap is several swum repeats, k of them from the
+// i-th. With 15 s at the wall it is easy to miss the button, and some watches
+// miss the rest.
+func (p *plannedSets) blended(laps []Lap, j, i, k int) bool {
+	l, sum := laps[j], 0.0
+	for _, r := range p.reps[i : i+k] {
+		sum += r
+	}
+	if p.timed || math.Abs(l.DistanceM-sum) > min(sum*repDistance, p.reps[i]*blendSlack) {
+		return false
+	}
+	// The planned warm-up and cool-down can be as long as two repeats.
+	same := func(d float64) bool { return math.Abs(l.DistanceM-d) <= d*repDistance }
+	swims := func(l Lap) bool { return l.DistanceM > 0 } // not time at the wall
+	if !slices.ContainsFunc(laps[:j], swims) && same(p.warm) || !slices.ContainsFunc(laps[j+1:], swims) && same(p.cool) {
+		return false
+	}
+	return p.target.per <= 0 || (l.DurationS-p.restIn(i, k))/l.DistanceM*p.target.per <= p.target.hi*(1+blendPace)
+}
+
+// restIn is the planned rest inside k repeats from the i-th.
+func (p *plannedSets) restIn(i, k int) float64 {
+	sum := 0.0
+	for x := i; x < i+k-1 && x < len(p.rests); x++ {
+		sum += p.rests[x]
+	}
+	return sum
+}
+
 // effort is how hard a lap was, to tell work from the easy time around it.
 // Only laps of one activity are compared. Uphill is slower, not easier, so a
 // climb goes by heart rate.
@@ -158,6 +219,8 @@ func notWork(kind string) bool {
 //
 // The repeats were done in order, so it is the most repeats that can be
 // placed in order on laps of their length, and of those the hardest laps.
+// Swum repeats may share a lap, where laps of their own do not account for as
+// many.
 func (p *plannedSets) match(sport string, laps []Lap) []int {
 	guided := false // by a workout on the watch, which says which laps are work
 	var total, secs, hardest float64
@@ -188,26 +251,49 @@ func (p *plannedSets) match(sport string, laps []Lap) []int {
 		}
 		return 1000 + p.effort(sport, l)/hardest
 	}
-	placed := func(i, j int) float64 { // repeat i on lap j, or 0
-		if !usable(laps[j]) || !p.is(laps[j], p.reps[i]) {
-			return 0
+	// placed is the best score with repeat i on lap j, and how many repeats
+	// the lap then holds. 0 if it cannot be.
+	placed := func(i, j int) (top float64, holds int) {
+		if !usable(laps[j]) {
+			return 0, 0
 		}
-		return score(laps[j]) + best[i+1][j+1]
+		if p.is(laps[j], p.reps[i]) {
+			top, holds = score(laps[j])+best[i+1][j+1], 1
+		}
+		for k := 2; !p.timed && i+k <= n; k++ {
+			if !p.blended(laps, j, i, k) {
+				continue
+			}
+			// Each extra repeat counts for a little less than one with a lap.
+			if s := score(laps[j]) + float64(k-1)*900 + best[i+k][j+1]; s > top {
+				top, holds = s, k
+			}
+		}
+		return top, holds
 	}
 	for i := n - 1; i >= 0; i-- {
 		for j := m - 1; j >= 0; j-- {
-			best[i][j] = max(best[i+1][j], best[i][j+1], placed(i, j))
+			here, _ := placed(i, j)
+			best[i][j] = max(best[i+1][j], best[i][j+1], here)
 		}
 	}
 	at := make([]int, n)
-	for i, j := 0, 0; i < n; i++ {
+	for i := range at {
 		at[i] = -1
+	}
+	for i, j := 0, 0; i < n; i++ {
 		for j < m && best[i][j] == best[i][j+1] {
 			j++
 		}
 		// Where some repeats are missing and any could be, it is the last.
-		if j < m && placed(i, j) == best[i][j] {
-			at[i] = j
+		if j == m {
+			break
+		}
+		if here, holds := placed(i, j); holds > 0 && here == best[i][j] {
+			for k := range holds {
+				at[i+k] = j
+			}
+			i += holds - 1
 			j++
 		}
 	}
@@ -245,7 +331,9 @@ type lapView struct {
 	// Rep is which planned repeat this was, from 1, and Verdict how it
 	// compares with the target: "on target", "faster", "slower", "above" or
 	// "below" for power. Empty where the set had no number.
-	Rep     int    `json:"rep,omitempty"`
+	Rep int `json:"rep,omitempty"`
+	// Reps is how many repeats ran together in the lap, when more than one.
+	Reps    int    `json:"reps,omitempty"`
 	Verdict string `json:"verdict,omitempty"`
 }
 
@@ -271,7 +359,10 @@ func lapPace(l Lap, sport, units string) string {
 	return fmtPace(l.DurationS/l.DistanceM*paceMetres[unit]) + " " + unit
 }
 
-func (t setTarget) verdict(l Lap) string {
+// verdict compares a lap with the target. rest is planned rest that may be
+// inside the lap: nobody knows if it was taken, so the lap is on target if it
+// is with or without it.
+func (t setTarget) verdict(l Lap, rest float64) string {
 	switch {
 	case t.unit == "W" && l.AvgPower > 0:
 		if w := float64(l.AvgPower); w > t.hi*(1+powerSlack) {
@@ -281,9 +372,9 @@ func (t setTarget) verdict(l Lap) string {
 		}
 		return "on target"
 	case t.per > 0 && l.DistanceM > 0 && l.DurationS > 0:
-		if s := l.DurationS / l.DistanceM * t.per; s < t.lo*(1-paceSlack) {
+		if l.DurationS/l.DistanceM*t.per < t.lo*(1-paceSlack) {
 			return "faster"
-		} else if s > t.hi*(1+paceSlack) {
+		} else if (l.DurationS-rest)/l.DistanceM*t.per > t.hi*(1+paceSlack) {
 			return "slower"
 		}
 		return "on target"
@@ -308,14 +399,24 @@ func CompareLaps(sport, units, description string, laps []Lap) ([]lapView, *sets
 			"Press lap at the start and end of each one to compare them.", every)
 		return views, out
 	}
-	found, count := 0, map[string]int{}
-	for i, j := range p.match(sport, laps) {
+	found, together, count := 0, 0, map[string]int{}
+	at := p.match(sport, laps)
+	for i := 0; i < len(at); i++ {
+		j, first := at[i], i
 		if j < 0 {
 			continue
 		}
-		found++
-		views[j].Rep, views[j].Verdict = i+1, p.target.verdict(laps[j])
-		count[views[j].Verdict]++
+		for i+1 < len(at) && at[i+1] == j {
+			i++
+		}
+		holds := i - first + 1
+		found += holds
+		views[j].Rep, views[j].Verdict = first+1, p.target.verdict(laps[j], p.restIn(first, holds))
+		if holds > 1 {
+			views[j].Reps = holds
+			together += holds
+		}
+		count[views[j].Verdict] += holds
 	}
 	if found == 0 {
 		out.Summary = "No lap is the length of a planned repeat. Press lap at the start and end of each one to compare them."
@@ -324,6 +425,9 @@ func CompareLaps(sport, units, description string, laps []Lap) ([]lapView, *sets
 	out.Summary = fmt.Sprintf("%d of %d repeats found in the laps", found, len(p.reps))
 	if len(p.reps) == 1 {
 		out.Summary = "Found in the laps"
+	}
+	if together > 0 {
+		out.Summary += fmt.Sprintf(" (%d ran together)", together)
 	}
 	var parts []string
 	for _, v := range []string{"on target", "faster", "slower", "above", "below"} {
