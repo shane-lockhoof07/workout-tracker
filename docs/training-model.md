@@ -399,7 +399,8 @@ run fitness behind schedule, does the taper shorten, or do we accept a lower
 peak? Go lays the weeks out from the dates; the model's part is judgment, and
 `revision.go` validates what it returns. A week of low HRV, a load spike or
 mostly missed sessions also brings next week's hours down by 15% before it is
-written (`upkeep.go`).
+written (`upkeep.go`). Sessions missed because the athlete was "Not motivated" do
+not count toward that, nor as a sign that the plan is too big (`Compliance.Fit`).
 
 In every path the model proposes and Go scores, with the same sequence rules
 and validator. A week that is plainly off goes back to the model once with what

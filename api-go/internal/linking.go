@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -351,20 +352,25 @@ func ApplyReconcile(res ReconcileResult, activities []Activity, sessions []Plann
 
 // Compliance summarises a week once reconciliation has run.
 type Compliance struct {
-	WeekStart      string  `json:"week_start"`
-	Planned        int     `json:"planned"`
-	Completed      int     `json:"completed"`
-	Modified       int     `json:"modified"`
-	Substituted    int     `json:"substituted"`
-	Missed         int     `json:"missed"`
-	Unplanned      int     `json:"unplanned"`
-	CompliancePct  float64 `json:"compliance_pct"`
-	PlannedLoad    Vectors `json:"planned_load"`
-	ActualLoad     Vectors `json:"actual_load"`
-	LoadRatio      float64 `json:"load_ratio"`
-	KeySessionsHit int     `json:"key_sessions_hit"`
-	KeySessions    int     `json:"key_sessions"`
-	Note           string  `json:"note"`
+	WeekStart   string `json:"week_start"`
+	Planned     int    `json:"planned"`
+	Completed   int    `json:"completed"`
+	Modified    int    `json:"modified"`
+	Substituted int    `json:"substituted"`
+	Missed      int    `json:"missed"`
+	Unplanned   int    `json:"unplanned"`
+	// NotMotivated is how many of the missed sessions the athlete says they
+	// did not feel like doing, and NotMotivatedMinutes their planned time.
+	// Neither time nor energy ran out, so they do not say the plan is too big.
+	NotMotivated        int     `json:"missed_not_motivated,omitempty"`
+	NotMotivatedMinutes int     `json:"-"`
+	CompliancePct       float64 `json:"compliance_pct"`
+	PlannedLoad         Vectors `json:"planned_load"`
+	ActualLoad          Vectors `json:"actual_load"`
+	LoadRatio           float64 `json:"load_ratio"`
+	KeySessionsHit      int     `json:"key_sessions_hit"`
+	KeySessions         int     `json:"key_sessions"`
+	Note                string  `json:"note"`
 
 	// Minutes, because a session count cannot tell "did not train" from
 	// "trained, just not what was planned" — and those call for opposite
@@ -419,6 +425,10 @@ func ComputeCompliance(weekStart string, sessions []PlannedSession, activities [
 			}
 		case "missed":
 			c.Missed++
+			if notMotivated(s) {
+				c.NotMotivated++
+				c.NotMotivatedMinutes += s.DurationMin
+			}
 		}
 		if s.LinkedActivity != nil {
 			linked[*s.LinkedActivity] = true
@@ -459,6 +469,28 @@ func ComputeCompliance(weekStart string, sessions []PlannedSession, activities [
 	}
 	c.Note = complianceNote(c)
 	return c
+}
+
+// reasonNotMotivated is one of the answers offered for a missed session
+// (MISSED_REASONS in frontend/src/lib/format.js).
+const reasonNotMotivated = "not motivated"
+
+// notMotivated reads the start of the reason, since the athlete can add to it.
+func notMotivated(s PlannedSession) bool {
+	return s.Status == "missed" &&
+		strings.HasPrefix(strings.ToLower(strings.TrimSpace(s.StatusNote)), reasonNotMotivated)
+}
+
+// Fit is the week as evidence of whether the plan is too big: the share of
+// sessions done and the minutes planned, without those skipped for want of
+// motivation. ok is false when nothing else was planned.
+func (c Compliance) Fit() (pct float64, plannedMinutes int, ok bool) {
+	n := c.Planned - c.NotMotivated
+	if n <= 0 {
+		return 0, 0, false
+	}
+	done := c.Completed + c.Modified + c.Substituted
+	return float64(done) / float64(n) * 100, c.PlannedMinutes - c.NotMotivatedMinutes, true
 }
 
 // complianceNote says what the numbers mean, since the headline percentage

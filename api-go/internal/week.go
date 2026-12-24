@@ -868,6 +868,9 @@ func complianceFacts(c Compliance) map[string]any {
 	if c.Substituted > 0 {
 		m["substituted"] = c.Substituted
 	}
+	if c.NotMotivated > 0 {
+		m["missed_not_motivated"] = c.NotMotivated
+	}
 	if c.Unplanned > 0 {
 		m["unplanned_sessions"] = c.Unplanned
 		m["unplanned_hours"] = round1(float64(c.UnplannedMinutes) / 60)

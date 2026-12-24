@@ -346,6 +346,9 @@ func StubReadinessAssessment(b ReadinessBrief, eventID int, now time.Time) Readi
 	// Only weeks that actually had a plan tell us anything about adherence.
 	missedKey, weeks := 0, 0
 	avgCompliance := 0.0
+	// Whether the plan is too big is judged without sessions skipped for want
+	// of motivation.
+	fit, fitWeeks := 0.0, 0
 	for _, c := range b.Compliance {
 		if c.Planned == 0 {
 			continue
@@ -353,6 +356,10 @@ func StubReadinessAssessment(b ReadinessBrief, eventID int, now time.Time) Readi
 		weeks++
 		avgCompliance += c.CompliancePct
 		missedKey += c.KeySessions - c.KeySessionsHit
+		if pct, _, ok := c.Fit(); ok {
+			fit += pct
+			fitWeeks++
+		}
 	}
 	haveCompliance := weeks >= 2
 	if weeks > 0 {
@@ -388,7 +395,7 @@ func StubReadinessAssessment(b ReadinessBrief, eventID int, now time.Time) Readi
 					"missing them costs more than missing several easy sessions.", missedKey, weeks),
 		})
 	}
-	if haveCompliance && avgCompliance < 70 {
+	if haveCompliance && avgCompliance < 70 && fitWeeks > 0 && fit/float64(fitWeeks) < 70 {
 		a.Recommendations = append(a.Recommendations, Recommendation{
 			Impact: "medium",
 			Action: "Plan fewer sessions per week.",

@@ -263,6 +263,6 @@ export const MISSED_REASONS = [
   'Ill or run down',
   'Sore or a niggle',
   'Weather or travel',
-  'Lazy',
+  'Not motivated', // the server knows this one by name (internal/linking.go)
   'Did something else instead',
 ]

@@ -32,7 +32,9 @@ stimulus at all.
 3. Is the gap a fitness problem or an adherence problem? High compliance with a \
 persistent gap means the plan needs to change. Low compliance means the plan \
 needs to be followed — or made smaller so it can be. These call for opposite \
-advice, and getting it backwards wastes the athlete's time.
+advice, and getting it backwards wastes the athlete's time. Sessions counted in \
+`missed_not_motivated` were skipped for want of motivation, not time or energy: \
+they are no reason for a smaller or easier plan.
 
 4. What should they change? Be specific and few. Two good recommendations beat \
 five vague ones. Prefer frequency over duration for a weak discipline; \
@@ -875,7 +877,9 @@ different result. Where a session carries a `reason`, that is the athlete \
 telling you why, and it should change your response: illness means come back \
 gently regardless of what the block says; a conflict means the session was in \
 the wrong slot, not too hard; "ran out of time" repeated across weeks means \
-the week is too full.
+the week is too full; "not motivated" means neither time nor energy ran out, so \
+keep the week's hours and difficulty as they would have been, and do not add \
+work to make up for it.
 - **modified** — they did the session but not as prescribed. Check \
 `last_week_actual` for which way: consistently harder than asked means the \
 easy days are not easy and the next quality session should be protected; \
@@ -910,7 +914,8 @@ when it matters."""),
 - **recent_compliance** shows the pattern across several weeks. \
 `load_vs_planned` above 1 means they are doing more than asked; well below \
 means the plan is too big. Three weeks near 60% is the clearest signal in the \
-brief: plan less."""),
+brief: plan less. Leave out sessions counted in `missed_not_motivated` when \
+judging that: they were skipped for want of motivation, not time or energy."""),
 
     ("rules", _always, """\
 Rules for every week:
@@ -1224,6 +1229,10 @@ Change the plan when something has actually shifted:
 have hit 60% for three weeks, the plan is wrong for their life, not the other \
 way round. Reduce it to something they will finish. A completed smaller plan \
 builds more fitness than an abandoned larger one.
+
+  `missed_not_motivated` counts missed sessions the athlete says they did not \
+feel like doing. Neither time nor energy ran out, so leave them out when judging \
+whether the plan is too big: they are no reason to cut hours or difficulty.
 
   **First check whether they trained.** Completion counts sessions matched to \
 the plan; `actual_hours` and `volume_trend` count what was recorded. A week \
