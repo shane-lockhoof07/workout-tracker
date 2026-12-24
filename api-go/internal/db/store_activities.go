@@ -2,6 +2,8 @@ package db
 
 import (
 	"database/sql"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"time"
@@ -247,4 +249,31 @@ ON CONFLICT (user_id, date) DO UPDATE SET
 		}
 		return nil
 	})
+}
+
+// Laps are an activity's laps, or none if they have not been read yet.
+func (s *Store) Laps(uid, activityID int) ([]internal.Lap, error) {
+	var raw []byte
+	err := s.conn.QueryRow(`SELECT laps FROM activity_laps WHERE user_id=$1 AND activity_id=$2`,
+		uid, activityID).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		log.Printf("db: Laps(%d,%d): %v", uid, activityID, err)
+		return nil, err
+	}
+	var laps []internal.Lap
+	return laps, json.Unmarshal(raw, &laps)
+}
+
+// SaveLaps keeps laps read from Garmin. They can be read again, so a failure
+// is only logged.
+func (s *Store) SaveLaps(uid, activityID int, laps []internal.Lap) {
+	if _, err := s.conn.Exec(`
+INSERT INTO activity_laps (user_id, activity_id, laps) VALUES ($1,$2,$3)
+ON CONFLICT (user_id, activity_id) DO UPDATE SET laps=EXCLUDED.laps, read_at=now()`,
+		uid, activityID, jsonb(laps)); err != nil {
+		log.Printf("db: SaveLaps(%d,%d): %v", uid, activityID, err)
+	}
 }

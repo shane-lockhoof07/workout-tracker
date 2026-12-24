@@ -29,6 +29,7 @@ func (a *API) SyncGarmin(uid, days int) (int, int, int, int, error) {
 	return a.syncGarmin(uid, days)
 }
 func (a *API) SyncCalendar(uid int) (CalendarSync, error)            { return a.syncCalendar(uid) }
+func (a *API) ActivityLaps(w http.ResponseWriter, r *http.Request)   { a.activityLaps(w, r) }
 func (a *API) CalendarChoose(w http.ResponseWriter, r *http.Request) { a.calendarChoose(w, r) }
 func (a *API) CalendarCallback(w http.ResponseWriter, r *http.Request) {
 	a.calendarCallback(w, r)

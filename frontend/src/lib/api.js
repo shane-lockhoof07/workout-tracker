@@ -264,6 +264,9 @@ export const api = {
   },
   dashboard: () => http.get('/dashboard', { params: withUser() }).then(r => r.data),
   activities: (params) => http.get('/activities', { params: withUser(params) }).then(r => r.data),
+  // Slow the first time, when the server reads them from Garmin.
+  activityLaps: (user, id) =>
+    http.get('/activities/laps', { params: { user, id }, timeout: 180000 }).then(r => r.data),
   activity: (id) => http.get(`/activities/${id}`, { params: withUser() }).then(r => r.data),
   patchActivity: (id, body) =>
     http.patch(`/activities/${id}`, body, { params: withUser() }).then(r => r.data),

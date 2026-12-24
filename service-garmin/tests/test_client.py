@@ -93,6 +93,22 @@ def test_rest_sets_are_excluded(client):
     assert sets[0]["exercise"] == "Barbell Bench Press"
 
 
+def test_laps_keep_what_a_set_is_compared_on(client):
+    # Not captured from a live answer, unlike the ones below: the names are
+    # those Garmin Connect's own splits page uses.
+    client.api.get_activity_splits.return_value = {"activityId": 1, "lapDTOs": [
+        {"lapIndex": 1, "duration": 300.04, "distance": 1125.3, "averageHR": 164.0,
+         "averagePower": 288.0, "intensityType": "INTERVAL"},
+        {"lapIndex": 2, "duration": 20.0, "intensityType": "REST"},
+        {"lapIndex": 3, "duration": None},
+    ]}
+    assert client.laps(1) == [
+        {"duration_s": 300.0, "distance_m": 1125.3, "avg_hr": 164, "avg_power": 288, "kind": "interval"},
+        {"duration_s": 20.0, "distance_m": 0.0, "avg_hr": 0, "avg_power": 0, "kind": "rest"}]
+    client.api.get_activity_splits.return_value = None
+    assert client.laps(1) == []
+
+
 # These fixtures are the SHAPE GARMIN ACTUALLY RETURNS, captured from live
 # responses. The previous version of these tests used invented field names and
 # passed happily while the real sync returned zeros for everything — which is

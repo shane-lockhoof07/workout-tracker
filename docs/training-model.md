@@ -565,6 +565,22 @@ data entry into confirmation, which is the difference between doing it and not.
 The finished log joins the watch's recording of the same workout, and its sets
 win over Garmin's ([architecture.md](architecture.md#logging-a-workout-on-the-phone)).
 
+### Laps against planned sets
+
+Opening an activity linked to a session with a main set compares its laps with
+the repeats (`internal/laps.go`). A lap is a repeat when it is within 10% of
+its length (or 10 s, for timed ones) and was harder than the activity's
+average, unless a workout on the watch says which laps were work. Repeats are
+placed in order, as many as fit, on the hardest laps. A repeat is on target
+within 1.5% of the pace range or 3% of the power range, since GPS and power
+meters are no better over a few minutes. Swum repeats with a short rest often
+run together, so a lap as long as several counts as that many, unless it is the
+planned warm-up or cool-down or more than 8% slower than the target. It is on
+target if it is with or without the planned rest in its time, since the lap
+does not say whether the rest was taken. These margins are judgement, not
+measured. Laps the watch made every mile or kilometre show nothing about timed
+repeats, and the page says so instead of guessing.
+
 ### Linking activities to planned sessions
 
 This is what makes evaluation meaningful — without it, "compliance" is just a

@@ -68,6 +68,10 @@ type Store interface {
 	DeleteGoal(userID int, id int) bool
 	Refs(userID int) AthleteRefs
 	UpdateActivity(userID int, a Activity) bool
+	// Laps are an activity's, or none if they have not been read yet.
+	Laps(userID, activityID int) ([]Lap, error)
+	// SaveLaps keeps laps read from Garmin. Best-effort: they can be read again.
+	SaveLaps(userID, activityID int, laps []Lap)
 	Now() time.Time
 	// RecordUsage logs one model call. Best-effort: a failure here must never
 	// fail the request that made the call.

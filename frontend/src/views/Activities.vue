@@ -2,6 +2,7 @@
 import { ref, watch, computed } from 'vue'
 import { useDisplay } from 'vuetify'
 import { api, currentUser } from '../lib/api'
+import ActivityLaps from '../components/ActivityLaps.vue'
 import { sport, duration, distance, elevation, weight, toPounds, fromPounds, dateLabel, SPORTS } from '../lib/format'
 
 const { mobile } = useDisplay()
@@ -181,6 +182,8 @@ const sportOptions = Object.keys(SPORTS).map(k => ({ value: k, title: SPORTS[k].
             <div v-if="selected.elevation_gain_m"><div class="text-medium-emphasis">Elevation</div>
               <span class="mono text-body-2">{{ elevation(selected.elevation_gain_m) }}</span></div>
           </div>
+
+          <ActivityLaps :activity="selected" class="mb-4" />
 
           <!-- Pack weight: Garmin never records it, so it is always user-entered. -->
           <div v-if="['ruck','hike','hunt'].includes(selected.sport)" class="mb-4">

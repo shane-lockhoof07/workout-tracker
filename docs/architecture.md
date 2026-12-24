@@ -295,6 +295,12 @@ A race recorded as one multisport activity is split: `service-garmin` looks up i
 legs (`add_legs`), each is stored as a swim, ride or run of its own, and the whole
 is archived so its hours are not counted twice. Transitions are left out.
 
+**Laps.** An activity's laps are read from Garmin the first time someone opens
+it, then kept in `activity_laps`: they are one request each, and most are never
+looked at. Go finds which laps were the planned repeats and how each compares
+with its target (`internal/laps.go`), reading the sets back from the session's
+description. Nothing else uses them: not load, matching or plans.
+
 **Withings.** `service-garmin` also reads body weight from Withings scales
 (`app/withings.py`), since it is the service with internet access and the token
 volume. Its client secret and tokens stay there. Weights are read after each
