@@ -83,8 +83,9 @@ the same rules as a manual edit and never executed.
   query or fragment, and resolve to a **public** address, unless the host is
   in `OUTBOUND_ALLOW_HOSTS`, which only the deployment can set. Checked when
   saved and again before every call.
-- Notifications go to an address the browser supplies: only the main browsers' push
-  services are accepted. The messages are empty, and the text leaves out health.
+- Notifications go through ntfy, on a server only the deployment can set.
+  Whoever knows a topic's name can read it, so names are random (130 bits),
+  sealed like the AI keys and shown once, and messages say nothing about health.
 - Underneath, NetworkPolicies: the API reaches only Postgres and the two
   services; those two reach only public addresses on 443. The exceptions are
   named: the planner reaches model-hub's queue in its own namespace, and the

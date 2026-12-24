@@ -3,7 +3,6 @@ import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { api, currentUser, errorText, me, users } from '../lib/api'
 import { sport, mins, duration, dateLabel, toPounds } from '../lib/format'
-import { canNotify, subscription, turnOff, turnOn } from '../lib/push'
 
 const report = ref(null)
 const error = ref('')
@@ -28,22 +27,32 @@ function progress({ insufficient_data: unknown, overall: o }) {
     ? `, ${going}: predicted ${duration(o.predicted_time_s)}, target ${duration(o.target_time_s)}.` : '.')
 }
 
-const push = ref(null)
-const on = ref(false)
-const busy = ref(false)
-async function loadPush() {
-  push.value = await api.pushStatus().catch(() => null) // the card stays hidden
-  // Someone else may have turned them on in this browser: those are not yours.
-  on.value = !!push.value?.endpoints?.includes((await subscription())?.endpoint)
+const notify = ref(null)
+const topic = ref(null) // { topic, server }, shown until the page is left
+const note = ref('')
+const busy = ref('')
+const loadNotify = () => api.notifyStatus().then(n => { notify.value = n }).catch(() => {}) // the card stays hidden
+loadNotify()
+async function act(name, run) {
+  busy.value = name
+  error.value = note.value = ''
+  try { await run() } catch (e) { error.value = errorText(e) }
+  await loadNotify()
+  busy.value = ''
 }
-loadPush()
-async function toggle() {
-  busy.value = true
-  error.value = ''
-  try { await (on.value ? turnOff() : turnOn(push.value.public_key)) } catch (e) { error.value = errorText(e) }
-  await loadPush()
-  busy.value = false
-}
+const create = () => act('create', async () => {
+  if (notify.value.on && !window.confirm('The topic you have now will stop getting notifications. Make a new one?')) return
+  topic.value = await api.notifyCreate(Intl.DateTimeFormat().resolvedOptions().timeZone,
+    `${location.origin}${import.meta.env.BASE_URL}report?mine`)
+})
+const test = () => act('test', async () => {
+  await api.notifyTest()
+  note.value = 'Sent. It should be on your phone in a few seconds.'
+})
+const off = () => act('off', async () => {
+  await api.notifyOff()
+  topic.value = null
+})
 </script>
 
 <template>
@@ -89,15 +98,23 @@ async function toggle() {
       </v-card>
     </template>
 
-    <v-card v-if="push?.available && currentUser === me?.id" class="pa-4" color="surface" border flat>
+    <v-card v-if="notify?.available && currentUser === me?.id" class="pa-4" color="surface" border flat>
       <h2 class="text-subtitle-1">Notification</h2>
       <p class="text-body-2 text-medium-emphasis mb-3">
-        {{ canNotify ? 'Tells you on this device when your report is ready, on Sundays at 9 AM.'
-          : 'This browser cannot show notifications. On an iPhone, add the app to your Home Screen and open it there.' }}
+        The ntfy app on your phone can tell you when your report is ready, on Sundays at 9 AM.
       </p>
-      <v-btn v-if="canNotify" color="primary" :variant="on ? 'tonal' : 'flat'" min-height="44" :loading="busy" @click="toggle">
-        {{ on ? 'Turn off' : 'Turn on' }}
-      </v-btn>
+      <v-alert v-if="topic" type="info" variant="tonal" density="compact" class="mb-3">
+        In the ntfy app, subscribe to this topic on {{ topic.server }}. It is shown only now, and
+        anyone who knows it can read your notifications.
+        <div class="text-body-1 mt-2" style="font-family: monospace; overflow-wrap: anywhere; user-select: all">{{ topic.topic }}</div>
+      </v-alert>
+      <div class="d-flex flex-wrap ga-2">
+        <v-btn v-if="notify.on" color="primary" min-height="44" :loading="busy === 'test'" :disabled="!!busy" @click="test">Send a test</v-btn>
+        <v-btn :color="notify.on ? undefined : 'primary'" :variant="notify.on ? 'tonal' : 'flat'" min-height="44"
+          :loading="busy === 'create'" :disabled="!!busy" @click="create">{{ notify.on ? 'New topic' : 'Turn on' }}</v-btn>
+        <v-btn v-if="notify.on" variant="text" min-height="44" :loading="busy === 'off'" :disabled="!!busy" @click="off">Turn off</v-btn>
+      </div>
+      <p v-if="note" class="text-body-2 mt-3 mb-0">{{ note }}</p>
     </v-card>
     <v-alert v-if="error" type="error" variant="tonal" density="compact" class="mt-3">{{ error }}</v-alert>
   </v-container>

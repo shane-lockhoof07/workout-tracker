@@ -41,7 +41,10 @@ func (a *API) WithingsCallback(w http.ResponseWriter, r *http.Request) {
 func (s *Scheduler) RunReport(u User, now time.Time, last string) string {
 	return s.runReport(u, now, last)
 }
-func (a *API) PushStatus(w http.ResponseWriter, r *http.Request)      { a.pushStatus(w, r) }
+func (a *API) NotifyStatus(w http.ResponseWriter, r *http.Request)    { a.notifyStatus(w, r) }
+func (a *API) NotifyCreate(w http.ResponseWriter, r *http.Request)    { a.notifyCreate(w, r) }
+func (a *API) NotifyTest(w http.ResponseWriter, r *http.Request)      { a.notifyTest(w, r) }
+func (a *API) NotifyOff(w http.ResponseWriter, r *http.Request)       { a.notifyOff(w, r) }
 func (a *API) ReportPage(w http.ResponseWriter, r *http.Request)      { a.report(w, r) }
 func (a *API) PRList(w http.ResponseWriter, r *http.Request)          { a.prList(w, r) }
 func (a *API) PRHide(w http.ResponseWriter, r *http.Request)          { a.prHide(w, r) }

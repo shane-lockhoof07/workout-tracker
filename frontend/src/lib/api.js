@@ -320,8 +320,10 @@ export const api = {
     http.post('/plan/apply', { sessions }, { params: withUser() }).then(r => r.data),
   report: () => http.get('/report', { params: withUser() }).then(r => r.data),
   // Always your own, whoever you are viewing.
-  pushStatus: () => http.get('/push').then(r => r.data),
-  pushSubscribe: (endpoint, timezone) => http.post('/push', { endpoint, timezone }),
+  notifyStatus: () => http.get('/notify').then(r => r.data),
+  notifyCreate: (timezone, link) => http.post('/notify', { timezone, link }).then(r => r.data),
+  notifyTest: () => http.post('/notify/test'),
+  notifyOff: () => http.post('/notify/off'),
   readiness: () => http.get('/readiness', { params: withUser() }).then(r => r.data),
   fluid: (days) => http.get('/fluid', { params: withUser({ days }) }).then(r => r.data),
   logIntake: (body) =>

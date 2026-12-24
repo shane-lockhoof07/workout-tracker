@@ -63,19 +63,3 @@ self.addEventListener('fetch', (e) => {
     e.respondWith(caches.match(e.request, { ignoreSearch: true }).then(hit => hit || fetch(e.request)))
   }
 })
-
-// The weekly report is ready (api-go/internal/push.go). The message is empty,
-// so what it says is asked for here. Signed out, it still has to say something.
-self.addEventListener('push', (e) => {
-  const text = fetch(BASE + '_api/report').then(r => r.json()).then(r => r.summary).catch(() => {})
-  e.waitUntil(text.then(body => self.registration.showNotification('Your week in training',
-    { body: body || 'Your report on last week is ready.', tag: 'report', icon: BASE + 'apple-touch-icon.png' })))
-})
-self.addEventListener('notificationclick', (e) => {
-  e.notification.close()
-  const url = BASE + 'report?mine'
-  // The window that is open, if it can be steered, else a new one.
-  e.waitUntil(self.clients.matchAll({ type: 'window' })
-    .then(async ([open]) => (await open.navigate(url)).focus())
-    .catch(() => self.clients.openWindow(url)))
-})

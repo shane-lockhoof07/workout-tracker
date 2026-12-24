@@ -1,7 +1,6 @@
 package internal
 
 import (
-	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -10,7 +9,7 @@ import (
 
 // The weekly report: how last week went, the athlete's health against their
 // own normal, and how each planned event is coming along. It is worked out when
-// it is opened; on Sunday morning a notification (push.go) says it is ready.
+// it is opened; on Sunday morning a notification (notify.go) says it is ready.
 
 const (
 	reportHour = 9 // on Sunday, after that morning's sync and assessment
@@ -133,31 +132,23 @@ func userZone(u User) *time.Location {
 	return time.Local
 }
 
-// SendReport tells the athlete's phones their report is ready, if it is Sunday
-// from nine on where they are, and returns how many it told. The rest of the
-// day counts, once an hour, for a server that was off at nine or a phone that
-// failed.
-func (a *API) SendReport(u User, now time.Time) (int, error) {
+// SendReport tells the athlete's phone their report is ready, if it is Sunday
+// from nine on where they are, and says whether it did. The rest of the day
+// counts, once an hour, for a server that was off at nine or ntfy not answering.
+func (a *API) SendReport(u User, now time.Time) (bool, error) {
 	t := now.In(userZone(u))
-	if t.Weekday() != time.Sunday || t.Hour() < reportHour || t.Minute() >= 15 || !a.canPush() {
-		return 0, nil
+	if t.Weekday() != time.Sunday || t.Hour() < reportHour || t.Minute() >= 15 || !a.canNotify() {
+		return false, nil
 	}
-	week, sent := t.AddDate(0, 0, -7).Format("2006-01-02"), 0
-	subs, err := a.Push.PushSubscriptions(u.ID)
-	for _, sub := range subs {
-		if sub.ReportedWeek == week {
-			continue
-		}
-		e := a.push(u.ID, sub.Endpoint)
-		if e == nil {
-			sent++
-			e = a.Push.MarkReported(u.ID, sub.Endpoint, week)
-		}
-		if !errors.Is(e, errPushGone) {
-			err = errors.Join(err, e)
-		}
+	week := t.AddDate(0, 0, -7).Format("2006-01-02")
+	topic, err := a.Notify.Store.NotifyTopic(u.ID)
+	if err != nil || topic == nil || topic.ReportedWeek == week {
+		return false, err
 	}
-	return sent, err
+	if err := a.notify(u.ID, topic, "Your weekly report is ready"); err != nil {
+		return false, err
+	}
+	return true, a.Notify.Store.MarkReported(u.ID, week)
 }
 
 // reportLoop wakes on the quarter hour, apart from the main loop: that one
@@ -175,18 +166,17 @@ func (s *Scheduler) reportLoop() {
 // runReport returns what went wrong. The same failure as last time is not
 // recorded again: a day of retries would push everything else out of the history.
 func (s *Scheduler) runReport(u User, now time.Time, last string) (failure string) {
-	run, sent := JobRun{Job: "weekly_report", UserID: u.ID, StartedAt: now}, 0
+	run, sent := JobRun{Job: "weekly_report", UserID: u.ID, StartedAt: now, Detail: "notification"}, false
 	defer func() {
 		if rec := recover(); rec != nil {
 			run.Err = fmt.Sprintf("panic: %v", rec)
 		}
-		if run.FinishedAt, run.OK = time.Now(), run.Err == ""; sent > 0 || !run.OK && run.Err != last {
+		if run.FinishedAt, run.OK = time.Now(), run.Err == ""; sent || !run.OK && run.Err != last {
 			s.record(run)
 		}
 		failure = run.Err
 	}()
 	sent, err := s.api.SendReport(u, run.StartedAt)
-	run.Detail = fmt.Sprintf("sent to %d device(s)", sent)
 	if err != nil {
 		run.Err = err.Error()
 	}

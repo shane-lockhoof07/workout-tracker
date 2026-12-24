@@ -1,87 +1,128 @@
 package internal_test
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
 	"workout-tracker/demo"
 	"workout-tracker/internal"
+	"workout-tracker/internal/crypto"
 )
 
-// onePhone is a push store with one browser in it.
-type onePhone struct {
-	internal.PushStore
-	sub  internal.PushSubscription
-	gone bool
+// oneTopic is a notification store with room for one athlete.
+type oneTopic struct {
+	topic *internal.NotifyTopic
+	zone  string
 }
 
-func (p *onePhone) PushSubscriptions(int) ([]internal.PushSubscription, error) {
-	return []internal.PushSubscription{p.sub}, nil
+func (o *oneTopic) NotifyTopic(int) (*internal.NotifyTopic, error) { return o.topic, nil }
+func (o *oneTopic) SaveNotifyTopic(_ int, sealed, link, zone string) error {
+	o.topic, o.zone = &internal.NotifyTopic{Sealed: sealed, Link: link}, zone
+	return nil
 }
-func (p *onePhone) DeletePushSubscription(int, string) error { p.gone = true; return nil }
-func (p *onePhone) MarkReported(_ int, _, week string) error { p.sub.ReportedWeek = week; return nil }
-func (p *onePhone) PushKey(fresh string) (string, error)     { return fresh, nil }
+func (o *oneTopic) DeleteNotifyTopic(int) error           { o.topic = nil; return nil }
+func (o *oneTopic) MarkReported(_ int, week string) error { o.topic.ReportedWeek = week; return nil }
 
-func TestPhonesAreToldOnceOnSundayAtNineWhereTheAthleteIs(t *testing.T) {
-	status, calls := 500, 0
+// noAudit is an account store that only takes audit entries.
+type noAudit struct{ internal.AuthStore }
+
+func (noAudit) Audit(context.Context, internal.AuditEntry) error { return nil }
+
+// notifier is an API whose ntfy answers *status, and what was last sent to it.
+func notifier(t *testing.T, now time.Time, status *int) (*internal.API, *oneTopic, *[]map[string]string) {
+	t.Helper()
+	sent := &[]map[string]string{}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		calls++
-		json.NewEncoder(w).Encode(map[string]int{"status": status})
+		var m map[string]string
+		json.NewDecoder(r.Body).Decode(&m)
+		*sent = append(*sent, m)
+		json.NewEncoder(w).Encode(map[string]int{"status": *status})
 	}))
-	defer srv.Close()
-	nine := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC) // in Tokyo
-	phone := &onePhone{sub: internal.PushSubscription{Endpoint: "https://web.push.apple.com/x"}}
-	a := &internal.API{S: demo.NewStore(nine, nil), Push: phone, Garmin: &internal.GarminClient{BaseURL: srv.URL, HTTP: srv.Client()}}
-	send := func(after time.Duration, wantSent, wantCalls int) {
+	t.Cleanup(srv.Close)
+	keys, err := crypto.Parse("1:" + crypto.NewKey())
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := &oneTopic{}
+	return &internal.API{S: demo.NewStore(now, nil), Auth: &internal.AuthConfig{Store: noAudit{}},
+		Notify: &internal.Notifier{Store: st, Keys: keys, Server: "https://ntfy.sh"},
+		Garmin: &internal.GarminClient{BaseURL: srv.URL, HTTP: srv.Client()}}, st, sent
+}
+
+func call(h http.HandlerFunc, body string) *httptest.ResponseRecorder {
+	w := httptest.NewRecorder()
+	h(w, internal.WithUser(httptest.NewRequest("POST", "/", strings.NewReader(body)), 1))
+	return w
+}
+
+func TestThePhoneIsToldOnceOnSundayAtNineWhereTheAthleteIs(t *testing.T) {
+	status, nine := 500, time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC) // in Tokyo
+	a, st, calls := notifier(t, nine, &status)
+	tokyo := internal.User{ID: 1, Timezone: "Asia/Tokyo"}
+	send := func(after time.Duration, want bool, wantCalls int) {
 		t.Helper()
-		n, _ := a.SendReport(internal.User{ID: 1, Timezone: "Asia/Tokyo"}, nine.Add(after))
-		if n != wantSent || calls != wantCalls {
-			t.Errorf("%v from nine: sent %d after %d calls", after, n, calls)
+		if got, _ := a.SendReport(tokyo, nine.Add(after)); got != want || len(*calls) != wantCalls {
+			t.Errorf("%v from nine: sent %v after %d calls", after, got, len(*calls))
 		}
 	}
-	send(-time.Minute, 0, 0)
-	send(15*time.Hour, 0, 0) // Monday
-	send(0, 0, 1)            // the push service is down
-	status = 201
-	send(15*time.Minute, 0, 1) // tried again on the hour
-	send(time.Hour, 1, 2)
-	send(2*time.Hour, 0, 2)
-	if phone.sub.ReportedWeek != "2026-12-13" || phone.gone {
-		t.Errorf("%+v", phone)
-	}
-	status = 410
-	if send(7*24*time.Hour, 0, 3); !phone.gone {
-		t.Error("a browser that is gone was kept")
+	send(0, false, 0) // notifications are off
+	call(a.NotifyCreate, `{"timezone":"Asia/Tokyo"}`)
+	send(-time.Minute, false, 0)
+	send(15*time.Hour, false, 0) // Monday
+	send(0, false, 1)            // ntfy is down
+	status = 200
+	send(15*time.Minute, false, 1) // tried again on the hour
+	send(time.Hour, true, 2)
+	send(2*time.Hour, false, 2)
+	if st.topic.ReportedWeek != "2026-12-13" {
+		t.Errorf("%+v", st.topic)
 	}
 
-	// Turned off on the phone is not a failure, and a failure is recorded once.
-	s, tokyo, week3 := internal.NewScheduler(a), internal.User{ID: 1, Timezone: "Asia/Tokyo"}, nine.AddDate(0, 0, 14)
-	if got := s.RunReport(tokyo, week3, ""); got != "" {
-		t.Errorf("a browser that is gone was a failure: %q", got)
-	}
+	// A failure that goes on is recorded once.
 	status = 500
-	first := s.RunReport(tokyo, week3, "")
-	again := s.RunReport(tokyo, week3.Add(time.Hour), first)
+	s, next := internal.NewScheduler(a), nine.AddDate(0, 0, 7)
+	first := s.RunReport(tokyo, next, "")
+	again := s.RunReport(tokyo, next.Add(time.Hour), first)
 	if n := len(s.Status()["recent_runs"].([]internal.JobRun)); first == "" || again != first || n != 1 {
 		t.Errorf("%q then %q, recorded %d times", first, again, n)
 	}
 }
 
-func TestABrowserIsToldWhichAddressesAreTheCallers(t *testing.T) {
-	phone := &onePhone{sub: internal.PushSubscription{Endpoint: "https://web.push.apple.com/x"}}
-	a := &internal.API{S: demo.NewStore(time.Now(), nil), Push: phone, Garmin: &internal.GarminClient{}}
-	w := httptest.NewRecorder()
-	a.PushStatus(w, internal.WithUser(httptest.NewRequest("GET", "/api/push", nil), 1))
-	var got struct {
-		Available bool     `json:"available"`
-		Endpoints []string `json:"endpoints"`
+func TestATopicIsShownOnceKeptSealedAndUsedForTheTest(t *testing.T) {
+	status := 200
+	a, st, calls := notifier(t, time.Now(), &status)
+	if w := call(a.NotifyTest, ""); w.Code != http.StatusBadGateway || len(*calls) != 0 {
+		t.Errorf("a test was sent while off: %d", w.Code)
 	}
-	json.Unmarshal(w.Body.Bytes(), &got)
-	if !got.Available || len(got.Endpoints) != 1 || got.Endpoints[0] != phone.sub.Endpoint {
-		t.Errorf("%s", w.Body)
+	var made struct{ Topic, Server string }
+	json.Unmarshal(call(a.NotifyCreate, `{"timezone":"Asia/Tokyo","link":"https://host/workouts/report?mine"}`).Body.Bytes(), &made)
+	if len(made.Topic) != 30 || made.Server != "https://ntfy.sh" || st.zone != "Asia/Tokyo" {
+		t.Fatalf("%+v, zone %q", made, st.zone)
+	}
+	if strings.Contains(st.topic.Sealed, made.Topic) {
+		t.Error("the topic was stored as it is")
+	}
+	if body := call(a.NotifyStatus, "").Body.String(); strings.Contains(body, made.Topic) || !strings.Contains(body, `"on":true`) {
+		t.Errorf("status: %s", body)
+	}
+	if w := call(a.NotifyTest, ""); w.Code != http.StatusNoContent {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	if m := (*calls)[0]; m["topic"] != made.Topic || m["click"] != "https://host/workouts/report?mine" || m["server"] != "https://ntfy.sh" {
+		t.Errorf("%+v", m)
+	}
+	first := made.Topic
+	json.Unmarshal(call(a.NotifyCreate, `{"link":"javascript:alert(1)"}`).Body.Bytes(), &made)
+	if made.Topic == first || st.topic.Link != "" {
+		t.Errorf("a new topic %q, opening %q", made.Topic, st.topic.Link)
+	}
+	if call(a.NotifyOff, ""); st.topic != nil {
+		t.Error("still on")
 	}
 }
 

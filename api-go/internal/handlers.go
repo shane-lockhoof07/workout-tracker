@@ -149,8 +149,9 @@ type API struct {
 	// Workouts holds workouts logged on the phone. See workouts.go.
 	Workouts WorkoutStore
 	// PRs holds personal-record results and the athlete's own PRs. See prs.go.
-	PRs      PRStore
-	Push     PushStore
+	PRs PRStore
+	// Notify sends phone notifications; nil without a database. See notify.go.
+	Notify   *Notifier
 	training sync.Map // user id -> *sync.Mutex; see trainingLock
 }
 

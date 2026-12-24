@@ -24,7 +24,8 @@ weeks ahead, adapting when life gets in the way.
   counted apart, and how resting heart rate, HRV, sleep and weight moved.
 - **Workout logging on a phone**: planned sets filled in, a rest timer, works
   without signal, and joined with the watch's recording of the same workout.
-- **Weekly report** on Sunday at 9 AM, with a notification on the phone.
+- **Weekly report** on Sunday at 9 AM, with a notification on the phone
+  through ntfy.
 - **Household**: everyone sees everyone's training and the combined calendar,
   with shared sessions flagged; you change your own (admins anyone's).
 

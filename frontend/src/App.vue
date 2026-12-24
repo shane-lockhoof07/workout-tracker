@@ -3,7 +3,6 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useDisplay } from 'vuetify'
 import { api, currentUser, me, signedOut, users } from './lib/api'
-import { turnOff } from './lib/push'
 import GarminStatus from './components/GarminStatus.vue'
 
 const route = useRoute()
@@ -53,7 +52,6 @@ const viewingOther = computed(() => me.value && currentUser.value && currentUser
 const viewedName = computed(() => users.value.find(u => u.id === currentUser.value)?.name || 'another user')
 
 async function signOut() {
-  await turnOff() // their report should not go on arriving here
   await api.logout()
   router.replace('/login')
 }
