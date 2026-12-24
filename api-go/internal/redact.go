@@ -192,6 +192,12 @@ func (r *Redactor) RedactReadinessBrief(b ReadinessBrief) ReadinessBrief {
 		out.Goals = append(out.Goals, g)
 	}
 
+	out.GoalLifts = nil
+	for _, l := range b.GoalLifts {
+		l.Lift = r.Text(l.Lift)
+		out.GoalLifts = append(out.GoalLifts, l)
+	}
+
 	out.AltitudeNote = r.Text(b.AltitudeNote)
 	out.Preferences = r.Preferences(b.Preferences)
 	out.Priorities, out.SeasonOutline = r.Timeline(b.Priorities, b.SeasonOutline)

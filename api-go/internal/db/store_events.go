@@ -14,7 +14,7 @@ func (s *Store) Events(uid int) []internal.Event {
 	rows, err := s.conn.Query(`
 SELECT user_id, id, name, kind, date, COALESCE(end_date,''),
        COALESCE(priority,''), COALESCE(location,''), altitude_m,
-       arrive_days_before, COALESCE(notes,''), sub_events, review
+       arrive_days_before, COALESCE(notes,''), sub_events, goal_lifts, review
   FROM events WHERE user_id=$1 ORDER BY date`, uid)
 	if err != nil {
 		log.Printf("db: Events(%d): %v", uid, err)
@@ -26,15 +26,16 @@ SELECT user_id, id, name, kind, date, COALESCE(end_date,''),
 	for rows.Next() {
 		var e internal.Event
 		var alt int
-		var subs []byte
+		var subs, lifts []byte
 		if err := rows.Scan(&e.UserID, &e.ID, &e.Name, &e.Kind, &e.Date,
 			&e.EndDate, &e.Priority, &e.Location, &alt, &e.ArriveDaysBefore,
-			&e.Notes, &subs, &e.Review); err != nil {
+			&e.Notes, &subs, &lifts, &e.Review); err != nil {
 			log.Printf("db: Events scan: %v", err)
 			continue
 		}
 		e.AltitudeM = internal.Metres(alt)
 		unjson(subs, &e.SubEvents)
+		unjson(lifts, &e.GoalLifts)
 		out = append(out, e)
 	}
 	return out
@@ -47,18 +48,18 @@ func (s *Store) SaveEvent(uid int, e internal.Event) internal.Event {
 	}
 	if err := s.conn.QueryRow(`
 INSERT INTO events (user_id, id, name, kind, date, end_date, priority, location,
-                    altitude_m, arrive_days_before, notes, sub_events)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+                    altitude_m, arrive_days_before, notes, sub_events, goal_lifts)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
 ON CONFLICT (user_id, id) DO UPDATE SET
     name=EXCLUDED.name, kind=EXCLUDED.kind, date=EXCLUDED.date,
     end_date=EXCLUDED.end_date, priority=EXCLUDED.priority,
     location=EXCLUDED.location, altitude_m=EXCLUDED.altitude_m,
     arrive_days_before=EXCLUDED.arrive_days_before, notes=EXCLUDED.notes,
-    sub_events=EXCLUDED.sub_events
+    sub_events=EXCLUDED.sub_events, goal_lifts=EXCLUDED.goal_lifts
 RETURNING review`,
 		uid, e.ID, e.Name, e.Kind, e.Date, ns(e.EndDate), ns(e.Priority),
 		ns(e.Location), e.AltitudeM.Int(), e.ArriveDaysBefore, ns(e.Notes),
-		jsonb(e.SubEvents)).Scan(&e.Review); err != nil {
+		jsonb(e.SubEvents), jsonb(e.GoalLifts)).Scan(&e.Review); err != nil {
 		log.Printf("db: SaveEvent(%d): %v", uid, err)
 	}
 	return e
@@ -98,6 +99,43 @@ func (s *Store) DeleteEvent(uid, id int) bool {
 		return nil
 	})
 	return deleted
+}
+
+// --- prediction reviews -----------------------------------------------------
+
+func (s *Store) PredictionReviews(uid int) []internal.StoredReview {
+	rows, err := s.conn.Query(`
+SELECT event_id, review, inputs, reviewed_at FROM prediction_reviews WHERE user_id=$1`, uid)
+	if err != nil {
+		log.Printf("db: PredictionReviews(%d): %v", uid, err)
+		return nil
+	}
+	defer rows.Close()
+
+	var out []internal.StoredReview
+	for rows.Next() {
+		var r internal.StoredReview
+		var review, inputs []byte
+		if err := rows.Scan(&r.EventID, &review, &inputs, &r.ReviewedAt); err != nil {
+			log.Printf("db: PredictionReviews scan: %v", err)
+			continue
+		}
+		unjson(review, &r.Review)
+		unjson(inputs, &r.Inputs)
+		out = append(out, r)
+	}
+	return out
+}
+
+func (s *Store) SavePredictionReview(uid int, r internal.StoredReview) {
+	if _, err := s.conn.Exec(`
+INSERT INTO prediction_reviews (user_id, event_id, review, inputs, reviewed_at)
+VALUES ($1,$2,$3,$4,$5)
+ON CONFLICT (user_id, event_id) DO UPDATE SET
+    review=EXCLUDED.review, inputs=EXCLUDED.inputs, reviewed_at=EXCLUDED.reviewed_at`,
+		uid, r.EventID, jsonb(r.Review), jsonb(r.Inputs), r.ReviewedAt); err != nil {
+		log.Printf("db: SavePredictionReview(%d,%d): %v", uid, r.EventID, err)
+	}
 }
 
 // --- targets ----------------------------------------------------------------

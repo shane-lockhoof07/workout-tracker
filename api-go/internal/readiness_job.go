@@ -54,6 +54,10 @@ type ReadinessBrief struct {
 		DeltaPct   float64 `json:"delta_pct"`
 	} `json:"targets"`
 
+	// GoalLifts is what a strength event is for, with the current max of each
+	// and what it should be by the event at the usual rate of progress.
+	GoalLifts []LiftBrief `json:"goal_lifts,omitempty"`
+
 	Disciplines []struct {
 		Discipline    string  `json:"discipline"`
 		Readiness     int     `json:"readiness"`
@@ -94,6 +98,15 @@ type ReadinessBrief struct {
 	// leads until March read as a half Ironman being neglected.
 	Priorities    *WeekFocus      `json:"priorities,omitempty"`
 	SeasonOutline []OutlineWindow `json:"season_outline,omitempty"`
+}
+
+// LiftBrief is a goal lift as the model reads it, in the athlete's unit.
+type LiftBrief struct {
+	Lift     string `json:"lift"`
+	Goal     string `json:"goal"`
+	Current  string `json:"current_max"`
+	Tested   string `json:"tested,omitempty"`
+	Expected string `json:"expected_by_event"`
 }
 
 // ReadinessAssessment is the model's judgment. Numbers here are opinions about
@@ -200,6 +213,17 @@ func BuildReadinessBrief(
 			d.Components["trajectory"], weeklyMinutes[d.Discipline],
 			round2(trend[d.Discipline] * 7), d.Limiter,
 		})
+	}
+
+	for _, l := range ev.Lifts {
+		lb := func(kg float64) string {
+			if kg <= 0 {
+				return "not tested"
+			}
+			return fmt.Sprintf("%.0f lb", KgToPounds(kg))
+		}
+		b.GoalLifts = append(b.GoalLifts, LiftBrief{Lift: l.Lift, Goal: lb(l.GoalKg),
+			Current: lb(l.CurrentKg), Tested: l.Tested, Expected: lb(l.ProjectedKg)})
 	}
 
 	b.Compliance = compliance

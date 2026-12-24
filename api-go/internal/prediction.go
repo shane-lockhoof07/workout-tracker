@@ -1,11 +1,8 @@
 package internal
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"fmt"
 	"math"
-	"sync"
 	"time"
 )
 
@@ -392,83 +389,78 @@ func disciplineOf(sport string) string {
 	}
 }
 
-// --- caching ----------------------------------------------------------------
+// --- keeping reviews --------------------------------------------------------
 //
 // Readiness is recomputed on every page load. Calling a model there would mean
-// paying for a Sonnet call each time someone opens the dashboard, for an answer
-// that changes at most daily — the inputs are eight-week training averages and
-// a course profile that does not move.
+// paying for a call each time someone opens the dashboard, for an answer that
+// changes at most daily: the inputs are eight-week training averages and a
+// course profile that does not move.
 //
-// So reviews are computed on the weekly assessment run (after the nightly sync,
-// where the data has just changed) and attached to readiness from cache
-// thereafter. A stale review is visibly dated rather than silently refreshed.
+// So reviews are made on the weekly assessment run (after the nightly sync,
+// where the data has just changed), saved, and applied until the next one or
+// until what they judged has changed.
 
-// PredictionCache holds the last review per (user, event).
-type PredictionCache struct {
-	mu      sync.RWMutex
-	reviews map[cacheKey]cachedReview
+// StoredReview is the last review of one event, with what it was a review of.
+type StoredReview struct {
+	EventID    int
+	Review     PredictionReview
+	Inputs     PredictionInputs
+	ReviewedAt time.Time
 }
 
-type cacheKey struct {
-	userID  int
-	eventID int
+// PredictionInputs is what a review depends on.
+type PredictionInputs struct {
+	// Goal is what the athlete set: the date, course, targets and lifts. Any
+	// change to it is a different question.
+	Goal string `json:"goal"`
+	// Times and Scores are the predicted times and scores, which move a little every
+	// day. "" is the overall.
+	Times  map[string]int `json:"times"`
+	Scores map[string]int `json:"scores"`
 }
 
-type cachedReview struct {
-	review   PredictionReview
-	computed time.Time
-	// inputHash lets a changed target or a new test invalidate the review
-	// without waiting for the weekly run.
-	inputHash string
-}
+const (
+	// reviewMaxAge: training moves, and a judgment about specificity made a
+	// fortnight ago may no longer describe what the athlete has been doing.
+	reviewMaxAge = 14 * 24 * time.Hour
+	// How far a prediction or a score may drift before the review was of
+	// something else. An exact match lost the review to one day's training.
+	reviewTimeDrift  = 0.03
+	reviewScoreDrift = 8
+)
 
-func NewPredictionCache() *PredictionCache {
-	return &PredictionCache{reviews: map[cacheKey]cachedReview{}}
-}
-
-// Get returns a cached review when one exists for these inputs.
-func (c *PredictionCache) Get(uid, eventID int, hash string) *PredictionReview {
-	if c == nil {
-		return nil
+func predictionInputs(er EventReadiness) PredictionInputs {
+	in := PredictionInputs{Times: map[string]int{}, Scores: map[string]int{}}
+	goal := fmt.Sprintf("%s|%s|%d|%d|%v|%v", er.Event.Date, er.Event.Kind, er.Event.AltitudeM,
+		er.Event.ArriveDaysBefore, er.Event.SubEvents, er.Event.GoalLifts)
+	add := func(key string, r Readiness) {
+		goal += fmt.Sprintf("|%s:%d", key, r.TargetTimeS)
+		in.Times[key], in.Scores[key] = r.PredictedTimeS, r.Score
 	}
-	c.mu.RLock()
-	defer c.mu.RUnlock()
-	got, ok := c.reviews[cacheKey{uid, eventID}]
-	if !ok || got.inputHash != hash {
-		return nil
-	}
-	// A review older than two weeks is not applied. Training moves; a
-	// judgment about specificity made a fortnight ago may no longer describe
-	// what the athlete has been doing.
-	if time.Since(got.computed) > 14*24*time.Hour {
-		return nil
-	}
-	rev := got.review
-	return &rev
-}
-
-func (c *PredictionCache) Put(uid, eventID int, hash string, rev PredictionReview) {
-	if c == nil {
-		return
-	}
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	c.reviews[cacheKey{uid, eventID}] = cachedReview{
-		review: rev, computed: time.Now(), inputHash: hash,
-	}
-}
-
-// PredictionInputHash fingerprints what a review depends on, so a changed
-// target or a fresh test invalidates it immediately rather than at the next
-// weekly run.
-func PredictionInputHash(er EventReadiness, testCount int) string {
-	h := sha256.New()
-	fmt.Fprintf(h, "%d|%s|%d|", er.Event.ID, er.Event.Date, testCount)
-	fmt.Fprintf(h, "%d:%d:%d|", er.Overall.PredictedTimeS, er.Overall.TargetTimeS,
-		er.Overall.Score)
+	add("", er.Overall)
 	for _, d := range er.Disciplines {
-		fmt.Fprintf(h, "%s:%d:%d:%d|", d.Discipline, d.PredictedTimeS,
-			d.TargetTimeS, d.Score)
+		add(d.Discipline, d)
 	}
-	return hex.EncodeToString(h.Sum(nil)[:12])
+	in.Goal = goal
+	return in
+}
+
+// stillApplies says whether the review describes the event as it is now.
+func (s StoredReview) stillApplies(er EventReadiness, now time.Time) bool {
+	in := predictionInputs(er)
+	if in.Goal != s.Inputs.Goal || now.Sub(s.ReviewedAt) > reviewMaxAge {
+		return false
+	}
+	for k, t := range in.Times {
+		was := s.Inputs.Times[k]
+		if math.Abs(float64(t-was)) > reviewTimeDrift*float64(was) {
+			return false
+		}
+	}
+	for k, v := range in.Scores {
+		if math.Abs(float64(v-s.Inputs.Scores[k])) > reviewScoreDrift {
+			return false
+		}
+	}
+	return true
 }

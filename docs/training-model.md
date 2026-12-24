@@ -141,7 +141,8 @@ revisiting after a season of real data.
 ### Event readiness and predicted finish times
 
 Every event carries a **readiness score** (0-100) and a **predicted finish time**,
-both recomputed nightly. For most events that's one score and one time. For a
+both computed from the current data whenever a page asks for them, so a synced
+workout or a new target shows at once. For most events that's one score and one time. For a
 triathlon it's per-discipline *and* overall, because those genuinely differ — you
 can be 90% ready on the bike and 60% on the run, and the aggregate hides exactly
 the thing you'd want to act on.
@@ -185,17 +186,45 @@ readiness = 0.40 · fitness_ratio      // current vs required discipline fitness
           + 0.15 · freshness          // TSB projected to race day
 ```
 
-- **fitness_ratio** — current `discipline_fitness` against the level the target
-  time implies. Clamped at 1.0; being fitter than needed doesn't score above 100.
-- **specificity** — have you done sessions resembling the event? Long-course
-  triathlon needs long rides and brick runs; a hunt needs loaded vertical at
-  duration. Scored as coverage of a per-event-type session profile.
-- **trajectory** — extrapolate current per-discipline trend to race day. This is
+- **fitness_ratio** — current `discipline_fitness` against the level the event
+  asks for (below). Clamped at 1.0; being fitter than needed doesn't score above 100.
+- **specificity** — how much of the last eight weeks' sessions were in the
+  discipline; a quarter of them counts in full.
+- **trajectory** — carry the last six weeks' trend per discipline to race day,
+  levelling off at the rate that discipline's fitness changes, because the same
+  training holds a level rather than adding to it for ever. This is
   what distinguishes "behind but climbing fast" from "behind and flat," which
   matters far more than the current number when you're 6 months out.
 - **freshness** — projected TSB on race day given the planned taper. Near 100 when
   the plan has you arriving rested; drops if the plan is still ramping into the
   event.
+
+**What an event asks for** (`required.go`) comes in two parts:
+
+1. *The distance* sets a training week: about 4 hours of running for a half
+   marathon, 6 for a marathon, 9 for 100 km, growing much more slowly than the
+   distance does. Every 100 m climbed on foot counts as another kilometre. A
+   triathlon has a week for each leg, with less running than the same race alone.
+   The load model turns that week into the fitness it would hold, transfer
+   between sports included, so "required" and "current" are in the same units.
+2. *The target* scales it by its gap to the predicted time: each 1% faster than
+   today's prediction asks for 7% more, from 0.7 to 1.75 times. A leg without its
+   own target uses the finish time's gap. With no target, or nothing to predict
+   from, the distance stands alone.
+
+The predicted time never depends on the target. Its own allowance for low
+fitness uses fixed levels per kind of event (`timeFitness`).
+
+A **hunt** asks for 3.5 hours of rucking and 1.5 of lifting a week, scored 70/30.
+A **strength event** is scored on its goal lifts (`goal_lifts.go`): fitness_ratio
+is the latest max against the goal, where half the goal counts as nothing and
+all of it as 1, averaged over the lifts. Trajectory is the same for the max
+projected to the day, at the benchmarks' rate for the athlete's experience,
+scaled down when they lift less than about three times a week and never more than
+25%. The weakest lift sets the ahead/behind label. A lift with no max is left
+out; with no goal lifts, only the amount of lifting is scored.
+
+These hours, the 7% and the 25% are opinions, like the constants above.
 
 Overall readiness for multi-discipline events is **not** a simple average — it's
 weighted by each discipline's share of predicted finish time, then penalized for
@@ -232,6 +261,12 @@ duration from your power-duration curve, then solved against the course
 fatigue multiplier** (~1.04-1.12 depending on bike intensity relative to threshold
 and your brick-run history). The run leg is never predicted as a standalone run —
 that's the single most common way these estimates go wrong.
+
+**The model's review.** After the weekly assessment a model may adjust each
+prediction by up to 8% and each score by up to 15 points, with its reasons. The
+review is saved with what it judged and applied for two weeks, or until the
+date, course, a target or a goal lift changes, a predicted time moves by more
+than 3%, or a score by more than 8 points.
 
 **Non-endurance events** (a hunt, a strength target) get a single readiness score
 with no time prediction; `target_time` is simply null.

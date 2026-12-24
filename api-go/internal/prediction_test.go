@@ -1,6 +1,9 @@
 package internal
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func baseReadiness() EventReadiness {
 	return EventReadiness{
@@ -166,27 +169,35 @@ func TestNilReviewIsSafe(t *testing.T) {
 	}
 }
 
-func TestCacheInvalidatesOnChangedInputs(t *testing.T) {
-	c := NewPredictionCache()
+func TestAReviewSurvivesADaysTrainingButNotANewGoal(t *testing.T) {
 	er := baseReadiness()
-	h1 := PredictionInputHash(er, 3)
-	c.Put(1, 1, h1, PredictionReview{Summary: "first"})
+	now := time.Date(2027, 1, 10, 4, 0, 0, 0, time.UTC)
+	kept := StoredReview{EventID: 1, Inputs: predictionInputs(er), ReviewedAt: now}
 
-	if got := c.Get(1, 1, h1); got == nil || got.Summary != "first" {
-		t.Fatal("cached review not returned for identical inputs")
+	// A day's training moves the numbers a little. That used to lose it.
+	small := baseReadiness()
+	small.Overall.PredictedTimeS += 200
+	small.Overall.Score++
+	small.Disciplines[0].Score -= 2
+	if !kept.stillApplies(small, now.AddDate(0, 0, 3)) {
+		t.Error("a small change dropped the review")
 	}
-	// A new target time must invalidate: the old review judged a different goal.
-	er.Overall.TargetTimeS = 18000
-	if got := c.Get(1, 1, PredictionInputHash(er, 3)); got != nil {
-		t.Error("a changed target returned a stale review")
+
+	for name, change := range map[string]func(*EventReadiness){
+		"a new target":           func(e *EventReadiness) { e.Overall.TargetTimeS = 18000 },
+		"a new date":             func(e *EventReadiness) { e.Event.Date = "2027-07-01" },
+		"a new goal lift":        func(e *EventReadiness) { e.Event.GoalLifts = []GoalLift{{"Deadlift", 200}} },
+		"a much faster forecast": func(e *EventReadiness) { e.Overall.PredictedTimeS -= 1500 },
+		"a much lower score":     func(e *EventReadiness) { e.Disciplines[0].Score -= 20 },
+	} {
+		changed := baseReadiness()
+		change(&changed)
+		if kept.stillApplies(changed, now) {
+			t.Errorf("%s kept a review of something else", name)
+		}
 	}
-	// A new test result must invalidate too.
-	if got := c.Get(1, 1, PredictionInputHash(baseReadiness(), 4)); got != nil {
-		t.Error("a new test result returned a stale review")
-	}
-	// Another user must never see this one's review.
-	if got := c.Get(2, 1, h1); got != nil {
-		t.Error("cache leaked across users")
+	if kept.stillApplies(er, now.AddDate(0, 0, 15)) {
+		t.Error("a fortnight-old review still applied")
 	}
 }
 

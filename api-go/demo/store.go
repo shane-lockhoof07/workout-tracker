@@ -1,6 +1,8 @@
 package demo
 
 import (
+	"maps"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -26,6 +28,8 @@ type MemStore struct {
 	garminHydration map[int]map[string]internal.GarminHydrationDay
 	// laps are by user and activity.
 	laps map[[2]int][]internal.Lap
+	// reviews are the model's, by user and then event.
+	reviews map[int]map[int]internal.StoredReview
 }
 
 // NewStore builds the in-memory store. liveUsers names accounts whose data
@@ -357,6 +361,24 @@ func (m *MemStore) SaveLaps(uid, activityID int, laps []internal.Lap) {
 		m.laps = map[[2]int][]internal.Lap{}
 	}
 	m.laps[[2]int{uid, activityID}] = laps
+}
+
+func (m *MemStore) PredictionReviews(uid int) []internal.StoredReview {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return slices.Collect(maps.Values(m.reviews[uid]))
+}
+
+func (m *MemStore) SavePredictionReview(uid int, r internal.StoredReview) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.reviews == nil {
+		m.reviews = map[int]map[int]internal.StoredReview{}
+	}
+	if m.reviews[uid] == nil {
+		m.reviews[uid] = map[int]internal.StoredReview{}
+	}
+	m.reviews[uid][r.EventID] = r
 }
 
 func (m *MemStore) SaveEvent(uid int, e internal.Event) internal.Event {

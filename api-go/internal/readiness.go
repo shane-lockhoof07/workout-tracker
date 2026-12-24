@@ -183,8 +183,9 @@ type AthleteRefs struct {
 
 // ComputeReadiness scores an event and predicts finish times.
 //
-// fitness is the current per-discipline fitness; required is what the target
-// implies. Both come from the load model.
+// fitness is the current per-discipline fitness; required is what the event's
+// distance asks for (requiredFitness), which the targets then scale. Both are
+// in the load model's units.
 func ComputeReadiness(
 	ev Event, targets []Target, refs AthleteRefs,
 	fitness map[string]float64, required map[string]float64,
@@ -198,16 +199,27 @@ func ComputeReadiness(
 	altAdj, altNote := AltitudeAdjustment(homeAltitudeM, ev.AltitudeM.Int(), ev.ArriveDaysBefore)
 
 	targetFor := func(disc string) int {
+		// A single-leg race has one time however it was filed. Old copies of
+		// it can be left under the leg, so the finish time is the one to read.
+		single := ""
+		if len(ev.SubEvents) == 1 {
+			disc, single = "", ev.SubEvents[0].Discipline
+		}
 		for _, t := range targets {
 			if t.Active && t.Discipline == disc {
+				return t.TargetTimeS
+			}
+		}
+		for _, t := range targets {
+			if single != "" && t.Active && t.Discipline == single {
 				return t.TargetTimeS
 			}
 		}
 		return 0
 	}
 
-	scoreOne := func(disc string) Readiness {
-		fit, req := fitness[disc], required[disc]
+	scoreOne := func(disc string, demand float64) Readiness {
+		fit, req := fitness[disc], required[disc]*demand
 		fitRatio := 1.0
 		if req > 0 {
 			fitRatio = math.Min(fit/req, 1.0)
@@ -217,10 +229,15 @@ func ComputeReadiness(
 
 		// Trajectory: extrapolate the current trend to race day and ask
 		// whether it arrives in time. This is what separates "behind but
-		// climbing" from "behind and flat".
+		// climbing" from "behind and flat". Fitness settles towards what the
+		// training holds rather than moving in a straight line, so a trend
+		// runs out: carried on for ten months, a slow fortnight read as zero.
 		traj := 1.0
 		if req > 0 && daysOut > 0 {
-			projected := fit + trend[disc]*float64(daysOut)
+			projected := fit
+			if tau := decayDays[disc]; tau > 0 {
+				projected += trend[disc] * tau * (1 - math.Exp(-float64(daysOut)/tau))
+			}
 			traj = math.Min(projected/req, 1.0)
 		}
 		if traj < 0 {
@@ -230,17 +247,15 @@ func ComputeReadiness(
 		// Freshness: projected TSB on race day. Positive is rested.
 		fresh := math.Max(0, math.Min(1, (projectedTSB+20)/35))
 
-		s := wFitness*fitRatio + wSpecificity*spec + wTrajectory*traj + wFreshness*fresh
-
 		r := Readiness{
 			Discipline: disc,
-			Score:      int(math.Round(s * 100)),
 			Components: map[string]float64{
 				"fitness_ratio": round2(fitRatio), "specificity": round2(spec),
 				"trajectory": round2(traj), "freshness": round2(fresh),
 			},
 			AltitudeAdjPct: altAdj,
 		}
+		r.Score = readinessScore(r.Components)
 
 		switch {
 		case traj >= 0.98 && fitRatio >= 0.9:
@@ -253,28 +268,16 @@ func ComputeReadiness(
 			r.Trajectory = "at_risk"
 		}
 
-		// Name the weakest component as the limiter — that is the actionable part.
-		lim, low := "", 1.1
-		for k, v := range map[string]float64{
-			"fitness": fitRatio, "specificity": spec, "durability": traj,
-		} {
-			if v < low {
-				lim, low = k, v
-			}
-		}
-		if low < 0.85 {
-			r.Limiter = lim
-		}
+		r.Limiter = weakestComponent(r.Components)
 		return r
 	}
 
 	var discs []Readiness
 	predicted := map[string]float64{}
 
+	// Times first: how much a target asks for depends on how far it is from
+	// what the athlete would do today.
 	for _, se := range ev.SubEvents {
-		r := scoreOne(se.Discipline)
-		r.TargetTimeS = targetFor(se.Discipline)
-
 		var p float64
 		switch se.Discipline {
 		case "run":
@@ -303,9 +306,43 @@ func ComputeReadiness(
 		// Apply altitude and the athlete's current fitness gap: being under
 		// the required fitness costs time, roughly linearly.
 		p *= 1 + altAdj/100
-		if fr := r.Components["fitness_ratio"]; fr > 0 && fr < 1 {
+		if fr := fitness[se.Discipline] / timeFitness(ev); fr > 0 && fr < 1 {
 			p *= 1 + (1-fr)*0.18
 		}
+		predicted[se.Discipline] = p
+	}
+
+	// Transitions: T1+T2 add real time to a triathlon.
+	transitions := 0.0
+	if len(ev.SubEvents) > 1 {
+		transitions = 360
+	}
+	// A finish time with no leg times asks the same of every leg.
+	overallDemand, hasOverall := 1.0, false
+	if t := targetFor(""); t > 0 && len(ev.SubEvents) > 0 {
+		total := transitions
+		hasOverall = true
+		for _, se := range ev.SubEvents {
+			total += predicted[se.Discipline]
+			hasOverall = hasOverall && predicted[se.Discipline] > 0
+		}
+		if hasOverall {
+			overallDemand = targetDemand(total, float64(t))
+		}
+	}
+
+	for _, se := range ev.SubEvents {
+		p := predicted[se.Discipline]
+		target := targetFor(se.Discipline)
+		demand, compared := overallDemand, hasOverall
+		if target > 0 {
+			demand, compared = targetDemand(p, float64(target)), p > 0
+		}
+		r := scoreOne(se.Discipline, demand)
+		if compared {
+			r.TargetDemand = round2(demand)
+		}
+		r.TargetTimeS = target
 
 		r.PredictedTimeS = int(math.Round(p))
 		// ~80% of these predictions land close; show an interval rather than
@@ -321,7 +358,6 @@ func ComputeReadiness(
 		if r.TargetTimeS > 0 {
 			r.DeltaPct = round1((p - float64(r.TargetTimeS)) / float64(r.TargetTimeS) * 100)
 		}
-		predicted[se.Discipline] = p
 		discs = append(discs, r)
 	}
 
@@ -363,11 +399,6 @@ func ComputeReadiness(
 		spread := best - worst
 		overall.Score = int(math.Round(weighted * (1 - imbalancePenalty*spread) * 100))
 
-		// Transitions: T1+T2 add real time to a triathlon.
-		transitions := 0.0
-		if len(discs) > 1 {
-			transitions = 360
-		}
 		// Only a complete prediction is a finish time. A swim plus
 		// transitions shown as "42:38, 88% under target" is not a partial
 		// answer, it is a wrong one.
@@ -385,13 +416,23 @@ func ComputeReadiness(
 		for k := range overall.Components {
 			overall.Components[k] = round2(overall.Components[k])
 		}
+	} else if ev.Kind == "hunt" {
+		// Mostly rucking, and the strength to carry the pack out.
+		ruck, lift := scoreOne("ruck", 1), scoreOne("strength", 1)
+		overall = ruck
+		overall.Discipline = ""
+		for k, v := range ruck.Components {
+			overall.Components[k] = round2(huntRuckShare*v + (1-huntRuckShare)*lift.Components[k])
+		}
+		overall.Score = readinessScore(overall.Components)
+		overall.Limiter = weakestComponent(overall.Components)
 	} else {
-		// Single-discipline or non-endurance event (a hunt, a strength goal).
+		// Single-discipline or non-endurance event (a strength goal).
 		disc := ev.Kind
 		if _, ok := transferMatrix[disc]; !ok {
 			disc = "ruck"
 		}
-		overall = scoreOne(disc)
+		overall = scoreOne(disc, 1)
 		overall.Discipline = ""
 	}
 
@@ -433,14 +474,8 @@ func ComputeReadiness(
 		// Nothing to compare. The zero delta this left read as "ahead of
 		// schedule" on every hunt and every untested athlete's race.
 		overall.Trajectory = "unknown"
-	case overall.DeltaPct <= 0:
-		overall.Trajectory = "ahead"
-	case overall.DeltaPct < 4:
-		overall.Trajectory = "on_track"
-	case overall.DeltaPct < 10:
-		overall.Trajectory = "behind"
 	default:
-		overall.Trajectory = "at_risk"
+		overall.Trajectory = trajectoryLabel(overall.DeltaPct)
 	}
 
 	// The biggest lever is where a marginal training hour buys the most
@@ -462,6 +497,40 @@ func ComputeReadiness(
 		Event: ev, DaysOut: daysOut, Overall: overall,
 		Disciplines: discs, BiggestLever: lever, AltitudeNote: altNote,
 	}
+}
+
+// huntRuckShare is how much of a hunt's readiness is rucking; the rest is strength.
+const huntRuckShare = 0.7
+
+// readinessScore weighs the four components into a score out of 100.
+func readinessScore(c map[string]float64) int {
+	return int(math.Round(100 * (wFitness*c["fitness_ratio"] + wSpecificity*c["specificity"] +
+		wTrajectory*c["trajectory"] + wFreshness*c["freshness"])))
+}
+
+// weakestComponent names what holds a score back, which is the actionable
+// part, or nothing when no component is low.
+func weakestComponent(c map[string]float64) string {
+	lim, low := "", 0.85
+	for _, x := range [][2]string{{"fitness", "fitness_ratio"}, {"specificity", "specificity"}, {"durability", "trajectory"}} {
+		if v := c[x[1]]; v < low {
+			lim, low = x[0], v
+		}
+	}
+	return lim
+}
+
+// trajectoryLabel says how a gap to the goal reads, in percent of the goal.
+func trajectoryLabel(gapPct float64) string {
+	switch {
+	case gapPct <= 0:
+		return "ahead"
+	case gapPct < 4:
+		return "on_track"
+	case gapPct < 10:
+		return "behind"
+	}
+	return "at_risk"
 }
 
 // FormatDuration renders seconds as H:MM:SS, which is how race times read.

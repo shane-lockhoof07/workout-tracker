@@ -39,6 +39,11 @@ type Store interface {
 	SaveEventReview(userID int, id int, review string) (bool, error)
 	Targets(userID int) []Target
 	SaveTargets(userID int, eventID int, ts []Target)
+	// PredictionReviews are the model's last review of each event. Saving one
+	// replaces the event's last; it is best-effort, as the next weekly run
+	// makes another.
+	PredictionReviews(userID int) []StoredReview
+	SavePredictionReview(userID int, r StoredReview)
 	SetActivities(userID int, a []Activity)
 	SetMetrics(userID int, m []DailyMetric)
 	NextID() int
@@ -114,9 +119,6 @@ type API struct {
 	// Jobs runs slow model-backed routes so their results survive a closed
 	// tab or a sleeping phone. See jobs.go.
 	Jobs *JobRunner
-	// Predictions caches model reviews of race predictions, refreshed on the
-	// weekly assessment rather than on each page load.
-	Predictions *PredictionCache
 	// Calls logs every model call with its prompt and reply (call_log.go).
 	// Nil without a database.
 	Calls CallStore
@@ -920,17 +922,17 @@ const minActivitiesForReadiness = 16
 func (a *API) readinessFor(uid int) []EventReadiness {
 	out := a.readinessRaw(uid)
 
-	// Apply cached model reviews of the predictions. Read-only and free: the
-	// reviews themselves are computed on the weekly assessment run, because
-	// this runs on every page load and the inputs move at most daily.
-	if a.Predictions != nil {
-		tests := len(a.testsLive(uid))
-		for i := range out {
-			hash := PredictionInputHash(out[i], tests)
-			if rev := a.Predictions.Get(uid, out[i].Event.ID, hash); rev != nil {
-				ApplyPredictionReview(&out[i], rev)
-				out[i].PredictionSummary = rev.Summary
-			}
+	// Apply the model's saved reviews of the predictions. The reviews
+	// themselves are made on the weekly assessment run, because this runs on
+	// every page load and the inputs move at most daily.
+	reviews := map[int]StoredReview{}
+	for _, r := range a.S.PredictionReviews(uid) {
+		reviews[r.EventID] = r
+	}
+	for i := range out {
+		if r, ok := reviews[out[i].Event.ID]; ok && r.stillApplies(out[i], a.S.Now()) {
+			ApplyPredictionReview(&out[i], &r.Review)
+			out[i].PredictionSummary = r.Review.Summary
 		}
 	}
 	return out
@@ -1001,6 +1003,7 @@ func (a *API) readinessRaw(uid int) []EventReadiness {
 	// sharpen a prediction, they are not the price of having one.
 	refs := EstimateRefsFromHistory(a.S.Refs(uid), acts, now)
 	targets := a.S.Targets(uid)
+	tests := a.testsLive(uid)
 
 	var out []EventReadiness
 	// Only events still ahead. A finished race has nothing left to be ready
@@ -1013,13 +1016,7 @@ func (a *API) readinessRaw(uid int) []EventReadiness {
 				evTargets = append(evTargets, t)
 			}
 		}
-		// Required fitness is inferred from how far out the event is and how
-		// demanding it is. Crude but stable — the real version derives it from
-		// the target time.
-		required := map[string]float64{}
-		for _, d := range Disciplines {
-			required[d] = requiredFitness(ev, d)
-		}
+		required := requiredFitness(ev)
 		// Taper improves projected freshness for A races.
 		projTSB := tsb
 		if ev.Priority == "A" {
@@ -1027,6 +1024,10 @@ func (a *API) readinessRaw(uid int) []EventReadiness {
 		}
 		r := ComputeReadiness(ev, evTargets, refs, fitness, required,
 			trend, projTSB, spec, user.HomeAltitudeM.Int(), now)
+		if len(ev.GoalLifts) > 0 && required["strength"] > 0 {
+			r.scoreLifts(liftProgress(ev, tests, user.Experience,
+				fitness["strength"]/required["strength"], now))
+		}
 
 		// Readiness leans on discipline fitness, which needs history. With
 		// too little, the score is arithmetic on zeros — and a confident 14%
@@ -1058,7 +1059,7 @@ func (a *API) readinessRaw(uid int) []EventReadiness {
 // on its own terms.
 func (a *API) refreshPredictionReviews(c Call) (int, float64) {
 	uid := c.UserID
-	if a.Planner == nil || a.Predictions == nil {
+	if a.Planner == nil {
 		return 0, 0
 	}
 	acts := a.activitiesLive(uid)
@@ -1090,36 +1091,12 @@ func (a *API) refreshPredictionReviews(c Call) (int, float64) {
 			rev.Adjustments[i].Reason = red.Restore(rev.Adjustments[i].Reason)
 		}
 		rev.Summary = red.Restore(rev.Summary)
-		a.Predictions.Put(uid, er.Event.ID,
-			PredictionInputHash(er, len(tests)), *rev)
+		a.S.SavePredictionReview(uid, StoredReview{EventID: er.Event.ID,
+			Review: *rev, Inputs: predictionInputs(er), ReviewedAt: a.S.Now()})
 		reviewed++
 		cost += rev.CostUSD
 	}
 	return reviewed, cost
-}
-
-// requiredFitness is the discipline fitness level an event demands. Scaled by
-// event distance so a sprint tri asks less than a 70.3.
-func requiredFitness(ev Event, disc string) float64 {
-	base := map[string]float64{
-		"triathlon_140.6": 95, "triathlon_70.3": 72, "triathlon_olympic": 52,
-		"triathlon_sprint": 38, "hunt": 68, "run": 45,
-	}[ev.Kind]
-	if base == 0 {
-		base = 45
-	}
-	for _, se := range ev.SubEvents {
-		if se.Discipline == disc {
-			return base
-		}
-	}
-	if ev.Kind == "hunt" && (disc == "ruck" || disc == "strength") {
-		return base
-	}
-	if ev.Kind == "run" && disc == "run" {
-		return base
-	}
-	return 0
 }
 
 func min1(f float64) float64 {
@@ -4178,7 +4155,7 @@ func validateEvent(e Event) string {
 			return "each leg needs a distance"
 		}
 	}
-	return ""
+	return validateGoalLifts(e.GoalLifts)
 }
 
 func (a *API) goals(w http.ResponseWriter, r *http.Request) {
