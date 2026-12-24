@@ -424,6 +424,9 @@ export const api = {
   events: () => http.get('/events', { params: withUser() }).then(r => r.data),
   createEvent: (e) => http.post('/events', e, { params: withUser() }).then(r => r.data),
   updateEvent: (id, e) => http.put(`/events/${id}`, e, { params: withUser() }).then(r => r.data),
+  // How an event went. Empty means there is nothing to say.
+  saveEventReview: (id, review) =>
+    http.put(`/events/${id}/review`, { review }, { params: withUser() }).then(r => r.data),
   deleteEvent: (id) => http.delete(`/events/${id}`, { params: withUser() }).then(r => r.data),
   goals: () => http.get('/goals', { params: withUser() }).then(r => r.data),
   createGoal: (g) => http.post('/goals', g, { params: withUser() }).then(r => r.data),

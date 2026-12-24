@@ -493,7 +493,9 @@ Go does the analysis and hands the model a pre-digested brief; the model never
 sees raw activity rows and never computes a training metric. The brief carries
 the athlete's zones and maxes, the week's phase, hours and sports split,
 training windows and shifts, recent weeks planned against done, goals and their
-phases, this week's tests, and the athlete's own preferences and notes.
+phases, this week's tests, and the athlete's own preferences and notes. It also
+carries how their last few events went, in their words, with a race's target and
+result (`event_review.go`): the app asks once an event is over.
 Only the rules that apply to this athlete are sent
 (`service-planner/app/prompts.py`).
 

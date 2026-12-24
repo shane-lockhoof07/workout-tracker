@@ -91,6 +91,9 @@ type WeekBrief struct {
 	// know the difference between "nothing to train for" and "something to
 	// train for that nobody has planned yet".
 	UpcomingEvents []map[string]any `json:"upcoming_events,omitempty"`
+	// PastEventReviews are how their latest events went, in their words, so
+	// the next plan learns from them (event_review.go).
+	PastEventReviews []map[string]any `json:"past_event_reviews,omitempty"`
 	// Goals are the athlete's current goals — what they are training toward
 	// beyond any one event: a strength number, a body-composition change, a
 	// skill, a habit. Past and inactive goals are left out.
@@ -760,6 +763,7 @@ func (a *API) GenerateOneWeek(in GenerateWeekInput) (*WeekResult, []string) {
 	brief.Preferences = a.preferencesFor(in.User.ID)
 	pruneVenues(&brief)
 	brief.UpcomingEvents = upcomingEventsFor(events, in.WeekStart)
+	brief.PastEventReviews = a.pastEventReviews(in.User.ID)
 	brief.Goals = goalsForBrief(goals, events)
 	a.attachFocus(in.User.ID, &brief)
 	a.attachBenchmarks(in.User.ID, &brief, in.BlockWeek)
@@ -1173,6 +1177,9 @@ func pruneVenues(b *WeekBrief) {
 func redactWeekFreeText(red *Redactor, b *WeekBrief) {
 	for i := range b.UpcomingEvents {
 		b.UpcomingEvents[i] = red.RedactMap(b.UpcomingEvents[i])
+	}
+	for i := range b.PastEventReviews {
+		b.PastEventReviews[i] = red.RedactMap(b.PastEventReviews[i])
 	}
 	for i := range b.Goals {
 		b.Goals[i] = red.RedactMap(b.Goals[i])
