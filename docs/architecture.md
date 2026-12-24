@@ -305,7 +305,9 @@ readings the scale could not place with one person.
 (`app/google_calendar.py`). On every scheduler tick (15 minutes) Go sends the
 next eight weeks of sessions and gets back when the person is busy. Busy times
 are Google's free/busy answer, with no titles, and are stored as
-`calendar_blocks`, which availability already works around. Workouts go on a
+`calendar_blocks`, which availability already works around. A person's own
+calendars count and ones shared with them do not, until they choose otherwise
+under Account; the choice is kept with the sign-in. Workouts go on a
 "Training" calendar the app makes, the only one it may write to; it is put back
 to match the app on each pass, so moving an event there does nothing.
 

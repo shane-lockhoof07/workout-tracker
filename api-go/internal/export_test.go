@@ -25,7 +25,8 @@ func (a *API) RefreshWeights(uid int) { a.refreshWeights(uid) }
 func (a *API) SyncGarmin(uid, days int) (int, int, int, int, error) {
 	return a.syncGarmin(uid, days)
 }
-func (a *API) SyncCalendar(uid int) (CalendarSync, error) { return a.syncCalendar(uid) }
+func (a *API) SyncCalendar(uid int) (CalendarSync, error)            { return a.syncCalendar(uid) }
+func (a *API) CalendarChoose(w http.ResponseWriter, r *http.Request) { a.calendarChoose(w, r) }
 func (a *API) CalendarCallback(w http.ResponseWriter, r *http.Request) {
 	a.calendarCallback(w, r)
 }

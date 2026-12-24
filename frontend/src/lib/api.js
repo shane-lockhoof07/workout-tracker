@@ -387,6 +387,9 @@ export const api = {
   calendarFinish: (user, code, state) =>
     http.post('/calendar/finish', { code, state }, { params: { user }, timeout: 180000 }).then(r => r.data),
   calendarSync: (user) => http.post('/calendar/sync', {}, { params: { user }, timeout: 180000 }).then(r => r.data),
+  calendarList: (user) => http.get('/calendar/calendars', { params: { user } }).then(r => r.data.calendars),
+  calendarChoose: (user, counted) =>
+    http.post('/calendar/calendars', { counted }, { params: { user }, timeout: 180000 }).then(r => r.data),
   calendarDisconnect: (user) => http.post('/calendar/disconnect', {}, { params: { user } }).then(r => r.data),
   // Withings is always your own: the server refuses anyone else's.
   withingsStatus: (user) => http.get('/withings/status', { params: { user } }).then(r => r.data),

@@ -122,6 +122,44 @@ def test_busy_times_come_from_their_own_calendars_only(google):
     assert out["busy"] == google.busy["me@example.com"]
 
 
+def counted():
+    return {c["id"]: c["counted"] for c in g.calendars(1)["calendars"]}
+
+
+def test_they_choose_which_calendars_count(google):
+    assert g.calendars(1) == {"calendars": []}  # not connected
+    connect()
+    run([1])
+    assert counted() == {"me@example.com": True, "family@group.calendar.google.com": True,
+                         "partner@example.com": False, "team@group.calendar.google.com": False}
+    g.choose(g.CountedBody(counted={"family@group.calendar.google.com": False}), 1)
+    g.choose(g.CountedBody(counted={"team@group.calendar.google.com": True}), 1)
+    run([1])
+    assert google.asked == ["me@example.com", "team@group.calendar.google.com"]
+    # One added later is not left out for want of a choice.
+    google.listed.append({"id": "new@group.calendar.google.com", "summary": "Trips", "accessRole": "owner"})
+    assert counted()["new@group.calendar.google.com"]
+
+
+def test_a_calendar_turned_off_stays_off_after_connecting_again(google):
+    connect()
+    g.choose(g.CountedBody(counted={"family@group.calendar.google.com": False}), 1)
+    connect()  # as after Google signs them out
+    assert not counted()["family@group.calendar.google.com"]
+    g.disconnect(1)
+    with pytest.raises(HTTPException):
+        g.choose(g.CountedBody(counted={"me@example.com": False}), 1)
+    google.revoked = False
+    connect()
+    assert not counted()["family@group.calendar.google.com"] and counted()["me@example.com"]
+
+
+def test_with_no_calendar_counted_they_are_free(google):
+    connect()
+    g.choose(g.CountedBody(counted={c: False for c in counted()}), 1)
+    assert run([1])["busy"] == [] and google.on() == {"session1": "Run"}
+
+
 def test_a_calendar_that_cannot_be_read_is_not_taken_as_free(google):
     connect()
     google.busy["me@example.com"] = "error"

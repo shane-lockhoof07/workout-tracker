@@ -205,6 +205,8 @@ func (a *API) routeTable() []Route {
 		{"POST", "/api/calendar/start", Self, a.calendarStart},
 		{"POST", "/api/calendar/finish", Self, a.calendarFinish},
 		{"POST", "/api/calendar/sync", Self, a.calendarSyncNow},
+		{"GET", "/api/calendar/calendars", Self, a.calendarList},
+		{"POST", "/api/calendar/calendars", Self, a.calendarChoose},
 		{"POST", "/api/calendar/disconnect", Self, a.calendarDisconnect},
 		{"", "/api/planner/status", AnyUser, a.plannerStatus},
 		{"", "/api/blocks", Data, a.blocks},

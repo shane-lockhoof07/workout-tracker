@@ -140,7 +140,24 @@ const calElsewhere = computed(() => !!cal.value?.host && cal.value.host !== wind
 
 async function loadCal() {
   try { cal.value = await api.calendarStatus(me.value.id) } catch { /* the card stays hidden */ }
+  loadCalendars()
 }
+// Which calendars count as busy. Listed by Google, so it comes after the card.
+const calendars = ref([])
+const counted = ref([])
+const calListFailed = ref(false)
+async function loadCalendars() {
+  calListFailed.value = false
+  if (!cal.value?.connected || cal.value.signed_out) { calendars.value = []; return }
+  try {
+    calendars.value = await api.calendarList(me.value.id)
+    counted.value = calendars.value.filter(c => c.counted).map(c => c.id)
+  } catch { calListFailed.value = true }
+}
+const calChanges = computed(() => Object.fromEntries(calendars.value
+  .filter(c => c.counted !== counted.value.includes(c.id))
+  .map(c => [c.id, !c.counted])))
+const saveCalendars = () => onCal(() => api.calendarChoose(me.value.id, calChanges.value), calDone)
 async function onCal(work, done) {
   calBusy.value = true
   calMsg.value = null
@@ -254,6 +271,14 @@ const fmt = (d) => d ? new Date(d).toLocaleString() : 'never'
       <p v-if="calElsewhere && (!cal?.connected || cal?.signed_out)" class="text-body-2 mb-3">
         To connect, open the app at <strong>{{ cal.host }}</strong> and sign in there.
       </p>
+      <fieldset v-if="calendars.length" class="calendars mb-3" :disabled="calBusy">
+        <legend class="text-body-2">Count as busy</legend>
+        <v-checkbox v-for="c in calendars" :key="c.id" v-model="counted" :value="c.id" :disabled="calBusy"
+          :label="c.main ? `${c.name} (main)` : c.name" color="primary" hide-details />
+        <v-btn v-if="Object.keys(calChanges).length" class="mt-1" color="primary" variant="flat" min-height="44"
+          :loading="calBusy" @click="saveCalendars">Save calendars</v-btn>
+      </fieldset>
+      <p v-else-if="calListFailed" class="text-body-2 mb-3">Your calendars could not be listed. Try again later.</p>
       <div class="d-flex ga-2 flex-wrap">
         <v-btn v-if="!cal?.connected || cal?.signed_out" color="primary" variant="flat" :loading="calBusy"
           :disabled="calElsewhere" @click="connectCal">Connect Google Calendar</v-btn>
@@ -338,4 +363,5 @@ const fmt = (d) => d ? new Date(d).toLocaleString() : 'never'
 
 <style scoped>
 .token { word-break: break-all; user-select: all; }
+.calendars { border: 0; padding: 0; min-width: 0; }
 </style>
