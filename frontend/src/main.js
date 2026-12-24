@@ -29,8 +29,8 @@ const vuetify = createVuetify({
     themes: {
       dark: {
         colors: {
-          background: '#12151c',
-          surface: '#1a1f2a',
+          background: '#111111',
+          surface: '#1e1e1e',
           primary: '#4f9cf9',
           secondary: '#8b95a7',
           success: '#3ecf8e',

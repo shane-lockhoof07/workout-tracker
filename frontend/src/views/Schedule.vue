@@ -451,7 +451,7 @@ const currentPlan = computed(() => {
       <div class="week-grid">
       <div
         v-for="d in weekDays" :key="d"
-        class="day-col"
+        class="day-col scroll-item"
         :class="{ 'is-today': d === today }"
         @dragover.prevent
         @drop="onDrop(d)"
@@ -571,7 +571,7 @@ const currentPlan = computed(() => {
         </div>
         <SessionCard
           v-for="s in g.sessions" :key="s.id"
-          :session="s" expanded class="mb-2 clickable"
+          :session="s" expanded class="mb-2 clickable scroll-item"
           @click="editSession(s)"
         />
       </div>
@@ -625,7 +625,7 @@ const currentPlan = computed(() => {
   .week-grid { min-width: 900px; }
 }
 .day-col {
-  background: rgb(var(--v-theme-surface));
+  background: var(--glass);
   border: 1px solid rgba(255, 255, 255, 0.07);
   border-radius: 10px;
   min-height: 340px;
@@ -672,7 +672,7 @@ const currentPlan = computed(() => {
   padding-bottom: 4px;
 }
 .month-cell {
-  background: rgb(var(--v-theme-surface));
+  background: var(--glass);
   border: 1px solid rgba(255, 255, 255, 0.06);
   border-radius: 6px;
   min-height: 96px;

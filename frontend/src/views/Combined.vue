@@ -143,7 +143,7 @@ const weekTotals = computed(() =>
     <!-- WEEK -->
     <div v-if="view === 'week'" class="week-scroll">
       <div class="week-grid">
-      <div v-for="d in weekDays" :key="d" class="day-col" :class="{ 'is-today': d === today }">
+      <div v-for="d in weekDays" :key="d" class="day-col scroll-item" :class="{ 'is-today': d === today }">
         <div class="day-head">
           <div class="text-caption text-medium-emphasis day-weekday">
             {{ new Date(d + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'short' }) }}
@@ -263,7 +263,7 @@ const weekTotals = computed(() =>
 .week-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; }
 .week-scroll { overflow-x: auto; }
 .day-col {
-  background: rgb(var(--v-theme-surface));
+  background: var(--glass);
   border: 1px solid rgba(255, 255, 255, .07);
   border-radius: 10px; min-height: 320px;
   display: flex; flex-direction: column;
@@ -292,7 +292,7 @@ const weekTotals = computed(() =>
 .month-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
 .month-head { text-align: center; font-size: 11px; color: rgba(255,255,255,.5); padding-bottom: 4px; }
 .month-cell {
-  background: rgb(var(--v-theme-surface));
+  background: var(--glass);
   border: 1px solid rgba(255,255,255,.06);
   border-radius: 6px; min-height: 92px; padding: 4px;
   display: flex; flex-direction: column; gap: 2px;
