@@ -280,6 +280,28 @@ SELECT user_id, id, date, COALESCE(start_time,''), COALESCE(end_time,''),
 	return out
 }
 
+// SetBlocks replaces the user's calendar blocks. It answers with an error,
+// so that nobody is told their busy times are known when they are not.
+func (s *Store) SetBlocks(uid int, blocks []internal.CalendarBlock) error {
+	t, err := s.conn.Begin()
+	if err != nil {
+		return err
+	}
+	defer t.Rollback() //nolint:errcheck // does nothing once committed
+	if _, err := t.Exec(`DELETE FROM calendar_blocks WHERE user_id=$1`, uid); err != nil {
+		return err
+	}
+	for _, b := range blocks {
+		if _, err := t.Exec(`
+INSERT INTO calendar_blocks (user_id, id, date, start_time, end_time, busy, label)
+VALUES ($1,$2,$3,$4,$5,$6,$7)`,
+			uid, b.ID, b.Date, b.StartTime, b.EndTime, b.Busy, ns(b.Label)); err != nil {
+			return err
+		}
+	}
+	return t.Commit()
+}
+
 // --- model usage ------------------------------------------------------------
 
 // RecordUsage logs one model call.

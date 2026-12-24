@@ -63,6 +63,16 @@ your overlay, and `withings-client-secret` in the `workout-api` Secret. Each
 person then connects their scale under Account. Weigh-ins are polled, so
 Withings never needs to reach the app.
 
+**Google Calendar (optional).** In console.cloud.google.com enable the Google
+Calendar API, set up the consent screen as External and publish it (left in
+"Testing", Google signs everyone out after 7 days), and make an OAuth client of
+type Web application with the redirect
+`https://<host>/workouts/_api/calendar/callback`. Google refuses IP addresses
+and names that are not public domains; the browser has to reach the address, but
+Google does not. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CALLBACK_URL` on the
+`garmin` Deployment in your overlay, and `google-client-secret` in the
+`workout-api` Secret. Each person then connects their calendar under Account.
+
 ## Updates
 
 With [app-updater](https://github.com/shane-lockhoof07/updater) in the cluster,

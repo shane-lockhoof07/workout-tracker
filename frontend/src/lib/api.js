@@ -380,6 +380,14 @@ export const api = {
   onboardingComplete: (sessions, summary, block, preferences) =>
     http.post('/onboarding/complete', { sessions, summary, block, preferences },
       { params: withUser() }).then(r => r.data),
+  // So is a calendar.
+  calendarStatus: (user) => http.get('/calendar/status', { params: { user } }).then(r => r.data),
+  calendarStart: (user) => http.post('/calendar/start', {}, { params: { user } }).then(r => r.data),
+  // Slow the first time: every planned workout is written one by one.
+  calendarFinish: (user, code, state) =>
+    http.post('/calendar/finish', { code, state }, { params: { user }, timeout: 180000 }).then(r => r.data),
+  calendarSync: (user) => http.post('/calendar/sync', {}, { params: { user }, timeout: 180000 }).then(r => r.data),
+  calendarDisconnect: (user) => http.post('/calendar/disconnect', {}, { params: { user } }).then(r => r.data),
   // Withings is always your own: the server refuses anyone else's.
   withingsStatus: (user) => http.get('/withings/status', { params: { user } }).then(r => r.data),
   withingsStart: (user) => http.post('/withings/start', {}, { params: { user } }).then(r => r.data),

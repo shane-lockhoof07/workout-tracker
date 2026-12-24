@@ -301,6 +301,14 @@ volume. Its client secret and tokens stay there. Weights are read after each
 Garmin sync and merged into the same daily metrics, one a day, skipping
 readings the scale could not place with one person.
 
+**Google Calendar.** `service-garmin` holds this sign-in too
+(`app/google_calendar.py`). On every scheduler tick (15 minutes) Go sends the
+next eight weeks of sessions and gets back when the person is busy. Busy times
+are Google's free/busy answer, with no titles, and are stored as
+`calendar_blocks`, which availability already works around. Workouts go on a
+"Training" calendar the app makes, the only one it may write to; it is put back
+to match the app on each pass, so moving an event there does nothing.
+
 ## Logging a workout on the phone
 
 Strength workouts are logged on the phone (`views/Workout.vue`) while the watch

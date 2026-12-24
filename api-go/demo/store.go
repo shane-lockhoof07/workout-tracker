@@ -155,6 +155,13 @@ func (m *MemStore) Blocks(uid int) []internal.CalendarBlock {
 	return m.s.Blocks[uid]
 }
 
+func (m *MemStore) SetBlocks(uid int, blocks []internal.CalendarBlock) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.s.Blocks[uid] = blocks
+	return nil
+}
+
 func (m *MemStore) Events(uid int) []internal.Event {
 	m.mu.RLock()
 	defer m.mu.RUnlock()

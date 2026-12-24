@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, errorText, me } from '../lib/api'
 import { dateLabel, toPounds } from '../lib/format'
@@ -130,9 +130,54 @@ async function finishScale() {
 }
 const weight = (kg) => me.value?.units === 'metric' ? `${kg.toFixed(1)} kg` : `${toPounds(kg).toFixed(1)} lb`
 
+// Google Calendar, connected the same way.
+const cal = ref(null)
+const calBusy = ref(false)
+const calMsg = ref(null)
+// Google sends the browser back to one address. Started from another, they
+// would arrive there signed out.
+const calElsewhere = computed(() => !!cal.value?.host && cal.value.host !== window.location.host)
+
+async function loadCal() {
+  try { cal.value = await api.calendarStatus(me.value.id) } catch { /* the card stays hidden */ }
+}
+async function onCal(work, done) {
+  calBusy.value = true
+  calMsg.value = null
+  try {
+    const r = await work()
+    if (done) calMsg.value = { type: 'success', text: done(r) }
+  } catch (e) {
+    calMsg.value = { type: 'error', text: errorText(e) }
+  } finally { calBusy.value = false }
+  loadCal()
+}
+const calDone = (r) =>
+  `Up to date: ${r.changed} ${r.changed === 1 ? 'workout' : 'workouts'} changed on your calendar, `
+  + `${r.busy_days} of the next 56 days have something on.`
+const connectCal = () => onCal(async () => {
+  window.location.assign((await api.calendarStart(me.value.id)).url)
+})
+const syncCal = () => onCal(() => api.calendarSync(me.value.id), calDone)
+function disconnectCal() {
+  if (!confirm('Disconnect Google Calendar? Plans stop working around your busy times. The Training calendar stays in Google until you delete it there.')) return
+  onCal(() => api.calendarDisconnect(me.value.id))
+}
+async function finishCal() {
+  const { calendar_code: code, calendar_state: state, calendar_error: refused } = route.query
+  if (!code && !refused) return loadCal()
+  router.replace({ path: '/account' })
+  if (refused) {
+    calMsg.value = { type: 'info', text: 'Google Calendar was not connected.' }
+    return loadCal()
+  }
+  await onCal(() => api.calendarFinish(me.value.id, code, state), r => `Connected. ${calDone(r)}`)
+}
+
 const usage = ref(null)
 onMounted(async () => {
   finishScale()
+  finishCal()
   loadDevices()
   loadApps()
   try { usage.value = await api.aiUsage(me.value.id) } catch { /* optional */ }
@@ -191,6 +236,31 @@ const fmt = (d) => d ? new Date(d).toLocaleString() : 'never'
         <v-btn v-if="scale?.connected" variant="text" :disabled="scaleBusy" @click="disconnectScale">Disconnect</v-btn>
       </div>
       <v-alert v-if="scaleMsg" :type="scaleMsg.type" variant="tonal" density="compact" class="mt-3">{{ scaleMsg.text }}</v-alert>
+    </v-card>
+
+    <v-card v-if="cal?.configured || calMsg" class="mb-6 pa-4" color="surface" border>
+      <h2 class="text-subtitle-1 mb-2">Google Calendar</h2>
+      <p class="text-body-2 text-medium-emphasis mb-3">
+        <template v-if="cal?.signed_out">Google has signed you out, so your calendar is not being read or updated.</template>
+        <template v-else-if="cal?.connected">
+          Connected, and updated every 15 minutes. Plans work around whatever is marked Busy. Move workouts
+          here rather than in Google, where they are put back.
+        </template>
+        <template v-else>
+          Plans around whatever is marked Busy, and puts your workouts on a "Training" calendar. The app sees
+          when you are busy, never what with. All-day events start as Free in Google: mark a trip Busy.
+        </template>
+      </p>
+      <p v-if="calElsewhere && (!cal?.connected || cal?.signed_out)" class="text-body-2 mb-3">
+        To connect, open the app at <strong>{{ cal.host }}</strong> and sign in there.
+      </p>
+      <div class="d-flex ga-2 flex-wrap">
+        <v-btn v-if="!cal?.connected || cal?.signed_out" color="primary" variant="flat" :loading="calBusy"
+          :disabled="calElsewhere" @click="connectCal">Connect Google Calendar</v-btn>
+        <v-btn v-else variant="tonal" :loading="calBusy" @click="syncCal">Sync now</v-btn>
+        <v-btn v-if="cal?.connected" variant="text" :disabled="calBusy" @click="disconnectCal">Disconnect</v-btn>
+      </div>
+      <v-alert v-if="calMsg" :type="calMsg.type" variant="tonal" density="compact" class="mt-3">{{ calMsg.text }}</v-alert>
     </v-card>
 
     <v-card class="mb-6 pa-4" color="surface" border>

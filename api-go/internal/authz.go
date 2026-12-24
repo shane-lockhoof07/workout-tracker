@@ -10,7 +10,7 @@ package internal
 // The household model (decided with the users): everyone signed in can read
 // everyone's training data, because the app is built around two people who
 // plan together. Writes are to your own data only, unless you are an admin.
-// Connecting or disconnecting a Garmin or Withings account is always your own: no one,
+// Connecting or disconnecting a Garmin, Withings or Google account is always your own: no one,
 // admin included, can attach someone else's watch.
 //
 // Which user's data a request is about is the ?user=N parameter, as before
@@ -200,6 +200,12 @@ func (a *API) routeTable() []Route {
 		{"POST", "/api/withings/finish", Self, a.withingsFinish},
 		{"POST", "/api/withings/sync", Self, a.withingsSync},
 		{"POST", "/api/withings/disconnect", Self, a.withingsDisconnect},
+		{"GET", "/api/calendar/callback", Public, a.calendarCallback},
+		{"GET", "/api/calendar/status", Self, a.calendarStatus},
+		{"POST", "/api/calendar/start", Self, a.calendarStart},
+		{"POST", "/api/calendar/finish", Self, a.calendarFinish},
+		{"POST", "/api/calendar/sync", Self, a.calendarSyncNow},
+		{"POST", "/api/calendar/disconnect", Self, a.calendarDisconnect},
 		{"", "/api/planner/status", AnyUser, a.plannerStatus},
 		{"", "/api/blocks", Data, a.blocks},
 		{"", "/api/blocks/preview", Data, a.durable("block_preview", blockJobKey, a.previewBlock)},

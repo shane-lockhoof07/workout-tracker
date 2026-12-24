@@ -57,6 +57,15 @@ spec:
             - name: WITHINGS_CLIENT_SECRET
               valueFrom:
                 secretKeyRef: { name: workout-api, key: withings-client-secret, optional: true }
+            # Optional: Google Calendar. The id and secret of an OAuth client
+            # made at console.cloud.google.com, and the redirect address
+            # registered there: https://<host>/workouts/_api/calendar/callback
+            # All three, or the app does not offer it.
+            - { name: GOOGLE_CLIENT_ID, value: "" }
+            - { name: GOOGLE_CALLBACK_URL, value: "" }
+            - name: GOOGLE_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef: { name: workout-api, key: google-client-secret, optional: true }
           volumeMounts:
             - { name: storage, mountPath: /data/garth, subPath: garth }
             - { name: tmp, mountPath: /tmp }

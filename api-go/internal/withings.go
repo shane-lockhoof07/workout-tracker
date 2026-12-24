@@ -21,6 +21,11 @@ import (
 const withingsFirstDays = 365
 
 func (g *GarminClient) withings(method, path string, uid int, query url.Values, body, out any) error {
+	return g.service(method, "withings/"+path, uid, query, body, out)
+}
+
+// service calls one of the sign-ins service-garmin holds besides Garmin's.
+func (g *GarminClient) service(method, path string, uid int, query url.Values, body, out any) error {
 	if query == nil {
 		query = url.Values{}
 	}
@@ -29,7 +34,7 @@ func (g *GarminClient) withings(method, path string, uid int, query url.Values, 
 	if err != nil {
 		return err
 	}
-	req, err := http.NewRequest(method, g.BaseURL+"/withings/"+path+"?"+query.Encode(), strings.NewReader(string(b)))
+	req, err := http.NewRequest(method, g.BaseURL+"/"+path+"?"+query.Encode(), strings.NewReader(string(b)))
 	if err != nil {
 		return err
 	}
