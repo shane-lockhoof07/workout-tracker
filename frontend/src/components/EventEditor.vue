@@ -1,7 +1,7 @@
 <script setup>
 import { ref, computed, watch } from 'vue'
 import { api, currentUser, users } from '../lib/api'
-import { EVENT_KINDS, sport, parseTime, formatTime, toMiles, fromMiles, toYards, toFeet, fromFeet } from '../lib/format'
+import { EVENT_KINDS, sport, parseTime, formatTime, toMiles, fromMiles, toYards, toFeet, fromFeet, toPounds, fromPounds } from '../lib/format'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -13,7 +13,11 @@ const blank = () => ({
   name: '', kind: 'run', date: '', end_date: '', priority: 'B',
   location: '', altitude_m: null, arrive_days_before: 0, notes: '',
   sub_events: [...(EVENT_KINDS.run.legs || [])],
+  goal_lifts: [],
 })
+
+// The usual three, ready to fill in; the ones left blank are not saved.
+const usualLifts = () => ['Back squat', 'Bench press', 'Deadlift'].map(lift => ({ lift, weight_kg: 0 }))
 
 const form = ref(blank())
 const targets = ref({})     // discipline ('' = overall) -> "h:mm:ss"
@@ -51,7 +55,9 @@ watch(() => props.modelValue, (open) => {
     form.value = {
       ...blank(), ...props.event,
       sub_events: (props.event.sub_events || []).map(s => ({ ...s })),
+      goal_lifts: (props.event.goal_lifts || []).map(l => ({ ...l })),
     }
+    if (form.value.kind === 'strength' && !form.value.goal_lifts.length) form.value.goal_lifts = usualLifts()
     const t = {}
     for (const x of props.event.targets || []) t[x.discipline || ''] = formatTime(x.target_time_s)
     targets.value = t
@@ -68,6 +74,13 @@ function onKindChange(kind) {
   drafts.value = {}
   form.value.sub_events = (k?.legs || []).map(l => ({ ...l }))
   targets.value = {}
+  if (kind === 'strength' && !form.value.goal_lifts.length) form.value.goal_lifts = usualLifts()
+}
+
+function removeLift(i) {
+  form.value.goal_lifts.splice(i, 1)
+  // The typed text is kept by position, and the positions just moved.
+  for (const k of Object.keys(drafts.value)) if (k.startsWith('lift')) delete drafts.value[k]
 }
 
 // Distances are shown in the units each sport uses and stored in metres.
@@ -139,8 +152,10 @@ async function save() {
   saving.value = true
   try {
     const ts = []
-    for (const [discipline, str] of Object.entries(targets.value)) {
-      const secs = parseTime(str)
+    // Only the times on screen: a single-leg race also holds a copy under its
+    // leg, and sending the old copy back left it with two different targets.
+    for (const { key: discipline } of targetRows.value) {
+      const secs = parseTime(targets.value[discipline])
       if (secs > 0) ts.push({ discipline, target_time_s: secs })
     }
     // A single-discipline race stores the same time as both overall and leg,
@@ -162,6 +177,7 @@ async function save() {
         distance_m: Number(s.distance_m) || 0,
         elevation_gain_m: Number(s.elevation_gain_m) || 0,
       })),
+      goal_lifts: form.value.goal_lifts.filter(l => l.weight_kg > 0),
       targets: ts,
     }
     const saved = isEdit.value
@@ -342,6 +358,39 @@ const kindItems = Object.entries(EVENT_KINDS).map(([value, v]) => ({ value, titl
               hide-details style="max-width: 130px" placeholder="5:45:00"
             />
           </div>
+        </template>
+
+        <!-- Goal lifts -->
+        <template v-if="form.kind === 'strength'">
+          <v-divider class="my-4" />
+          <div class="d-flex align-center ga-2 mb-1">
+            <span class="text-caption font-weight-medium">Goal lifts</span>
+            <span class="text-caption text-disabled">optional · one-rep max</span>
+          </div>
+          <p class="text-caption text-medium-emphasis mb-3">
+            What you want to lift on the day. Readiness compares your latest max
+            for each one with these.
+          </p>
+          <div v-for="(l, i) in form.goal_lifts" :key="i" class="d-flex align-center ga-2 mb-2">
+            <v-text-field
+              v-model="l.lift" label="Lift" density="compact" variant="outlined"
+              hide-details maxlength="80" style="max-width: 220px; min-width: 0"
+            />
+            <v-text-field
+              :model-value="shown(`lift${i}`, l.weight_kg ? Math.round(toPounds(l.weight_kg) * 10) / 10 : null)"
+              label="lb" type="number" inputmode="decimal" density="compact" variant="outlined"
+              hide-details class="flex-shrink-0" style="width: 82px"
+              @update:model-value="v => typed(`lift${i}`, v, x => l.weight_kg = fromPounds(Number(x) || 0))"
+            />
+            <v-btn
+              icon="mdi-close" variant="text" width="44" height="44"
+              :aria-label="`Remove ${l.lift || 'this lift'}`" @click="removeLift(i)"
+            />
+          </div>
+          <v-btn
+            v-if="form.goal_lifts.length < 12" variant="text" height="44" prepend-icon="mdi-plus"
+            @click="form.goal_lifts.push({ lift: '', weight_kg: 0 })"
+          >Add a lift</v-btn>
         </template>
 
         <v-divider class="my-4" />

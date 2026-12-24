@@ -2,7 +2,7 @@
 import { ref, watch } from 'vue'
 import { useDisplay } from 'vuetify'
 import { api, currentUser, waitForJob } from '../lib/api'
-import { sport, duration, dateLabel } from '../lib/format'
+import { sport, duration, dateLabel, weight } from '../lib/format'
 import EventEditor from '../components/EventEditor.vue'
 import LinkReview from '../components/LinkReview.vue'
 import PlanCheck from '../components/PlanCheck.vue'
@@ -148,11 +148,27 @@ const trajLabel = {
 }
 
 const COMPONENTS = [
-  { key: 'fitness_ratio', label: 'Fitness', hint: 'Current vs. required discipline fitness' },
+  { key: 'fitness_ratio', label: 'Fitness', hint: 'Now vs. what the distance and your target ask for' },
   { key: 'specificity', label: 'Specificity', hint: 'Have you done the actual event demands?' },
   { key: 'trajectory', label: 'Trajectory', hint: 'Does the current trend arrive in time?' },
   { key: 'freshness', label: 'Freshness', hint: 'Projected TSB on race day' },
 ]
+
+// A strength event is measured in lifts, not in training done.
+const LIFT_HINTS = {
+  fitness_ratio: 'Your latest maxes vs. your goal lifts',
+  trajectory: 'Where your maxes should be by the day',
+}
+const measured = (e) => (e.lifts || []).some(l => l.current_kg)
+const hint = (e, c) => (measured(e) && LIFT_HINTS[c.key]) || c.hint
+
+// How much more or less training a target asks for than the distance alone.
+function demand(d) {
+  if (!d.target_demand) return ''
+  const pct = Math.round((d.target_demand - 1) * 100)
+  if (Math.abs(pct) < 5) return 'Your target asks for about the training the distance needs.'
+  return `Your target asks for about ${Math.abs(pct)}% ${pct > 0 ? 'more' : 'less'} training than the distance alone.`
+}
 
 function delta(d) {
   if (d == null || d === 0) return null
@@ -410,6 +426,16 @@ function signed(seconds) {
               </span>
             </div>
 
+            <div v-if="e.event.kind === 'strength' && !e.lifts?.length" class="mt-3">
+              <v-btn size="small" height="44" variant="tonal" color="primary"
+                prepend-icon="mdi-target" @click="edit(e.event.id)">
+                Set your goal lifts
+              </v-btn>
+              <div class="text-caption text-medium-emphasis mt-1">
+                Until then this only scores how much you have been lifting.
+              </div>
+            </div>
+
             <!-- Overall target vs prediction -->
             <div v-if="e.overall.predicted_time_s && e.overall.target_time_s" class="d-flex ga-6 mt-3 flex-wrap">
               <div>
@@ -560,6 +586,38 @@ function signed(seconds) {
           </div>
         </template>
 
+        <!-- Goal lifts -->
+        <template v-if="e.lifts?.length">
+          <v-divider class="my-4" />
+          <div class="text-caption font-weight-medium mb-3">Goal lifts</div>
+          <v-row dense>
+            <v-col v-for="l in e.lifts" :key="l.lift" cols="12" md="4">
+              <div class="disc pa-3 rounded" :style="{ borderTop: `2px solid ${sport('strength').color}` }">
+                <div class="text-caption font-weight-medium mb-2">{{ l.lift }}</div>
+                <div class="d-flex justify-space-between text-caption">
+                  <span class="text-medium-emphasis">Goal</span>
+                  <span class="mono">{{ weight(l.goal_kg) }}</span>
+                </div>
+                <template v-if="l.current_kg">
+                  <div class="d-flex justify-space-between text-caption">
+                    <span class="text-medium-emphasis">Max on {{ dateLabel(l.tested) }}</span>
+                    <span class="mono">{{ weight(l.current_kg) }}</span>
+                  </div>
+                  <div class="d-flex justify-space-between text-caption">
+                    <span class="text-medium-emphasis">Likely by the day</span>
+                    <span class="mono" :class="l.projected_kg < l.goal_kg ? 'text-warning' : 'text-success'">
+                      {{ weight(l.projected_kg) }}
+                    </span>
+                  </div>
+                </template>
+                <div v-else class="text-caption text-disabled">
+                  No max logged yet, so it is not in the score.
+                </div>
+              </div>
+            </v-col>
+          </v-row>
+        </template>
+
         <!-- Per-discipline breakdown -->
         <template v-if="e.disciplines?.length">
           <v-divider class="my-4" />
@@ -601,6 +659,7 @@ function signed(seconds) {
                   </span>
                 </div>
                 <div v-if="d.note" class="text-caption text-disabled mt-1">{{ d.note }}</div>
+                <div v-if="demand(d)" class="text-caption text-disabled mt-1">{{ demand(d) }}</div>
                 <div v-if="d.limiter && !e.insufficient_data" class="mt-2">
                   <v-chip size="x-small" variant="tonal" color="warning">
                     limiter: {{ d.limiter }}
@@ -627,10 +686,12 @@ function signed(seconds) {
                 <span class="text-caption mono" style="width: 36px">
                   {{ ((e.overall.components?.[c.key] ?? 0) * 100).toFixed(0) }}%
                 </span>
-                <span class="text-caption text-disabled">{{ c.hint }}</span>
+                <span class="text-caption text-disabled">{{ hint(e, c) }}</span>
               </div>
               <p class="text-caption text-disabled mt-3 mb-0">
                 Weights: fitness 40% · specificity 25% · trajectory 20% · freshness 15%.
+                The fitness an event needs comes from its distance, then rises or
+                falls with how your target compares with your predicted time.
                 Predictions use Riegel (run), critical power (bike), and CSS (swim),
                 with a run-off-bike fatigue multiplier for multisport. These are
                 population models — the confidence interval is the honest part.

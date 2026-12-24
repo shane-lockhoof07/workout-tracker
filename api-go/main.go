@@ -155,17 +155,16 @@ func serve() {
 	redact := os.Getenv("REDACT_PII") != "false"
 	api := &internal.API{
 		S: store, RedactPII: redact,
-		Persistent:  db.DSN() != "",
-		Predictions: internal.NewPredictionCache(),
-		Fills:       internal.NewFillTracker(),
-		Revisions:   internal.NewRevisionStore(),
-		Jobs:        internal.NewJobRunner(store),
-		Auth:        authConfig(authStore),
-		AI:          aiStore(store),
-		Library:     libraryStore(store),
-		Workouts:    workoutStore(store),
-		PRs:         prStore(store, live),
-		Calls:       callStore(store),
+		Persistent: db.DSN() != "",
+		Fills:      internal.NewFillTracker(),
+		Revisions:  internal.NewRevisionStore(),
+		Jobs:       internal.NewJobRunner(store),
+		Auth:       authConfig(authStore),
+		AI:         aiStore(store),
+		Library:    libraryStore(store),
+		Workouts:   workoutStore(store),
+		PRs:        prStore(store, live),
+		Calls:      callStore(store),
 	}
 	if pg, ok := store.(*db.Store); ok {
 		// Phone notifications go through ntfy.sh, or the server NTFY_URL names.

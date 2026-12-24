@@ -313,6 +313,8 @@ type Event struct {
 	Review *string `json:"review,omitempty"`
 	// SubEvents holds per-discipline distances for multi-sport events.
 	SubEvents []SubEvent `json:"sub_events,omitempty"`
+	// GoalLifts is what a strength event is for; other kinds have times.
+	GoalLifts []GoalLift `json:"goal_lifts,omitempty"`
 }
 
 // Metres is an integer distance that tolerates a float on the wire.
@@ -390,6 +392,9 @@ type Readiness struct {
 	Note           string             `json:"note,omitempty"`
 	Trajectory     string             `json:"trajectory"` // ahead | on_track | behind | at_risk
 	AltitudeAdjPct float64            `json:"altitude_adjustment_pct"`
+	// TargetDemand is how much of the distance's training the target asks
+	// for: 1.35 is 35% more. 0 when there is no target to compare.
+	TargetDemand float64 `json:"target_demand,omitempty"`
 
 	// Model review of the formula's output. Both numbers are kept, always:
 	// a prediction you cannot decompose into "the formula said X, the model
@@ -416,7 +421,9 @@ type EventReadiness struct {
 	Overall      Readiness   `json:"overall"`
 	Disciplines  []Readiness `json:"disciplines,omitempty"`
 	BiggestLever string      `json:"biggest_lever,omitempty"`
-	AltitudeNote string      `json:"altitude_note,omitempty"`
+	// Lifts is a strength event's goal lifts, with where each one stands.
+	Lifts        []LiftProgress `json:"lifts,omitempty"`
+	AltitudeNote string         `json:"altitude_note,omitempty"`
 	// PredictionSummary is the model's one-line verdict on whether the
 	// formulas' picture is right. Empty when unreviewed.
 	PredictionSummary string `json:"prediction_summary,omitempty"`
