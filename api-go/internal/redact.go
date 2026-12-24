@@ -3,6 +3,7 @@ package internal
 import (
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 )
 
@@ -35,6 +36,9 @@ type Redactor struct {
 	// forward maps a real value to its placeholder; reverse maps back.
 	forward map[string]string
 	reverse map[string]string
+	// order is forward's keys, longest first. "sam" replaced before
+	// "Sam Sample" would leave the surname in the text.
+	order   []string
 	enabled bool
 }
 
@@ -66,6 +70,16 @@ func NewRedactor(users []User, currentUserID int, enabled bool) *Redactor {
 			r.add(u.Email, label)
 		}
 	}
+	for real := range r.forward {
+		r.order = append(r.order, real)
+	}
+	sort.Slice(r.order, func(i, j int) bool {
+		a, b := r.order[i], r.order[j]
+		if len(a) != len(b) {
+			return len(a) > len(b)
+		}
+		return a < b
+	})
 	return r
 }
 
@@ -87,11 +101,11 @@ func (r *Redactor) Text(s string) string {
 	if !r.enabled || s == "" {
 		return s
 	}
-	for real, placeholder := range r.forward {
+	for _, real := range r.order {
 		// Word boundaries so "Al" does not corrupt "Albany" and, more
 		// importantly, so a short name does not match inside other words.
 		re := regexp.MustCompile(`(?i)\b` + regexp.QuoteMeta(real) + `\b`)
-		s = re.ReplaceAllString(s, placeholder)
+		s = re.ReplaceAllString(s, r.forward[real])
 	}
 	return scrubContacts(s)
 }

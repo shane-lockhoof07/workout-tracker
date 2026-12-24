@@ -289,6 +289,22 @@ func TestTimelineAndRevisionBriefsAreRedacted(t *testing.T) {
 	}
 }
 
+// A username is often the first name. Replaced before the full name, it left
+// the surname behind. Many redactors, because the order used to be random.
+func TestAUsernameInsideAFullNameLeavesNoSurnameBehind(t *testing.T) {
+	users := []User{
+		{ID: 1, Name: "Alex Example", Username: "alex", Email: "alex@example.com"},
+		{ID: 2, Name: "Sam Sample", Username: "sam", Email: "sam@example.com"},
+	}
+	const in = "Sam Sample paced Alex Example; sam wrote to alex@example.com"
+	const want = "their training partner paced the athlete; their training partner wrote to the athlete"
+	for range 100 {
+		if got := NewRedactor(users, 1, true).Text(in); got != want {
+			t.Fatalf("got %q, want %q", got, want)
+		}
+	}
+}
+
 func TestEventReviewsAreRedactedWhereverThePlannerReadsThem(t *testing.T) {
 	users := []User{{ID: 1, Name: "Alex Example", Username: "alex"}, {ID: 2, Name: "Sam Sample", Username: "sam"}}
 	red := NewRedactor(users, 1, true)
