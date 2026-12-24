@@ -30,6 +30,7 @@ type Store interface {
 	Shifts(userID int) map[string]Shift
 	SetShift(userID int, s Shift)
 	Blocks(userID int) []CalendarBlock
+	SetBlocks(userID int, blocks []CalendarBlock) error
 	Events(userID int) []Event
 	SaveEvent(userID int, e Event) Event
 	DeleteEvent(userID int, id int) bool

@@ -16,7 +16,7 @@ from typing import Any
 from fastapi import FastAPI, File, HTTPException, UploadFile
 from pydantic import BaseModel
 
-from . import importer, withings
+from . import google_calendar, importer, withings
 from .client import TOKEN_ROOT, GarminClient
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -24,6 +24,7 @@ log = logging.getLogger(__name__)
 
 app = FastAPI(title="service-garmin")
 app.include_router(withings.router)
+app.include_router(google_calendar.router)
 
 # One session per user, not one per service.
 #

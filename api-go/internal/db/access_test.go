@@ -90,7 +90,7 @@ func TestAccessMatrix(t *testing.T) {
 		}
 	}
 	// Anything added to these lists must be a deliberate decision.
-	if strings.Join(public, ",") != "GET /api/health,POST /api/auth/login,GET /api/withings/callback" {
+	if strings.Join(public, ",") != "GET /api/health,POST /api/auth/login,GET /api/withings/callback,GET /api/calendar/callback" {
 		t.Errorf("public routes changed: %v", public)
 	}
 

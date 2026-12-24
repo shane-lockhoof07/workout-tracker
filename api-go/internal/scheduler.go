@@ -159,6 +159,7 @@ func (s *Scheduler) loop() {
 				if s.pollDue(u.ID, now) {
 					s.RunPoll(u.ID, now)
 				}
+				s.RunCalendar(u.ID)
 				// Coaster water, every tick. Cheap when there is nothing
 				// pending — one query — and the coaster dumps its whole NVS
 				// queue at once when WiFi returns, so this wants to run more
