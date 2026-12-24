@@ -135,7 +135,7 @@ watch(() => route.path, () => { mobileOpen.value = false })
 <template>
   <v-app>
     <template v-if="!me || route.meta.public">
-      <v-main class="bg-background"><router-view /></v-main>
+      <v-main><router-view /></v-main>
     </template>
     <template v-else>
     <v-app-bar flat density="comfortable" color="surface" border>
@@ -250,7 +250,7 @@ watch(() => route.path, () => { mobileOpen.value = false })
       </template>
     </v-navigation-drawer>
 
-    <v-main class="bg-background">
+    <v-main>
       <v-alert
         v-if="viewingOther" density="compact" variant="tonal" rounded="0"
         :type="me.admin ? 'warning' : 'info'" class="viewing-banner"

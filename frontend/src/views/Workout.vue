@@ -432,7 +432,7 @@ const today = computed(() => page.value?.today || isoDate(new Date()))
     <template v-if="page?.recent?.length">
       <h2 class="text-subtitle-1 mb-1">Recent</h2>
       <p class="text-body-2 text-medium-emphasis mb-1">Tap one to say how it felt.</p>
-      <button v-for="l in page.recent" :key="l.id" class="d-flex justify-space-between align-center py-2 recent"
+      <button v-for="l in page.recent" :key="l.id" class="d-flex justify-space-between align-center py-2 recent scroll-item"
         @click="review(l)">
         <span class="text-body-2">
           {{ l.title }}
@@ -467,7 +467,7 @@ const today = computed(() => page.value?.today || isoDate(new Date()))
       <p class="text-body-2 text-medium-emphasis mb-1">
         You replaced these each time, so new weeks use your choice.
       </p>
-      <div v-for="s in page.swaps" :key="s.from" class="d-flex align-center justify-space-between recent">
+      <div v-for="s in page.swaps" :key="s.from" class="d-flex align-center justify-space-between recent scroll-item">
         <span class="text-body-2">{{ s.to }} instead of {{ s.from }}</span>
         <v-btn variant="text" size="large" :disabled="busy" :aria-label="`Undo: plan ${s.from} again`" @click="undoSwap(s)">Undo</v-btn>
       </div>
@@ -613,7 +613,7 @@ button.recent { width: 100%; min-height: 48px; text-align: left; color: inherit;
 .workout {
   position: fixed; inset: 0; z-index: 2400;
   display: flex; flex-direction: column;
-  background: #12151c; color: #e8ebf0;
+  background: var(--backdrop); color: #e8ebf0;
   font-size: 16px; line-height: 1.35;
   padding-top: env(safe-area-inset-top);
   -webkit-tap-highlight-color: transparent;
@@ -624,13 +624,13 @@ button.recent { width: 100%; min-height: 48px; text-align: left; color: inherit;
 
 .top {
   display: flex; align-items: center; gap: 8px; padding: 8px 12px 8px 4px;
-  border-bottom: 1px solid #2a3140; background: #1a1f2a;
+  border-bottom: 1px solid var(--glass-edge); background: var(--glass);
 }
 .icon { width: 44px; height: 44px; }
 .title { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .title strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .title span { font-size: 13px; color: #a3adbd; }
-.finish { height: 44px; padding: 0 16px; border-radius: 10px; background: #2a3140; font-weight: 600; }
+.finish { height: 44px; padding: 0 16px; border-radius: 10px; background: rgba(255, 255, 255, .11); font-weight: 600; }
 
 .body {
   flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain;
@@ -641,9 +641,9 @@ button.recent { width: 100%; min-height: 48px; text-align: left; color: inherit;
 .plan { margin: 0 0 12px; padding-left: 20px; font-size: 14px; color: #c4cbd6; }
 .plan li { margin-bottom: 6px; }
 
-.group { background: #1a1f2a; border-radius: 14px; padding: 12px; margin-bottom: 12px; }
+.group { background: var(--glass); box-shadow: var(--glass-shine); border-radius: 14px; padding: 12px; margin-bottom: 12px; }
 .rotate { font-size: 13px; color: #a78bfa; margin-bottom: 4px; }
-.exercise + .exercise { margin-top: 14px; padding-top: 14px; border-top: 1px solid #2a3140; }
+.exercise + .exercise { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--glass-edge); }
 .name { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
 .rename { font-size: 18px; font-weight: 600; text-align: left; min-height: 36px; }
 .tag { font-size: 13px; font-weight: 700; color: #a78bfa; }
@@ -660,16 +660,16 @@ button.recent { width: 100%; min-height: 48px; text-align: left; color: inherit;
 .weight { flex: 1; display: flex; min-width: 0; }
 .row.head .weight { display: block; }
 .row.head button.reps { font-size: 12px; min-height: 28px; text-decoration: underline dotted; text-underline-offset: 3px; }
-.weight button { width: 40px; height: 48px; background: #2a3140; font-size: 22px; flex: none; }
+.weight button { width: 40px; height: 48px; background: rgba(255, 255, 255, .11); font-size: 22px; flex: none; }
 .weight button:first-child { border-radius: 10px 0 0 10px; }
 .weight button:last-child { border-radius: 0 10px 10px 0; }
-.weight button.plates { font-size: 17px; font-weight: 600; letter-spacing: -2px; border-left: 1px solid #12151c; }
-.weight input { flex: 1; width: 100%; height: 48px; background: #222938; border-radius: 0; }
+.weight button.plates { font-size: 17px; font-weight: 600; letter-spacing: -2px; border-left: 1px solid rgba(0, 0, 0, .35); }
+.weight input { flex: 1; width: 100%; height: 48px; background: rgba(255, 255, 255, .06); border-radius: 0; }
 .reps { width: 60px; flex: none; }
-input.reps { height: 48px; background: #222938; border-radius: 10px; }
+input.reps { height: 48px; background: rgba(255, 255, 255, .06); border-radius: 10px; }
 .tick { width: 56px; flex: none; }
 button.tick {
-  height: 48px; border-radius: 10px; border: 2px solid #46506340; background: #222938; color: #5b667a;
+  height: 48px; border-radius: 10px; border: 2px solid #46506340; background: rgba(255, 255, 255, .06); color: #5b667a;
   display: grid; place-items: center;
 }
 .row.next button.tick { border-color: #4f9cf9; color: #4f9cf9; }
@@ -692,29 +692,30 @@ button.tick {
 
 .shade { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.6); display: flex; align-items: flex-end; }
 .sheet {
-  width: 100%; max-width: 560px; margin: 0 auto; background: #1a1f2a; border-radius: 18px 18px 0 0;
+  width: 100%; max-width: 560px; margin: 0 auto; border-radius: 18px 18px 0 0;
+  background: var(--glass-dialog); backdrop-filter: var(--glass-blur);
   padding: 20px 16px calc(16px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 8px;
 }
 /* Short enough to stay above the keyboard, which covers the lower half. */
 .sheet.tall { align-self: flex-start; height: 100%; border-radius: 0; padding-top: calc(16px + env(safe-area-inset-top)); }
 .sheet h2 { font-size: 20px; font-weight: 600; }
 .sheet p { color: #c4cbd6; margin-bottom: 8px; }
-.sheet > button { min-height: 52px; border-radius: 12px; background: #2a3140; font-weight: 600; }
+.sheet > button { min-height: 52px; border-radius: 12px; background: rgba(255, 255, 255, .11); font-weight: 600; }
 .sheet > button.primary { background: #4f9cf9; color: #0b1220; }
 .sheet > button.primary:disabled { opacity: 0.4; }
 .sheet > button.danger { background: none; color: #ff8a8b; }
 .feel-label { font-size: 14px; color: #c4cbd6; }
 .feel { display: flex; gap: 8px; }
-.feel button { flex: 1; min-width: 0; min-height: 48px; padding: 0 4px; border-radius: 12px; background: #222938; font-size: 15px; }
+.feel button { flex: 1; min-width: 0; min-height: 48px; padding: 0 4px; border-radius: 12px; background: rgba(255, 255, 255, .06); font-size: 15px; }
 .feel button[aria-pressed="true"] { background: #4f9cf9; color: #0b1220; font-weight: 600; }
 .feedback {
-  width: 100%; min-height: 64px; padding: 10px 12px; border-radius: 12px; background: #222938;
+  width: 100%; min-height: 64px; padding: 10px 12px; border-radius: 12px; background: rgba(255, 255, 255, .06);
   color: inherit; font: inherit; font-size: 16px; resize: none; margin-bottom: 8px;
 }
 .feedback::placeholder { color: #8b95a7; }
 .feedback:focus-visible { outline: 2px solid #4f9cf9; outline-offset: 1px; }
-.workout .search { height: 48px; border-radius: 10px; background: #222938; text-align: left; padding: 0 14px; }
+.workout .search { height: 48px; border-radius: 10px; background: rgba(255, 255, 255, .06); text-align: left; padding: 0 14px; }
 .options { flex: 1; overflow-y: auto; min-height: 0; }
-.options button { display: block; width: 100%; text-align: left; min-height: 48px; padding: 0 8px; border-bottom: 1px solid #2a3140; }
+.options button { display: block; width: 100%; text-align: left; min-height: 48px; padding: 0 8px; border-bottom: 1px solid var(--glass-edge); }
 .options .new { color: #4f9cf9; }
 </style>

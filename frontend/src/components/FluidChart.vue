@@ -100,7 +100,7 @@ const tickEvery = computed(() => Math.max(1, Math.ceil(props.series.length / 6))
 
       <!-- Baseline. -->
       <line :x1="PAD.l" :y1="height - PAD.b" :x2="W - PAD.r" :y2="height - PAD.b"
-            stroke="#2a3140" stroke-width="1" />
+            stroke="rgba(255,255,255,0.12)" stroke-width="1" />
 
       <!-- Water goal, when one is set. -->
       <template v-if="goalY !== null">
@@ -156,8 +156,8 @@ const tickEvery = computed(() => Math.max(1, Math.ceil(props.series.length / 6))
 }
 .tip {
   position: absolute; top: 4px; right: 4px;
-  background: rgba(18, 21, 28, 0.94);
-  border: 1px solid #2a3140; border-radius: 6px;
+  background: var(--glass-dialog);
+  border: 1px solid var(--glass-edge); border-radius: 6px;
   padding: 6px 9px; font-size: 12px; pointer-events: none;
 }
 .tip-date { color: #8b95a7; margin-bottom: 3px; }

@@ -158,7 +158,7 @@ const counts = computed(() => {
 .cell {
   position: relative;
   aspect-ratio: 1.35;
-  background: rgb(var(--v-theme-surface));
+  background: var(--glass);
   border: 1px solid rgba(255,255,255,.07);
   border-radius: 7px;
   display: flex; flex-direction: column;

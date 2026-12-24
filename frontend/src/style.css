@@ -12,3 +12,94 @@
 }
 html { overflow-y: auto; }
 .mono { font-variant-numeric: tabular-nums; }
+
+/* Glass. Everything sits on one neutral backdrop with soft pools of light, and
+   the panels are clear enough to let it through. Every tint is plain white or
+   grey, so the only colours on a page are the ones that mean something. */
+:root {
+  --backdrop:
+    radial-gradient(90vmax 70vmax at 8% -10%, #303030 0%, transparent 65%),
+    radial-gradient(80vmax 70vmax at 105% 45%, #282828 0%, transparent 65%),
+    radial-gradient(80vmax 60vmax at 20% 115%, #2a2a2a 0%, transparent 65%),
+    #111;
+  --glass: rgba(255, 255, 255, .055);
+  --glass-edge: rgba(255, 255, 255, .11);
+  --glass-shine: inset 0 1px 0 rgba(255, 255, 255, .09);
+  /* For what floats over the page. Dialogs are denser than bars: they hold
+     forms, and text showing through would get in the way of reading them. */
+  --glass-bar: rgba(30, 30, 30, .6);
+  --glass-dialog: rgba(34, 34, 34, .88);
+  --glass-blur: blur(20px);
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --glass-bar: #1e1e1e;
+    --glass-dialog: #222;
+    --glass-blur: none;
+  }
+}
+
+/* A fixed layer rather than background-attachment, which phones ignore. */
+.v-application::before { content: ''; position: fixed; inset: 0; background: var(--backdrop); }
+
+/* !important because Vuetify's own colour classes are. Cards in the page are
+   not blurred: nothing passes behind them, so it would cost a phone a layer
+   for each card and show nothing. */
+.v-main .v-card--variant-elevated:not(.bg-transparent) {
+  background: var(--glass) !important;
+  border-radius: 14px;
+  box-shadow: var(--glass-shine), 0 8px 24px rgba(0, 0, 0, .18);
+}
+.v-app-bar.v-toolbar, .v-navigation-drawer {
+  background: var(--glass-bar) !important;
+  backdrop-filter: var(--glass-blur);
+}
+.v-overlay .v-card--variant-elevated:not(.bg-transparent, .v-card .v-card),
+.v-menu > .v-overlay__content > .v-list,
+.v-select__content > .v-sheet {
+  background: var(--glass-dialog) !important;
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-shine), 0 16px 48px rgba(0, 0, 0, .45);
+}
+.v-dialog:not(.v-dialog--fullscreen) > .v-overlay__content > .v-card { border-radius: 14px; }
+/* These paint the surface colour themselves, over the glass they sit on. */
+.v-navigation-drawer .v-list, .v-card .v-table, .v-select__content .v-list { background: transparent; }
+
+/* Cards, and anything marked scroll-item, fade and rise in at the bottom of
+   the screen and out at the top. The browser ties this to the scroll position
+   itself, so there is no script to fall behind on a phone; one that can't
+   shows the page without it.
+
+   min() and max() keep a promise: an item that is wholly on screen is wholly
+   visible. Without them a short one at the end of a page, which cannot scroll
+   any higher, would stay half faded.
+
+   --scrolled brings the effect in over the first stretch of scrolling. A page
+   that has just opened is shown whole: the card across the bottom edge is not
+   dimmed, and a full-page screenshot has everything in it. */
+@property --scrolled { syntax: '<number>'; inherits: true; initial-value: 0; }
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    html {
+      animation: scrolled linear both;
+      animation-timeline: scroll(root);
+      animation-range: 0 8rem;
+    }
+    .v-main .v-card:not(.v-card .v-card), .scroll-item {
+      animation: scroll-in linear backwards, scroll-out linear forwards;
+      animation-timeline: view(), view();
+      animation-range: entry 0% entry min(100%, 8rem), exit max(0%, 100% - 8rem) exit 100%;
+    }
+  }
+}
+/* Admin's tabs clip by scrolling, which would make them, not the screen, what
+   their cards are measured against. */
+.v-main .v-window { overflow: clip; }
+@keyframes scrolled { from { --scrolled: 0; } to { --scrolled: 1; } }
+@keyframes scroll-in {
+  from {
+    opacity: calc(1 - var(--scrolled));
+    transform: translateY(calc(1rem * var(--scrolled))) scale(calc(1 - .04 * var(--scrolled)));
+  }
+}
+@keyframes scroll-out { to { opacity: 0; transform: translateY(-1rem) scale(.96); } }

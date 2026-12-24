@@ -217,7 +217,7 @@ const xLabels = computed(() => {
 .chart-wrap { position: relative; }
 .tip {
   position: absolute; top: 6px; right: 6px;
-  background: rgba(12, 15, 20, .94);
+  background: var(--glass-dialog);
   border: 1px solid rgba(255, 255, 255, .12);
   border-radius: 6px; padding: 7px 9px;
   pointer-events: none;

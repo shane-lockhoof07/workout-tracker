@@ -4,8 +4,8 @@
   "start_url": "/workouts/workout",
   "scope": "/workouts/",
   "display": "standalone",
-  "background_color": "#12151c",
-  "theme_color": "#12151c",
+  "background_color": "#111111",
+  "theme_color": "#111111",
   "icons": [
     { "src": "/workouts/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" },
     { "src": "/workouts/favicon.svg", "sizes": "any", "type": "image/svg+xml" }
