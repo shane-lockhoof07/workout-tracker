@@ -344,6 +344,13 @@ through the link (`allTests`, `prEntries`), so it can only be deleted where it
 was logged and unlinking loses nothing. A race logged on a PR feeds race
 predictions only if the athlete says so when logging it.
 
+## Wrapped
+
+A calendar year on a page (`internal/wrapped.go`), worked out when read and
+never stored. Walks are counted apart from workouts. A year still running is
+compared with the same part of the one before, and each health metric's first
+30 days of readings with its last 30.
+
 ## Devices
 
 The smart water coaster (a load-cell coaster that logs drinks) posts to a
