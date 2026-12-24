@@ -374,12 +374,12 @@ const kindItems = Object.entries(EVENT_KINDS).map(([value, v]) => ({ value, titl
           <div v-for="(l, i) in form.goal_lifts" :key="i" class="d-flex align-center ga-2 mb-2">
             <v-text-field
               v-model="l.lift" label="Lift" density="compact" variant="outlined"
-              hide-details maxlength="80" style="max-width: 220px; min-width: 0"
+              hide-details maxlength="80" style="flex: 1 1 0; max-width: 220px"
             />
             <v-text-field
               :model-value="shown(`lift${i}`, l.weight_kg ? Math.round(toPounds(l.weight_kg) * 10) / 10 : null)"
               label="lb" type="number" inputmode="decimal" density="compact" variant="outlined"
-              hide-details class="flex-shrink-0" style="width: 82px"
+              hide-details style="flex: 0 0 76px"
               @update:model-value="v => typed(`lift${i}`, v, x => l.weight_kg = fromPounds(Number(x) || 0))"
             />
             <v-btn
