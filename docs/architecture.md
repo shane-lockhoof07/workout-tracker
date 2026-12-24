@@ -312,7 +312,7 @@ to match the app on each pass, so moving an event there does nothing.
 ## Weekly report
 
 The page is worked out by Go when opened (`internal/report.go`): last week's
-training, health against the eight weeks before, and each event's readiness. At 09:00
+training (a session not recorded yet counts as not done, and is said to be), health against the eight weeks before, and each event's readiness. At 09:00
 on Sunday in the athlete's time zone, phones that asked are told by Web Push
 (`internal/push.go`); turning it on sets the zone from the browser's. The API signs an
 empty message, `service-garmin` sends it, and `public/sw.js` fetches the text. Losing

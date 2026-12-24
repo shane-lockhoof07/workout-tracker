@@ -46,14 +46,61 @@ func TestPhonesAreToldOnceOnSundayAtNineWhereTheAthleteIs(t *testing.T) {
 	send(15*time.Hour, 0, 0) // Monday
 	send(0, 0, 1)            // the push service is down
 	status = 201
-	send(15*time.Minute, 1, 2)
-	send(30*time.Minute, 0, 2)
+	send(15*time.Minute, 0, 1) // tried again on the hour
+	send(time.Hour, 1, 2)
+	send(2*time.Hour, 0, 2)
 	if phone.sub.ReportedWeek != "2026-12-13" || phone.gone {
 		t.Errorf("%+v", phone)
 	}
 	status = 410
 	if send(7*24*time.Hour, 0, 3); !phone.gone {
 		t.Error("a browser that is gone was kept")
+	}
+
+	// Turned off on the phone is not a failure, and a failure is recorded once.
+	s, tokyo, week3 := internal.NewScheduler(a), internal.User{ID: 1, Timezone: "Asia/Tokyo"}, nine.AddDate(0, 0, 14)
+	if got := s.RunReport(tokyo, week3, ""); got != "" {
+		t.Errorf("a browser that is gone was a failure: %q", got)
+	}
+	status = 500
+	first := s.RunReport(tokyo, week3, "")
+	again := s.RunReport(tokyo, week3.Add(time.Hour), first)
+	if n := len(s.Status()["recent_runs"].([]internal.JobRun)); first == "" || again != first || n != 1 {
+		t.Errorf("%q then %q, recorded %d times", first, again, n)
+	}
+}
+
+func TestABrowserIsToldWhichAddressesAreTheCallers(t *testing.T) {
+	phone := &onePhone{sub: internal.PushSubscription{Endpoint: "https://web.push.apple.com/x"}}
+	a := &internal.API{S: demo.NewStore(time.Now(), nil), Push: phone, Garmin: &internal.GarminClient{}}
+	w := httptest.NewRecorder()
+	a.PushStatus(w, internal.WithUser(httptest.NewRequest("GET", "/api/push", nil), 1))
+	var got struct {
+		Available bool     `json:"available"`
+		Endpoints []string `json:"endpoints"`
+	}
+	json.Unmarshal(w.Body.Bytes(), &got)
+	if !got.Available || len(got.Endpoints) != 1 || got.Endpoints[0] != phone.sub.Endpoint {
+		t.Errorf("%s", w.Body)
+	}
+}
+
+// A session is only marked missed after two days, so on Sunday morning
+// Saturday's is still "planned".
+func TestSaturdaysSkippedSessionIsNotLeftOutOnSunday(t *testing.T) {
+	now := time.Date(2026, 12, 20, 9, 5, 0, 0, time.UTC)
+	st := demo.NewStore(now, map[int]bool{1: true})
+	st.SetSessions(1, []internal.PlannedSession{
+		{ID: 1, Date: "2026-12-16", Sport: "run", DurationMin: 45, Status: "completed", Key: true},
+		{ID: 2, Date: "2026-12-19", Sport: "run", DurationMin: 120, Status: "planned", Key: true},
+		{ID: 3, Date: "2026-12-20", Sport: "run", DurationMin: 30, Status: "planned"}, // this week's
+	})
+	w := httptest.NewRecorder()
+	(&internal.API{S: st}).ReportPage(w, internal.WithUser(httptest.NewRequest("GET", "/api/report", nil), 1))
+	var r internal.WeeklyReport
+	json.Unmarshal(w.Body.Bytes(), &r)
+	if r.Plan == nil || r.Plan.Planned != 2 || r.Plan.KeySessionsHit != 1 || r.Plan.KeySessions != 2 || r.Unrecorded != 1 {
+		t.Errorf("%+v, plan %+v", r, r.Plan)
 	}
 }
 

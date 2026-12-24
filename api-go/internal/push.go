@@ -88,8 +88,10 @@ func vapidHeader(key *ecdsa.PrivateKey, pub, host string) (string, error) {
 	return "vapid t=" + token + "." + b64.EncodeToString(sig) + ", k=" + pub, nil
 }
 
-// push wakes one browser. One that is gone (its permission taken back, or it was
-// reset) is forgotten.
+// errPushGone is a browser that was turned off or reset. Nobody has to act on it.
+var errPushGone = errors.New("this browser no longer takes notifications")
+
+// push wakes one browser, and forgets one that is gone.
 func (a *API) push(uid int, endpoint string) error {
 	host, err := pushService(endpoint)
 	if err != nil {
@@ -111,7 +113,10 @@ func (a *API) push(uid int, endpoint string) error {
 	case err != nil:
 		return err
 	case out.Status == http.StatusNotFound || out.Status == http.StatusGone:
-		return errors.Join(errors.New("this browser no longer takes notifications"), a.Push.DeletePushSubscription(uid, endpoint))
+		if err := a.Push.DeletePushSubscription(uid, endpoint); err != nil {
+			return err
+		}
+		return errPushGone
 	case out.Status < 200 || out.Status > 299:
 		return fmt.Errorf("the push service answered %d", out.Status)
 	}
@@ -120,15 +125,21 @@ func (a *API) push(uid int, endpoint string) error {
 
 func (a *API) canPush() bool { return a.Garmin != nil && a.Push != nil }
 
-// pushStatus gives a browser the key to subscribe with.
+// pushStatus gives a browser the key to subscribe with, and the addresses that
+// are the caller's: a browser can hold one that was someone else's.
 func (a *API) pushStatus(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"available": a.canPush()}
 	if a.canPush() {
 		_, pub, err := a.pushKey()
-		if err != nil {
+		subs, err2 := a.Push.PushSubscriptions(userID(r))
+		if err = errors.Join(err, err2); err != nil {
 			log.Printf("push: %v", err)
 		}
-		out["available"], out["public_key"] = err == nil, pub
+		mine := []string{}
+		for _, s := range subs {
+			mine = append(mine, s.Endpoint)
+		}
+		out["available"], out["public_key"], out["endpoints"] = err == nil, pub, mine
 	}
 	writeJSON(w, http.StatusOK, out)
 }

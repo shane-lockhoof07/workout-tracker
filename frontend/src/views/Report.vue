@@ -33,7 +33,8 @@ const on = ref(false)
 const busy = ref(false)
 async function loadPush() {
   push.value = await api.pushStatus().catch(() => null) // the card stays hidden
-  on.value = !!await subscription()
+  // Someone else may have turned them on in this browser: those are not yours.
+  on.value = !!push.value?.endpoints?.includes((await subscription())?.endpoint)
 }
 loadPush()
 async function toggle() {
@@ -62,6 +63,10 @@ async function toggle() {
         <div class="text-body-2 text-medium-emphasis mt-2">
           {{ report.usual_minutes ? `The four weeks before averaged ${mins(report.usual_minutes)}.` : '' }}
           {{ report.plan?.note }}
+        </div>
+        <div v-if="report.unrecorded" class="text-body-2 text-medium-emphasis mt-2">
+          {{ report.unrecorded === 1 ? '1 planned session has' : `${report.unrecorded} planned sessions have` }}
+          no workout recorded yet.
         </div>
       </v-card>
 
