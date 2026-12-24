@@ -192,7 +192,7 @@ writes next week if there is an active block and the week is empty
 (`upkeep.go`). On Saturday it works the week out again and rewrites it only if
 it would come out different. It never touches a week the athlete planned or
 edited, nor the current one. A week of low HRV, a load spike or mostly missed
-sessions brings next week's hours down by 15%; when the athlete set the plan's
+sessions (other than for want of motivation) brings next week's hours down by 15%; when the athlete set the plan's
 peak, that waits for their approval. "Write next week for me" in Planning
 preferences turns it off. These calls queue as `bulk`.
 

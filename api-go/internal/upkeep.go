@@ -231,17 +231,20 @@ func (a *API) easeNextWeek(uid int, block *TrainingBlock, bw *BlockWeek, now tim
 	tired := rec.Nights >= hrvMinDays && rec.HRV7d > 0 && rec.HRV7d < rec.HRVBaseline*(1-hrvDropShare)
 	load := LatestLoad(ComputeLoadSeries(a.activitiesLive(uid), now.AddDate(0, 0, -120), now))["aerobic_load"]
 	spiked := load.ACWR > loadSpike && load.CTL >= loadSpikeCTL
-	planned, done, ticked := 0, 0, 0.0
+	planned, done, missed := 0, 0, false
 	ws, _ := WeekBounds(now)
 	for _, c := range a.complianceFor(uid, 0) {
 		if c.WeekStart == ws.Format("2006-01-02") {
-			planned, done, ticked = c.PlannedMinutes, c.ActualMinutes, c.CompliancePct
+			planned, done = c.PlannedMinutes, c.ActualMinutes
+			// Short of both the time and the sessions: one done with the watch
+			// at home has no minutes, and one swapped for another has no tick.
+			// One skipped for want of motivation is no sign of too much; if it
+			// was tiredness, HRV and load say so above.
+			ticked, asked, ok := c.Fit()
+			missed = ok && asked >= missedMinMinutes && float64(done) < float64(asked)*missedShare &&
+				ticked < missedShare*100
 		}
 	}
-	// Short of both the time and the sessions: one done with the watch at home
-	// has no minutes, and one swapped for another has no tick.
-	missed := planned >= missedMinMinutes && float64(done) < float64(planned)*missedShare &&
-		ticked < missedShare*100
 
 	var why []string
 	if tired {
