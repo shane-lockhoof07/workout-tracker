@@ -163,6 +163,7 @@ func (a *API) routeTable() []Route {
 		{"GET", "/api/users", AnyUser, a.users},
 		{"", "/api/dashboard", Data, a.dashboard},
 		{"", "/api/activities", Data, a.activities},
+		{"GET", "/api/activities/laps", Data, a.activityLaps},
 		{"", "/api/activities/", Data, a.activityDetail},
 		{"", "/api/load", Data, a.load},
 		{"", "/api/fitness", Data, a.fitness},

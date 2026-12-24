@@ -404,6 +404,25 @@ class GarminClient:
             })
         return out
 
+    def laps(self, activity_id: int) -> list[dict[str, Any]]:
+        """What the watch recorded in each lap. In a pool a lap is a repeat,
+        and the time at the wall one of its own with no distance."""
+        raw = self._call(self.api.get_activity_splits, activity_id) or {}
+        out: list[dict[str, Any]] = []
+        for lap in raw.get("lapDTOs") or []:
+            if not lap.get("duration"):
+                continue
+            out.append({
+                "duration_s": round(float(lap["duration"]), 1),
+                "distance_m": round(float(lap.get("distance") or 0), 1),
+                "avg_hr": round(lap.get("averageHR") or 0),
+                "avg_power": round(lap.get("averagePower") or 0),
+                "kind": str(lap.get("intensityType") or "").lower(),
+            })
+        if not out:
+            log.warning("activity %s has no laps: the answer has %s", activity_id, sorted(raw))
+        return out
+
     def add_legs(self, activity: dict[str, Any]) -> dict[str, Any]:
         """Give a multisport activity its legs, each shaped like an activity.
 

@@ -3,6 +3,7 @@ import { ref, computed, watch } from 'vue'
 import { useDisplay } from 'vuetify'
 import { api } from '../lib/api'
 import { estimateMinutes } from '../lib/blocks'
+import ActivityLaps from './ActivityLaps.vue'
 import StrengthBlocks from './StrengthBlocks.vue'
 import { sport, SPORTS, INTENSITIES, venue, mins, weekdayName, dateLabel, distance, elevation, toYards, toMiles, fromYards, fromMiles, MISSED_REASONS } from '../lib/format'
 
@@ -263,6 +264,7 @@ const sportOptions = Object.keys(SPORTS)
               </tr>
             </tbody>
           </v-table>
+          <ActivityLaps v-if="modelValue" :activity="actual" class="mt-2" />
           <div class="text-caption text-disabled mt-2">
             Recorded {{ dateLabel(actual.start_time.slice(0, 10)) }}
             at {{ actual.start_time.slice(11, 16) }}. Editing the fields below

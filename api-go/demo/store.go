@@ -24,6 +24,8 @@ type MemStore struct {
 	fluid []internal.FluidIntake
 	// garminHydration mirrors the daily snapshot table, per user per date.
 	garminHydration map[int]map[string]internal.GarminHydrationDay
+	// laps are by user and activity.
+	laps map[[2]int][]internal.Lap
 }
 
 // NewStore builds the in-memory store. liveUsers names accounts whose data
@@ -340,6 +342,21 @@ func (m *MemStore) UpdateActivity(uid int, a internal.Activity) bool {
 		}
 	}
 	return false
+}
+
+func (m *MemStore) Laps(uid, activityID int) ([]internal.Lap, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.laps[[2]int{uid, activityID}], nil
+}
+
+func (m *MemStore) SaveLaps(uid, activityID int, laps []internal.Lap) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.laps == nil {
+		m.laps = map[[2]int][]internal.Lap{}
+	}
+	m.laps[[2]int{uid, activityID}] = laps
 }
 
 func (m *MemStore) SaveEvent(uid int, e internal.Event) internal.Event {
