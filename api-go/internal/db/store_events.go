@@ -14,7 +14,7 @@ func (s *Store) Events(uid int) []internal.Event {
 	rows, err := s.conn.Query(`
 SELECT user_id, id, name, kind, date, COALESCE(end_date,''),
        COALESCE(priority,''), COALESCE(location,''), altitude_m,
-       arrive_days_before, COALESCE(notes,''), sub_events
+       arrive_days_before, COALESCE(notes,''), sub_events, review
   FROM events WHERE user_id=$1 ORDER BY date`, uid)
 	if err != nil {
 		log.Printf("db: Events(%d): %v", uid, err)
@@ -29,7 +29,7 @@ SELECT user_id, id, name, kind, date, COALESCE(end_date,''),
 		var subs []byte
 		if err := rows.Scan(&e.UserID, &e.ID, &e.Name, &e.Kind, &e.Date,
 			&e.EndDate, &e.Priority, &e.Location, &alt, &e.ArriveDaysBefore,
-			&e.Notes, &subs); err != nil {
+			&e.Notes, &subs, &e.Review); err != nil {
 			log.Printf("db: Events scan: %v", err)
 			continue
 		}
@@ -45,7 +45,7 @@ func (s *Store) SaveEvent(uid int, e internal.Event) internal.Event {
 	if e.ID == 0 {
 		e.ID = s.NextID()
 	}
-	if _, err := s.conn.Exec(`
+	if err := s.conn.QueryRow(`
 INSERT INTO events (user_id, id, name, kind, date, end_date, priority, location,
                     altitude_m, arrive_days_before, notes, sub_events)
 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
@@ -54,13 +54,24 @@ ON CONFLICT (user_id, id) DO UPDATE SET
     end_date=EXCLUDED.end_date, priority=EXCLUDED.priority,
     location=EXCLUDED.location, altitude_m=EXCLUDED.altitude_m,
     arrive_days_before=EXCLUDED.arrive_days_before, notes=EXCLUDED.notes,
-    sub_events=EXCLUDED.sub_events`,
+    sub_events=EXCLUDED.sub_events
+RETURNING review`,
 		uid, e.ID, e.Name, e.Kind, e.Date, ns(e.EndDate), ns(e.Priority),
 		ns(e.Location), e.AltitudeM.Int(), e.ArriveDaysBefore, ns(e.Notes),
-		jsonb(e.SubEvents)); err != nil {
+		jsonb(e.SubEvents)).Scan(&e.Review); err != nil {
 		log.Printf("db: SaveEvent(%d): %v", uid, err)
 	}
 	return e
+}
+
+// SaveEventReview stores how an event went. false means there is no such event.
+func (s *Store) SaveEventReview(uid, id int, review string) (bool, error) {
+	res, err := s.conn.Exec(`UPDATE events SET review=$3 WHERE user_id=$1 AND id=$2`, uid, id, review)
+	if err != nil {
+		return false, fmt.Errorf("saving event review: %w", err)
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
 }
 
 // DeleteEvent removes an event and everything that hangs off it. Targets and

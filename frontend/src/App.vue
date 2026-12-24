@@ -25,6 +25,7 @@ const baseNav = [
   // so the entry stays lit on either route.
   { to: '/goals', icon: 'mdi-target', label: 'Goals & Readiness', also: ['/readiness'] },
   { to: '/testing', icon: 'mdi-clipboard-pulse-outline', label: 'Testing & PRs', also: ['/prs'] },
+  { to: '/wrapped', icon: 'mdi-party-popper', label: 'Wrapped' },
   { to: '/shifts', icon: 'mdi-briefcase-clock-outline', label: 'Shifts' },
   { to: '/fluid', icon: 'mdi-cup-water', label: 'Fluid intake' },
 ]
@@ -135,7 +136,7 @@ watch(() => route.path, () => { mobileOpen.value = false })
 <template>
   <v-app>
     <template v-if="!me || route.meta.public">
-      <v-main class="bg-background"><router-view /></v-main>
+      <v-main><router-view /></v-main>
     </template>
     <template v-else>
     <v-app-bar flat density="comfortable" color="surface" border>
@@ -250,7 +251,7 @@ watch(() => route.path, () => { mobileOpen.value = false })
       </template>
     </v-navigation-drawer>
 
-    <v-main class="bg-background">
+    <v-main>
       <v-alert
         v-if="viewingOther" density="compact" variant="tonal" rounded="0"
         :type="me.admin ? 'warning' : 'info'" class="viewing-banner"

@@ -237,6 +237,7 @@ func (a *API) routeTable() []Route {
 		{"POST", "/api/prs/trackers", Data, a.prTrackerSave},
 		{"PUT", "/api/prs/trackers/{id}", Data, a.prTrackerSave},
 		{"DELETE", "/api/prs/trackers/{id}", Data, a.prTrackerDelete},
+		{"GET", "/api/wrapped", Data, a.wrapped},
 		{"", "/api/venues", Data, a.venues},
 		{"", "/api/reconcile", Data, a.reconcile},
 		{"", "/api/link", Data, a.link},
@@ -253,6 +254,7 @@ func (a *API) routeTable() []Route {
 		{"", "/api/availability", Data, a.availability},
 		{"", "/api/events", Data, a.events},
 		{"", "/api/events/", Data, a.eventDetail},
+		{"PUT", "/api/events/{id}/review", Data, a.eventReview},
 		{"", "/api/goals", Data, a.goals},
 		{"", "/api/goals/", Data, a.goalDetail},
 	}

@@ -34,6 +34,9 @@ type Store interface {
 	Events(userID int) []Event
 	SaveEvent(userID int, e Event) Event
 	DeleteEvent(userID int, id int) bool
+	// SaveEventReview says whether there was such an event. SaveEvent leaves
+	// the review alone, so an edit from a stale page cannot lose it.
+	SaveEventReview(userID int, id int, review string) (bool, error)
 	Targets(userID int) []Target
 	SaveTargets(userID int, eventID int, ts []Target)
 	SetActivities(userID int, a []Activity)
@@ -1157,6 +1160,11 @@ func (a *API) shifts(w http.ResponseWriter, r *http.Request) {
 type eventPayload struct {
 	Event
 	Targets []Target `json:"targets"`
+	// ReviewDue asks how the event went. PRTracker is the PR a race counts
+	// toward, and Result what was logged there on the day.
+	ReviewDue bool   `json:"review_due"`
+	PRTracker string `json:"pr_tracker,omitempty"`
+	Result    string `json:"result,omitempty"`
 }
 
 // reconcile matches activities to planned sessions. GET previews; POST applies.
@@ -1631,6 +1639,7 @@ func (a *API) reviseActivePlan(c Call, assessments []ReadinessAssessment,
 		a.S.Events(uid), ws, false)
 	brief.PostRace = postRaceNote(race)
 	brief.Preferences = a.preferencesFor(uid)
+	brief.PastEventReviews = a.pastEventReviews(uid)
 	brief.Priorities, brief.SeasonOutline = a.focusFor(uid, currentWeek)
 
 	red := NewRedactor(a.S.Users(), uid, a.RedactPII)
@@ -2752,6 +2761,9 @@ func (a *API) designBlock(c Call, user User, ev *Event, base TrainingBlock,
 	}
 	if base.Intent != "" {
 		brief["block_intent"] = base.Intent
+	}
+	if p := a.pastEventReviews(uid); len(p) > 0 {
+		brief["past_event_reviews"] = p
 	}
 
 	// Which disciplines this athlete's calendar actually supports. A block is
@@ -4051,8 +4063,9 @@ func (a *API) events(w http.ResponseWriter, r *http.Request) {
 	// GET returns events with their targets attached, which is what every
 	// editing surface needs.
 	out := []eventPayload{}
+	records := a.raceRecords(uid)
 	for _, e := range a.S.Events(uid) {
-		out = append(out, a.eventWithTargets(uid, e))
+		out = append(out, a.eventPayload(uid, e, records))
 	}
 	writeJSON(w, 200, out)
 }
@@ -4084,13 +4097,19 @@ func activeTargets(ts []Target) []Target {
 }
 
 func (a *API) eventWithTargets(uid int, e Event) eventPayload {
+	return a.eventPayload(uid, e, a.raceRecords(uid))
+}
+
+func (a *API) eventPayload(uid int, e Event, records raceRecords) eventPayload {
 	var ts []Target
 	for _, t := range a.S.Targets(uid) {
 		if t.EventID == e.ID && t.Active {
 			ts = append(ts, t)
 		}
 	}
-	return eventPayload{Event: e, Targets: ts}
+	p := eventPayload{Event: e, Targets: ts, ReviewDue: reviewDue(e, a.S.Now().Format("2006-01-02"))}
+	p.PRTracker, p.Result = records.forEvent(e)
+	return p
 }
 
 func (a *API) eventDetail(w http.ResponseWriter, r *http.Request) {
@@ -4393,6 +4412,7 @@ func (a *API) prepareWeekPlan(uid int, weekStart string) (*weekPlanSetup, error)
 	s.brief.Preferences = a.preferencesFor(uid)
 	pruneVenues(&s.brief)
 	s.brief.UpcomingEvents = upcomingEventsFor(s.events, weekStart)
+	s.brief.PastEventReviews = a.pastEventReviews(uid)
 	s.brief.Goals = goalsForBrief(s.goals, s.events)
 	a.attachFocus(uid, &s.brief)
 	a.attachBenchmarks(uid, &s.brief, s.bw)
@@ -4855,6 +4875,13 @@ func weekPreview(setup *weekPlanSetup) map[string]any {
 			}
 		}
 		add("Last week", fmt.Sprintf("%d of %d sessions completed", done, n))
+	}
+	if n := len(b.PastEventReviews); n > 0 {
+		var names []string
+		for _, e := range b.PastEventReviews {
+			names = append(names, fmt.Sprint(e["name"]))
+		}
+		add("Your event reviews", strings.Join(names, " · "))
 	}
 	if b.Disciplines != nil && b.Disciplines.Note != "" {
 		add("Discipline guidance", b.Disciplines.Note)

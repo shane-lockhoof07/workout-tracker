@@ -20,6 +20,8 @@ weeks ahead, adapting when life gets in the way.
   makes the change and fits the week round it, and you confirm first.
 - **Garmin**: per-user sign-in, a daily sync plus hourly polls, file import as
   the fallback, and activities linked to planned sessions on a scored match.
+- **Wrapped**: a year of training on a page: workouts and hours with walks
+  counted apart, and how resting heart rate, HRV, sleep and weight moved.
 - **Workout logging on a phone**: planned sets filled in, a rest timer, works
   without signal, and joined with the watch's recording of the same workout.
 - **Household**: everyone sees everyone's training and the combined calendar,

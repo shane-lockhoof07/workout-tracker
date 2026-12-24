@@ -192,7 +192,7 @@ writes next week if there is an active block and the week is empty
 (`upkeep.go`). On Saturday it works the week out again and rewrites it only if
 it would come out different. It never touches a week the athlete planned or
 edited, nor the current one. A week of low HRV, a load spike or mostly missed
-sessions brings next week's hours down by 15%; when the athlete set the plan's
+sessions (other than for want of motivation) brings next week's hours down by 15%; when the athlete set the plan's
 peak, that waits for their approval. "Write next week for me" in Planning
 preferences turns it off. These calls queue as `bulk`.
 
@@ -351,6 +351,13 @@ A result is stored once, where it was logged, and is read into the other card
 through the link (`allTests`, `prEntries`), so it can only be deleted where it
 was logged and unlinking loses nothing. A race logged on a PR feeds race
 predictions only if the athlete says so when logging it.
+
+## Wrapped
+
+A calendar year on a page (`internal/wrapped.go`), worked out when read and
+never stored. Walks are counted apart from workouts. A year still running is
+compared with the same part of the one before, and each health metric's first
+30 days of readings with its last 30.
 
 ## Devices
 

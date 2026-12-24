@@ -308,6 +308,9 @@ type Event struct {
 	AltitudeM        Metres `json:"altitude_m"`
 	ArriveDaysBefore int    `json:"arrive_days_before"`
 	Notes            string `json:"notes,omitempty"`
+	// Review is how it went, in the athlete's words: nil until they say,
+	// empty when they had nothing to add. Only SaveEventReview changes it.
+	Review *string `json:"review,omitempty"`
 	// SubEvents holds per-discipline distances for multi-sport events.
 	SubEvents []SubEvent `json:"sub_events,omitempty"`
 }

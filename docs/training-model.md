@@ -399,7 +399,8 @@ run fitness behind schedule, does the taper shorten, or do we accept a lower
 peak? Go lays the weeks out from the dates; the model's part is judgment, and
 `revision.go` validates what it returns. A week of low HRV, a load spike or
 mostly missed sessions also brings next week's hours down by 15% before it is
-written (`upkeep.go`).
+written (`upkeep.go`). Sessions missed because the athlete was "Not motivated" do
+not count toward that, nor as a sign that the plan is too big (`Compliance.Fit`).
 
 In every path the model proposes and Go scores, with the same sequence rules
 and validator. A week that is plainly off goes back to the model once with what
@@ -493,7 +494,9 @@ Go does the analysis and hands the model a pre-digested brief; the model never
 sees raw activity rows and never computes a training metric. The brief carries
 the athlete's zones and maxes, the week's phase, hours and sports split,
 training windows and shifts, recent weeks planned against done, goals and their
-phases, this week's tests, and the athlete's own preferences and notes.
+phases, this week's tests, and the athlete's own preferences and notes. It also
+carries how their last few events went, in their words, with a race's target and
+result (`event_review.go`): the app asks once an event is over.
 Only the rules that apply to this athlete are sent
 (`service-planner/app/prompts.py`).
 
