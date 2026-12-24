@@ -311,6 +311,17 @@ under Account; the choice is kept with the sign-in. Workouts go on a
 "Training" calendar the app makes, the only one it may write to; it is put back
 to match the app on each pass, so moving an event there does nothing.
 
+## Weekly report
+
+The page is worked out by Go when opened (`internal/report.go`): last week's
+training (a session not recorded yet counts as not done, and is said to be),
+health against the eight weeks before, and each event's readiness. At 09:00 on
+Sunday in the athlete's time zone, those who turned it on are told through
+[ntfy](https://ntfy.sh) (`internal/notify.go`); turning it on sets the zone from
+the browser's. `service-garmin` makes the request, since the API cannot reach the
+internet. A failure is tried again every hour that day. `NTFY_URL` names another
+ntfy server; the network policy allows only public ones, on 443.
+
 ## Logging a workout on the phone
 
 Strength workouts are logged on the phone (`views/Workout.vue`) while the watch

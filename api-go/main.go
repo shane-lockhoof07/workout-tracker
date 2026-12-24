@@ -101,7 +101,12 @@ func runCommand(name string, args []string) int {
 			log.Printf("reencrypt: %v", err)
 			return 1
 		}
-		fmt.Printf("re-encrypted %d key(s) with master key %d\n", n, keys.Current())
+		topics, err := (&db.Notify{DB: conn}).Reencrypt(context.Background(), keys)
+		if err != nil {
+			log.Printf("reencrypt: %v", err)
+			return 1
+		}
+		fmt.Printf("re-encrypted %d key(s) and %d notification topic(s) with master key %d\n", n, topics, keys.Current())
 		return 0
 	case "create-user", "set-password", "set-admin":
 		return accountCommand(name, args)
@@ -161,6 +166,15 @@ func serve() {
 		Workouts:    workoutStore(store),
 		PRs:         prStore(store, live),
 		Calls:       callStore(store),
+	}
+	if pg, ok := store.(*db.Store); ok {
+		// Phone notifications go through ntfy.sh, or the server NTFY_URL names.
+		// Their topics are sealed with the same master keys as the AI keys.
+		server := strings.TrimRight(strings.TrimSpace(os.Getenv("NTFY_URL")), "/")
+		if server == "" {
+			server = "https://ntfy.sh"
+		}
+		api.Notify = &internal.Notifier{Store: &db.Notify{DB: pg.Conn()}, Keys: api.AI.Keys, Server: server}
 	}
 	// Go lays out each week and the model writes it up (internal/structure.go,
 	// internal/write.go). PLANNER_MODE=full has the model write whole weeks,

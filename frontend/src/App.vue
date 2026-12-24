@@ -17,6 +17,7 @@ const isDemo = computed(() => health.value ? health.value.mode === 'demo' : fals
 
 const baseNav = [
   { to: '/dashboard', icon: 'mdi-view-dashboard-outline', label: 'Dashboard' },
+  { to: '/report', icon: 'mdi-newspaper-variant-outline', label: 'Weekly report' },
   { to: '/schedule', icon: 'mdi-calendar-month-outline', label: 'Schedule' },
   { to: '/workout', icon: 'mdi-dumbbell', label: 'Workout' },
   { to: '/combined', icon: 'mdi-account-multiple-outline', label: 'Both users' },

@@ -208,6 +208,12 @@ func (a *API) routeTable() []Route {
 		{"GET", "/api/calendar/calendars", Self, a.calendarList},
 		{"POST", "/api/calendar/calendars", Self, a.calendarChoose},
 		{"POST", "/api/calendar/disconnect", Self, a.calendarDisconnect},
+		{"GET", "/api/report", Data, a.report},
+		// Self: whose phone gets a notification is its owner's decision.
+		{"GET", "/api/notify", Self, a.notifyStatus},
+		{"POST", "/api/notify", Self, a.notifyCreate},
+		{"POST", "/api/notify/test", Self, a.notifyTest},
+		{"POST", "/api/notify/off", Self, a.notifyOff},
 		{"", "/api/planner/status", AnyUser, a.plannerStatus},
 		{"", "/api/blocks", Data, a.blocks},
 		{"", "/api/blocks/preview", Data, a.durable("block_preview", blockJobKey, a.previewBlock)},

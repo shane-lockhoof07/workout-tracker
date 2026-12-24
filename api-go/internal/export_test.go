@@ -1,6 +1,9 @@
 package internal
 
-import "net/http"
+import (
+	"net/http"
+	"time"
+)
 
 // Handlers the external tests (package internal_test, which can use the demo
 // store) call without going through sign-in.
@@ -35,6 +38,14 @@ func (a *API) WithingsCallback(w http.ResponseWriter, r *http.Request) {
 	a.withingsCallback(w, r)
 }
 
+func (s *Scheduler) RunReport(u User, now time.Time, last string) string {
+	return s.runReport(u, now, last)
+}
+func (a *API) NotifyStatus(w http.ResponseWriter, r *http.Request)    { a.notifyStatus(w, r) }
+func (a *API) NotifyCreate(w http.ResponseWriter, r *http.Request)    { a.notifyCreate(w, r) }
+func (a *API) NotifyTest(w http.ResponseWriter, r *http.Request)      { a.notifyTest(w, r) }
+func (a *API) NotifyOff(w http.ResponseWriter, r *http.Request)       { a.notifyOff(w, r) }
+func (a *API) ReportPage(w http.ResponseWriter, r *http.Request)      { a.report(w, r) }
 func (a *API) PRList(w http.ResponseWriter, r *http.Request)          { a.prList(w, r) }
 func (a *API) PRHide(w http.ResponseWriter, r *http.Request)          { a.prHide(w, r) }
 func (a *API) PRResultCreate(w http.ResponseWriter, r *http.Request)  { a.prResultCreate(w, r) }
