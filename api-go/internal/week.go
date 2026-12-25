@@ -768,7 +768,6 @@ func (a *API) GenerateOneWeek(in GenerateWeekInput) (*WeekResult, []string) {
 	a.attachFocus(in.User.ID, &brief)
 	a.attachBenchmarks(in.User.ID, &brief, in.BlockWeek)
 	a.attachLibrary(&brief, in.Event)
-	brief.Training = a.trainingState(in.User.ID, in.User, in.Block, in.WeekStart, in.LastWeek)
 
 	// A week already under way is planned from today, around what is done.
 	today, weekEnd := in.Now.Format("2006-01-02"), addDays(in.WeekStart, 6)
@@ -779,6 +778,7 @@ func (a *API) GenerateOneWeek(in GenerateWeekInput) (*WeekResult, []string) {
 		}
 	}
 	brief.Benchmarks = withoutKeptTests(brief.Benchmarks, kept)
+	brief.Training = a.trainingState(in.User.ID, in.User, in.Block, in.WeekStart, in.LastWeek, kept)
 	if today > in.WeekStart && today <= weekEnd {
 		brief.PlanFrom = today
 		brief.DaysRemaining = daysBetweenDates(today, weekEnd) + 1

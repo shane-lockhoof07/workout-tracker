@@ -4400,7 +4400,7 @@ func (a *API) prepareWeekPlan(uid int, weekStart string) (*weekPlanSetup, error)
 	a.attachBenchmarks(uid, &s.brief, s.bw)
 	s.brief.Benchmarks = withoutKeptTests(s.brief.Benchmarks, s.kept)
 	a.attachLibrary(&s.brief, s.ev)
-	s.brief.Training = a.trainingState(uid, s.user, s.block, weekStart, nil)
+	s.brief.Training = a.trainingState(uid, s.user, s.block, weekStart, nil, s.kept)
 
 	// Mid-week regeneration plans the days that are left, not the whole week.
 	if todayS > weekStart && todayS <= weekEnd {

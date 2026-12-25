@@ -266,21 +266,38 @@ func testedLifts(perf map[string]any, logs []WorkoutLog) map[string]LiftState {
 }
 
 // trainingState gathers it for the week starting weekStart. lastWeek is the
-// week before, which may not be saved yet when a whole block is being filled.
-func (a *API) trainingState(uid int, user User, block *TrainingBlock, weekStart string, lastWeek []PlannedSession) *TrainingState {
+// week before, which may not be saved yet when a whole block is being filled;
+// kept is what the week being planned already holds and will not change.
+func (a *API) trainingState(uid int, user User, block *TrainingBlock, weekStart string, lastWeek, kept []PlannedSession) *TrainingState {
 	logs := finishedLogs(a.workoutLogs(uid))
-	t := &TrainingState{Recent: map[string]bool{}, PhaseWeek: phaseWeek(block, weekStart)}
+	t := &TrainingState{PhaseWeek: phaseWeek(block, weekStart)}
 	t.Lifts = testedLifts(a.performanceFor(uid, user), logs)
 	t.Swaps = learnSwaps(logs)
+	t.Recent = recentPicks(weekStart, slices.Concat(a.sessionsLive(uid), lastWeek), kept)
+	return t
+}
+
+// recentPicks are the menu picks of the two weeks before weekStart, and of the
+// sessions already kept in the week itself: without those, refilling a week on
+// Friday could repeat Monday's movements. The week's other sessions are about
+// to be replaced, so theirs are free to use.
+func recentPicks(weekStart string, before, kept []PlannedSession) map[string]bool {
+	out := map[string]bool{}
 	from := addDays(weekStart, -14)
-	for _, s := range slices.Concat(a.sessionsLive(uid), lastWeek) {
-		if s.Date >= from && s.Date < weekStart {
-			for _, p := range strings.Split(s.Recipe, ";") {
-				t.Recent[p] = p != ""
-			}
+	add := func(s PlannedSession) {
+		for _, p := range strings.Split(s.Recipe, ";") {
+			out[p] = p != ""
 		}
 	}
-	return t
+	for _, s := range before {
+		if s.Date >= from && s.Date < weekStart {
+			add(s)
+		}
+	}
+	for _, s := range kept {
+		add(s)
+	}
+	return out
 }
 
 // withRecent is the brief with its own copy of the recent picks, to add to.

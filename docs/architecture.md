@@ -143,9 +143,10 @@ days unless pinned. Admins read it through the API; there is no page for it yet:
    sport and effort that are as long or slightly shorter. The model picks from
    the list (`/choose`), by the athlete's request, notes, goals, phase and last
    week. A pick that is not on the list is ignored. Without one, options take
-   turns, and nothing from the last two weeks comes back while there is
-   something else. The picks are stored on the session (`recipe`), so working it
-   out again gives the same workout. A strength workout from the
+   turns, and nothing from the last two weeks, or from the days of this week
+   already done, comes back while there is something else. The picks are stored
+   on the session (`recipe`), so working it out again gives the same workout. A
+   strength workout from the
    library needs its sets entered (`blocks`) to be on the list, since the
    workout screen counts them off. Its weights are shares of a max, worked out
    for each athlete, and exercises the athlete always swaps are swapped. One
@@ -243,7 +244,8 @@ sessions and nothing asked is requested once more, then written by the built-in
 planner.
 
 **Benchmarks: does the plan work?** When a block is saved, Go schedules field
-tests for the sports with at least 15% of its hours, using the existing
+tests for the sports with at least 15% of its hours, and any the athlete has set
+to "a lot" in the general mix, using the existing
 protocols (FTP, swim CSS, run threshold, 1RM, ruck time trial; three at most).
 The schedule is:
 
