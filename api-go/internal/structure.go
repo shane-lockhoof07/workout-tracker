@@ -270,6 +270,9 @@ func sportSessions(b WeekBrief, sport, leadSport string, mins, total float64,
 		}
 	}
 	n = min(max(n, 1), most)
+	if m := mostSessions(b, sport); m > 0 && sport == "strength" {
+		n = min(n, m)
+	}
 	if b.Preferences != nil {
 		done := 0
 		for _, s := range kept {
@@ -281,7 +284,7 @@ func sportSessions(b WeekBrief, sport, leadSport string, mins, total float64,
 			if f.Max > 0 {
 				n = min(n, max(0, f.Max-done))
 			}
-			n = max(n, f.Min-done)
+			n = max(n, atLeast(b, sport, f.Min, done))
 		}
 	}
 	if n <= 0 {
@@ -317,7 +320,7 @@ func sportSessions(b WeekBrief, sport, leadSport string, mins, total float64,
 			intensity, purpose := "moderate", purposeSupport
 			// Strength with a real share of the week has a main lift, whether
 			// or not it leads.
-			if (isLead && i < 2 || i == 0 && mins >= 100) && !b.Recovery && !taper && !tested {
+			if (isLead && i < 2 || i == 0 && mins >= 100) && !b.Recovery && !taper && !tested && !maxLiftWeek(b) {
 				purpose = purposeMain
 				if i == 0 {
 					intensity = "hard"
@@ -478,6 +481,7 @@ func placeSessions(b WeekBrief, slots []slotSession, kept []PlannedSession,
 	for _, d := range b.UpcomingEvents {
 		if date, _ := d["date"].(string); date >= b.WeekStart && date <= addDays(b.WeekStart, 8) {
 			p.events = append(p.events, date)
+			p.maxes = maxLiftDates(b)
 		}
 	}
 	at := make([]int, len(slots))
@@ -523,6 +527,7 @@ type placer struct {
 	shifts map[string]Shift
 	starts []startSlot
 	events []string
+	maxes  map[string]bool // the events that are max lifts
 	stay   []string
 	pin    []string
 	limit  map[string]int // most minutes on a date
@@ -681,6 +686,9 @@ func (p *placer) cost(slots []slotSession, at []int) float64 {
 		}
 		for _, ev := range p.events {
 			out := daysBetween(st.date, ev)
+			if p.maxes[ev] {
+				c += maxLiftCost(ps, out)
+			}
 			switch {
 			case out == 0:
 				c += 50 // race day holds the race

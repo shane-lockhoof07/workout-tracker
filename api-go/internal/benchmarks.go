@@ -2,6 +2,7 @@ package internal
 
 import (
 	"fmt"
+	"maps"
 	"math"
 	"sort"
 	"strings"
@@ -650,13 +651,27 @@ func (a *API) blockShares(uid int, b TrainingBlock) map[string]float64 {
 	return f.SportShares
 }
 
+// wantedTests raises a sport the athlete has set to "a lot" to the share that
+// earns it tests. Its share is read mid-block, where a race in another sport
+// can hide work they care about: a cyclist with an ultra in July was never
+// tested on the bike.
+func wantedTests(shares map[string]float64, prefs PlanPreferences) map[string]float64 {
+	out := maps.Clone(shares)
+	for sport, w := range prefs.SportWeights {
+		if v, in := shares[sport]; in && w >= 3 && v < benchmarkMinShare {
+			out[sport] = benchmarkMinShare
+		}
+	}
+	return out
+}
+
 // PlanBlockBenchmarks schedules a new block's tests from the athlete's data.
 func (a *API) PlanBlockBenchmarks(uid int, b *TrainingBlock) {
 	user := a.userByID(uid)
 	now := a.S.Now()
 	ws, _ := WeekBounds(now)
 	hours := TrainingBaselineHours(a.activitiesLive(uid), nil, ws, 4)
-	PlanBenchmarks(b, a.blockShares(uid, *b), a.testsLive(uid), user, hours, a.benchmarkFits(uid, now), now)
+	PlanBenchmarks(b, wantedTests(a.blockShares(uid, *b), a.S.Preferences(uid)), a.testsLive(uid), user, hours, a.benchmarkFits(uid, now), now)
 }
 
 // refreshBlockBenchmarks fills in baselines on the active block from results

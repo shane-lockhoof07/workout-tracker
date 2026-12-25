@@ -408,6 +408,14 @@ an ordinary week has **two heavy days** instead (`lifting_days.go`):
 
 Two days, 45 minutes and the third are judgement, not measurements.
 
+**Before a max-lift event** (any lifting style, `max_days.go`) the two days before it
+hold only easy sessions and no lifting. The event is that week's heavy day, so
+there are at most two other lifting sessions and neither is heavy.
+
+**Late in a week**, the athlete's "at least" counts only as far as the days left can
+hold it: one session of a sport a day, and lifting with a day between. Two days
+left hold one lifting session, whatever is still owed.
+
 **Two independent axes, not one dial:**
 
 | | Same sessions | Different sessions |

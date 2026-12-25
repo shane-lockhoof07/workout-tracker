@@ -66,6 +66,9 @@ func addHeavyDays(b WeekBrief, slots, usual []slotSession, mins, total float64, 
 		return slots
 	}
 	most = max(most, heavy)
+	if m := mostSessions(b, "strength"); m > 0 {
+		most = min(most, m)
+	}
 	if b.Preferences != nil {
 		if f, ok := b.Preferences.SessionsPerWeek["strength"]; ok {
 			done := 0
@@ -77,7 +80,7 @@ func addHeavyDays(b WeekBrief, slots, usual []slotSession, mins, total float64, 
 			if f.Max > 0 {
 				most = min(most, f.Max-done)
 			}
-			least = max(least, f.Min-done)
+			least = max(least, atLeast(b, "strength", f.Min, done))
 		}
 	}
 	spare := 0

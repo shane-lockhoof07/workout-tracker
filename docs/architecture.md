@@ -243,7 +243,8 @@ sessions and nothing asked is requested once more, then written by the built-in
 planner.
 
 **Benchmarks: does the plan work?** When a block is saved, Go schedules field
-tests for the sports with at least 15% of its hours, using the existing
+tests for the sports with at least 15% of its hours, and any the athlete has set
+to "a lot" in the general mix, using the existing
 protocols (FTP, swim CSS, run threshold, 1RM, ruck time trial; three at most).
 The schedule is:
 
