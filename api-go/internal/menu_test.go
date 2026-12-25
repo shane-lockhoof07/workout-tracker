@@ -1,6 +1,7 @@
 package internal
 
 import (
+	"slices"
 	"strings"
 	"testing"
 )
@@ -106,6 +107,52 @@ func TestWeeksDiffer(t *testing.T) {
 			}
 		}
 		last, b.Training = now, &TrainingState{Recent: now}
+	}
+}
+
+// Refilled late in the week, it knows what the week has already used. The
+// sessions being replaced don't count.
+func TestTheRestOfAWeekDoesNotRepeatItsEarlierMovements(t *testing.T) {
+	monday := "lower=reverse-lunge;push=dumbbell-shoulder-press;pull=chest-supported-row;leg=glute-bridge;core=plank"
+	lifted := func(date, recipe string) PlannedSession {
+		return PlannedSession{Date: date, StartTime: "06:00", Sport: "strength", DurationMin: 55, Intensity: "easy",
+			Status: "completed", Title: "Lifting", Recipe: recipe}
+	}
+	for week := range 12 {
+		b := liftingBrief("", "run", 9, triLifting)
+		shift := 7 * week
+		b.WeekStart = addDays(b.WeekStart, shift)
+		for i := range b.Availability {
+			b.Availability[i].Date = addDays(b.WeekStart, i)
+		}
+		b.PlanFrom, b.DaysRemaining = addDays(b.WeekStart, 4), 3
+		b.Preferences.SessionsPerWeek = map[string]FrequencyPref{"strength": {Min: 3}}
+		kept := []PlannedSession{lifted(addDays(b.WeekStart, 1), monday)}
+		for i, sport := range []string{"run", "bike", "swim", "run", "bike"} {
+			kept = append(kept, PlannedSession{Date: addDays(b.WeekStart, 1+i/2), StartTime: "17:30", Sport: sport,
+				DurationMin: 50, Intensity: "easy", Status: "completed", Title: sport})
+		}
+		saved := []PlannedSession{lifted(addDays(b.WeekStart, -3), "core=dead-bug"), lifted(addDays(b.WeekStart, -20), "core=bird-dog"),
+			lifted(addDays(b.WeekStart, 5), "core=side-plank")}
+		b.Training = &TrainingState{Recent: recentPicks(b.WeekStart, saved, kept)}
+		if r := b.Training.Recent; !r["core=dead-bug"] || r["core=bird-dog"] || r["core=side-plank"] {
+			t.Fatalf("recent picks: %v", r)
+		}
+		n := 0
+		for _, s := range StructureWeek(b, kept, nil) {
+			if s.Sport != "strength" {
+				continue
+			}
+			n++
+			for _, p := range strings.Split(s.Recipe, ";") {
+				if slices.Contains(strings.Split(monday, ";"), p) {
+					t.Errorf("week %d: %s again on %s", week+1, p, s.Date)
+				}
+			}
+		}
+		if n == 0 {
+			t.Errorf("week %d: no lifting to check", week+1)
+		}
 	}
 }
 
