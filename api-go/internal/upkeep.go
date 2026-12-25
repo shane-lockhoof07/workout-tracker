@@ -123,7 +123,7 @@ func (a *API) KeepPlan(uid int, synced bool) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	shape := sessionsKey(StructureWeek(setup.brief, setup.kept, setup.shifts), false)
+	shape := sessionsKey(StructureWeek(setup.brief, setup.kept, setup.shifts), false) + usualKey(setup.brief)
 	said := feedbackKey(setup.brief)
 	if draft != nil && draft.Shape == shape && draft.Feedback == said && !draft.Rough {
 		return "nothing has changed; next week stands as drafted", nil

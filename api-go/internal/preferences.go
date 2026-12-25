@@ -50,8 +50,11 @@ type PlanPreferences struct {
 	FocusChoices []FocusChoice `json:"focus_choices,omitempty"`
 	// ManualWeeks turns off the nightly job that writes next week
 	// (upkeep.go): the athlete generates each week themselves.
-	ManualWeeks bool   `json:"manual_weeks,omitempty"`
-	UpdatedAt   string `json:"updated_at,omitempty"`
+	ManualWeeks bool `json:"manual_weeks,omitempty"`
+	// TrainingTimes is when they usually train. Set on the Shifts page
+	// (training_times.go), not with the rest of these.
+	TrainingTimes *TrainingTimes `json:"training_times,omitempty"`
+	UpdatedAt     string         `json:"updated_at,omitempty"`
 }
 
 const (
@@ -69,7 +72,7 @@ var preferenceDisciplines = map[string]bool{
 // Empty reports whether there is nothing to tell the planner.
 func (p PlanPreferences) Empty() bool {
 	return len(p.SessionsPerWeek) == 0 && strings.TrimSpace(p.Notes) == "" &&
-		len(p.SportWeights) == 0 && p.StrengthStyle == "" && len(p.FocusChoices) == 0
+		len(p.SportWeights) == 0 && p.StrengthStyle == "" && len(p.FocusChoices) == 0 && p.TrainingTimes == nil
 }
 
 // maxFocusChoices bounds the stored conflict answers. Old ones are about
@@ -260,6 +263,8 @@ func (a *API) preferences(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, 400, map[string]string{"error": err.Error()})
 			return
 		}
+		// This form does not show the training times, so it cannot change them.
+		p.TrainingTimes = a.S.Preferences(uid).TrainingTimes
 		p.UpdatedAt = a.S.Now().Format(time.RFC3339)
 		a.S.SavePreferences(uid, p)
 		writeJSON(w, 200, p)

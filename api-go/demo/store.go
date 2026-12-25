@@ -654,6 +654,19 @@ func (m *MemStore) SavePreferences(uid int, p internal.PlanPreferences) {
 	m.s.Preferences[uid] = p
 }
 
+func (m *MemStore) SetWorkHours(uid int, start, end string, weeklyHours float64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	// A new slice: Users hands out the old one.
+	m.s.Users = slices.Clone(m.s.Users)
+	for i := range m.s.Users {
+		if u := &m.s.Users[i]; u.ID == uid {
+			u.WorkStart, u.WorkEnd, u.TypicalWeeklyHours = start, end, weeklyHours
+		}
+	}
+	return nil
+}
+
 // addUser appends a user (an account created in the demo's admin page).
 func (m *MemStore) addUser(u internal.User) {
 	m.mu.Lock()

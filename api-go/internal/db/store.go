@@ -265,6 +265,15 @@ ON CONFLICT (id) DO UPDATE SET
 	}
 }
 
+func (s *Store) SetWorkHours(uid int, start, end string, weeklyHours float64) error {
+	_, err := s.conn.Exec(`UPDATE users SET work_start=$2, work_end=$3, typical_weekly_hours=$4 WHERE id=$1`,
+		uid, ns(start), ns(end), weeklyHours)
+	if err != nil {
+		log.Printf("db: SetWorkHours(%d): %v", uid, err)
+	}
+	return err
+}
+
 // Compile-time proof that this satisfies the interface the handlers use. The
 // interface has 37 methods; without this a missing one would surface as a
 // startup panic on the Pi rather than a build error here.

@@ -29,6 +29,9 @@ type Store interface {
 	SetSessions(userID int, s []PlannedSession)
 	Shifts(userID int) map[string]Shift
 	SetShift(userID int, s Shift)
+	// SetWorkHours saves an athlete's working day and usual training week,
+	// and nothing else of their profile. Empty clears.
+	SetWorkHours(userID int, start, end string, weeklyHours float64) error
 	Blocks(userID int) []CalendarBlock
 	SetBlocks(userID int, blocks []CalendarBlock) error
 	Events(userID int) []Event
@@ -619,7 +622,7 @@ func (a *API) reflow(w http.ResponseWriter, r *http.Request) {
 			user = u
 		}
 	}
-	windows := Availability(start, end, user, shifts, a.S.Blocks(uid))
+	windows := usualFirst(Availability(start, end, user, shifts, a.S.Blocks(uid)), a.S.Preferences(uid).TrainingTimes)
 	res := Reflow(week, windows, RuleContext{Shifts: shifts})
 
 	writeJSON(w, 200, res)
