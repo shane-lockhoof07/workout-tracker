@@ -1,7 +1,7 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, ref } from 'vue'
 import { BLOCK_KINDS } from '../lib/format'
-import { estimateMinutes } from '../lib/blocks'
+import { estimateMinutes, REP_UNITS, splitReps, withCount, withUnit } from '../lib/blocks'
 
 // The sets of a strength workout, edited in place. A planned session has
 // weights in pounds; a library workout, used by everyone, has shares of each
@@ -12,6 +12,15 @@ const props = defineProps({
 })
 const estimatedMinutes = computed(() => estimateMinutes(props.blocks))
 const noWeight = () => (props.weight === 'lb' ? { weight_lb: null } : {})
+
+// The count being typed, until the box is left: read any sooner, "30s" would
+// lose its s to the unit halfway through "30s ea".
+const draft = ref(null)
+const countOf = (e, key) => (draft.value?.key === key ? draft.value.text : splitReps(e.reps).count)
+function commitCount(e, key) {
+  if (draft.value?.key === key) e.reps = withCount(e.reps, draft.value.text ?? '')
+  draft.value = null
+}
 
 function addBlock(kind) {
   const n = props.blocks.length
@@ -62,7 +71,7 @@ function changeKind(b, kind) {
 
 <template>
   <div>
-    <div class="d-flex align-center ga-2 mb-2">
+    <div class="d-flex flex-wrap align-center ga-2 mb-2">
       <span class="text-caption font-weight-medium">Structure</span>
       <v-chip v-if="estimatedMinutes" size="x-small" variant="tonal">
         ~{{ estimatedMinutes }} min
@@ -79,7 +88,7 @@ function changeKind(b, kind) {
     </div>
 
     <div v-for="(b, bi) in blocks" :key="b.id" class="block mb-3">
-      <div class="d-flex align-center ga-2 mb-2">
+      <div class="d-flex flex-wrap align-center ga-2 mb-2">
         <v-chip
           size="small" variant="flat"
           :color="b.kind === 'straight' ? 'secondary' : 'primary'"
@@ -115,32 +124,41 @@ function changeKind(b, kind) {
         <div class="flex-grow-1">
           <div
             v-for="(e, ei) in b.exercises" :key="ei"
-            class="d-flex align-center ga-2 mb-1"
+            class="exercise d-flex align-center ga-2 mb-2"
           >
             <span class="ex-label mono">
               {{ b.exercises.length > 1 ? `${b.label.split('/')[ei] || ''}` : b.label }}
             </span>
             <v-text-field
-              v-model="e.name" placeholder="Exercise" density="compact"
+              v-model="e.name" class="name" placeholder="Exercise" density="compact"
               variant="outlined" hide-details
             />
-            <v-text-field
-              v-model="e.reps" label="reps" density="compact"
-              variant="outlined" hide-details style="max-width: 84px"
-            />
-            <v-text-field
-              v-if="weight === 'lb'"
-              v-model.number="e.weight_lb" label="lb" type="number"
-              density="compact" variant="outlined" hide-details style="max-width: 84px"
-            />
-            <v-text-field
-              v-else label="% of max" type="number" min="30" max="100"
-              :model-value="e.share ? Math.round(e.share * 100) : null"
-              density="compact" variant="outlined" hide-details style="max-width: 104px"
-              @update:model-value="v => e.share = Number(v) ? Number(v) / 100 : undefined"
-            />
+            <div class="amounts d-flex ga-2">
+              <v-text-field
+                :model-value="countOf(e, `${b.id}.${ei}`)" aria-label="Count" density="compact"
+                variant="outlined" hide-details class="count"
+                @update:model-value="v => draft = { key: `${b.id}.${ei}`, text: v }"
+                @blur="commitCount(e, `${b.id}.${ei}`)"
+              />
+              <v-select
+                :model-value="splitReps(e.reps).unit" :items="REP_UNITS" label="counted in"
+                density="compact" variant="outlined" hide-details class="unit"
+                @update:model-value="u => e.reps = withUnit(e.reps, u)"
+              />
+              <v-text-field
+                v-if="weight === 'lb'"
+                v-model.number="e.weight_lb" label="lb" type="number"
+                density="compact" variant="outlined" hide-details class="amount" style="max-width: 84px"
+              />
+              <v-text-field
+                v-else label="% of max" type="number" min="30" max="100"
+                :model-value="e.share ? Math.round(e.share * 100) : null"
+                density="compact" variant="outlined" hide-details class="amount" style="max-width: 104px"
+                @update:model-value="v => e.share = Number(v) ? Number(v) / 100 : undefined"
+              />
+            </div>
             <v-btn
-              icon="mdi-close" size="x-small" variant="text"
+              class="remove" icon="mdi-close" size="x-small" variant="text" aria-label="Remove exercise"
               @click="removeExercise(b, ei)"
             />
           </div>
@@ -179,6 +197,25 @@ function changeKind(b, kind) {
   border-bottom: 2px solid rgb(var(--v-theme-primary));
   border-radius: 4px 0 0 4px;
   opacity: 0.55;
+}
+.count { flex: 1 1 60px; min-width: 56px; }
+.unit { flex: 2 1 112px; min-width: 104px; }
+.amount { flex: 1 1 72px; min-width: 62px; }
+/* On a phone the numbers go under the name, which would otherwise be left a
+   few letters wide. */
+@media (max-width: 700px) {
+  .exercise { flex-wrap: wrap; }
+  .exercise .name { flex: 1 1 0; }
+  .exercise .amounts { order: 1; flex: 1 0 100%; }
+  .exercise .amounts { gap: 6px !important; }
+  .amounts :deep(.v-field) { --v-field-padding-start: 8px; --v-field-padding-end: 6px; }
+  .amounts .count { flex-basis: 50px; min-width: 50px; }
+  .amounts .unit { min-width: 112px; }
+  .amounts .amount { flex-basis: 57px; min-width: 57px; }
+  .amounts :deep(.v-select__menu-icon) { margin-inline-start: 0; }
+  .amounts :deep(.v-select .v-field) { --v-field-padding-end: 2px; }
+  .amounts :deep(input[type=number]) { appearance: textfield; }
+  .block { padding: 10px 8px; }
 }
 .ex-label {
   width: 26px;

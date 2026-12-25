@@ -279,7 +279,7 @@ async function remove() {
             <StrengthBlocks :blocks="editing.blocks" weight="share" />
             <div class="text-caption text-medium-emphasis">
               Weights are a share of each person's own max. Leave it empty for
-              lifts done by feel. Reps can be 8, 8-10, 10 ea or 30s.
+              lifts done by feel. A count can be a range, such as 8-10.
             </div>
           </v-col>
           <v-col cols="12" md="7">
