@@ -425,6 +425,34 @@ func (p *PlannerClient) ReadRequest(req AdjustRequest) (*WeekAdjust, error) {
 	return &out, nil
 }
 
+// ToolMessage is a turn of a conversation with tools, as Ollama has it.
+type ToolMessage struct {
+	Role      string     `json:"role"`
+	Content   string     `json:"content"`
+	ToolCalls []ToolCall `json:"tool_calls,omitempty"`
+	ToolName  string     `json:"tool_name,omitempty"` // on an answer: the tool's
+}
+
+type ToolCall struct {
+	Function struct {
+		Name      string          `json:"name"`
+		Arguments json.RawMessage `json:"arguments"`
+	} `json:"function"`
+}
+
+// AdjustTurn is one turn of reading a message with tools.
+func (p *PlannerClient) AdjustTurn(req AdjustRequest, msgs []ToolMessage) (ToolMessage, float64, error) {
+	var out struct {
+		ToolMessage
+		CostUSD float64 `json:"cost_usd"`
+	}
+	if msgs == nil {
+		msgs = []ToolMessage{}
+	}
+	err := p.postAs("/adjust_turn", "chat", map[string]any{"brief": req, "messages": msgs}, &out)
+	return out.ToolMessage, out.CostUSD, err
+}
+
 // RevisePlan asks whether the remaining weeks of a plan should change.
 //
 // Named for what it asks rather than what it does: the expected answer most

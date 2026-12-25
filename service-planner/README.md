@@ -18,6 +18,7 @@ second. Which model answers which route, and the keys, are set in the app
 | `/choose` | split planner: what each session is made of, picked from the menu Go built |
 | `/write` | split planner: titles, cues and reasons for sessions whose work Go fixed |
 | `/adjust` | split planner: a Replan message read as changes to the week, for the athlete to confirm |
+| `/adjust_turn` | the same, a turn at a time with tools that Go carries out (`PLANNER_ADJUST=tools`, local models only) |
 | `/repick` | split planner: what a message changes inside some sessions, picked from their menus |
 | `/chat` | the older replan conversation, where the working week goes in and comes back whole (`PLANNER_MODE=full`, or a turn the split planner cannot take) |
 | `/revision` | whether the remaining weeks should change (usually: no) |

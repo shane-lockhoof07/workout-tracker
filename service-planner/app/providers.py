@@ -490,14 +490,60 @@ class OllamaProvider:
             raise RuntimeError("model-hub: result gone")
         return state["result"]
 
+    def _send(self, spec: Spec, body: dict[str, Any]) -> dict[str, Any]:
+        """One chat call, through model-hub when the attempt names it."""
+        base = (spec.base_url or "http://localhost:11434").rstrip("/")
+        base = base.removesuffix("/v1")
+
+        def send() -> dict[str, Any]:
+            if spec.hub:
+                return self._queued(spec.hub, spec.route, body)
+            return self._direct(base, body, spec.api_key)
+        try:
+            return send()
+        except RuntimeError as e:
+            # A model with no thinking mode refuses the flag, even false.
+            if "think" not in str(e):
+                raise
+            del body["think"]
+            return send()
+
+    def turn(self, *, system: str, messages: list[dict[str, Any]], tools: list[dict[str, Any]],
+             max_tokens: int, spec: Spec) -> ModelResult:
+        """One turn of a conversation with tools: what it says, and what it calls."""
+        text = json.dumps([messages, tools], ensure_ascii=False)
+        body: dict[str, Any] = {
+            "model": spec.model,
+            "messages": [{"role": "system", "content": system}, *messages],
+            "tools": tools,
+            "stream": False,
+            "think": bool(spec.effort) and spec.effort != "none",
+            "options": {"num_ctx": ollama_context(system, text, max_tokens),
+                        "num_predict": max_tokens},
+        }
+        started = time.time()
+        resp = self._send(spec, body)
+        said = resp.get("message") or {}
+        data = {"content": said.get("content") or "", "tool_calls": said.get("tool_calls") or []}
+        in_tok = int(resp.get("prompt_eval_count") or 0)
+        out_tok = int(resp.get("eval_count") or 0)
+        raw = json.dumps(data, ensure_ascii=False)
+        if resp.get("done_reason") == "length":
+            raise TruncatedResponse(
+                f"response hit the {max_tokens}-token limit and was truncated",
+                raw=raw, input_tokens=in_tok, output_tokens=out_tok)
+        return ModelResult(
+            data=data, raw=raw, provider=self.name, model=spec.model,
+            input_tokens=in_tok, output_tokens=out_tok,
+            latency_ms=int((time.time() - started) * 1000),
+        )
+
     def generate(
         self, *, system: str, prompt: str, schema: dict[str, Any],
         model: str, effort: str = "", max_tokens: int = 8000,
         fallback: str = "", spec: Spec | None = None,
     ) -> ModelResult:
         assert spec is not None
-        base = (spec.base_url or "http://localhost:11434").rstrip("/")
-        base = base.removesuffix("/v1")
         body: dict[str, Any] = {
             "model": model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
@@ -507,21 +553,8 @@ class OllamaProvider:
             "options": {"num_ctx": ollama_context(system, prompt, max_tokens),
                         "num_predict": max_tokens},
         }
-        if spec.hub:
-            def send() -> dict[str, Any]:
-                return self._queued(spec.hub, spec.route, body)
-        else:
-            def send() -> dict[str, Any]:
-                return self._direct(base, body, spec.api_key)
         started = time.time()
-        try:
-            resp = send()
-        except RuntimeError as e:
-            # A model with no thinking mode refuses the flag, even false.
-            if "think" not in str(e):
-                raise
-            del body["think"]
-            resp = send()
+        resp = self._send(spec, body)
         text = (resp.get("message") or {}).get("content") or ""
         in_tok = int(resp.get("prompt_eval_count") or 0)
         out_tok = int(resp.get("eval_count") or 0)
@@ -617,6 +650,37 @@ def call(route: str, *, system: str, prompt: str, schema: dict[str, Any],
                 errors.append(f"{spec.kind}/{spec.model}: {type(e).__name__}: {str(e)[:300]}")
                 break
     raise CallFailed("; ".join(errors), record)
+
+
+def call_turn(route: str, *, system: str, messages: list[dict[str, Any]],
+              tools: list[dict[str, Any]], max_tokens: int,
+              ai: dict[str, Any] | None = None) -> ModelResult:
+    """One turn with tools, by the route's own provider.
+
+    Only a local model does this. There is no backup: half a conversation is no
+    use to another model, so the API asks again the one-call way instead.
+    """
+    spec = parse_attempts(ai)[0]
+    spec.route = route
+    if spec.kind != "ollama":
+        raise NotConfigured(f"reading with tools needs a local model, not {spec.kind}")
+    started = time.time()
+    tried = {"provider": spec.kind, "model": spec.model, "effort": spec.effort,
+             "max_tokens": max_tokens}
+    record = {"system": system, "prompt": json.dumps(messages, ensure_ascii=False),
+              "schema": json.dumps(tools, ensure_ascii=False), "attempts": [tried]}
+    try:
+        result = PROVIDERS[spec.kind].turn(system=system, messages=messages, tools=tools,
+                                           max_tokens=max_tokens, spec=spec)
+    except Exception as e:  # noqa: BLE001 - logged, then reported
+        error = f"{type(e).__name__}: {str(e)[:300]}"
+        tried |= {"ok": False, "error": error, "response": getattr(e, "raw", ""),
+                  "latency_ms": int((time.time() - started) * 1000)}
+        raise CallFailed(f"{spec.kind}/{spec.model}: {error}", record) from e
+    tried |= {"ok": True, "response": result.raw, "input_tokens": result.input_tokens,
+              "output_tokens": result.output_tokens, "latency_ms": result.latency_ms}
+    result.log = record
+    return result
 
 
 def meta(result: ModelResult) -> dict[str, Any]:

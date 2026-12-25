@@ -228,7 +228,16 @@ change, and the model rewrites just the sessions whose work changed
 
 This is a fixed pipeline on purpose, not an agent with tools: Go decides what
 the week becomes, so the reply can say truthfully what changed, and each step is
-one model call that a local model answers in seconds. The older chat
+one model call that a local model answers in seconds.
+
+`PLANNER_ADJUST=tools` tries the other way for the reading step only, with a
+local model (`adjust_tools.go`): the model makes the changes one at a time and
+is shown the week each leads to, so it can take a mistake back. It ends in the
+same set of changes, which the athlete still agrees to and Go still makes. If it
+fails, the message is read in one call. It is off by default: compare the two
+with `planner-eval -chat` and `-chat-tools` before turning it on.
+
+The older chat
 (`chat.go`: the planner's `/chat`, or regex matching with no planner) answers
 with `PLANNER_MODE=full` or when the pipeline cannot take a turn.
 
