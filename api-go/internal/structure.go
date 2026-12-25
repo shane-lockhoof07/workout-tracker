@@ -123,14 +123,23 @@ func StructureWeek(b WeekBrief, kept []PlannedSession, shifts map[string]Shift) 
 	if brick {
 		mins["run"] -= 15
 	}
-	var slots []slotSession
+	heavy := heavyDaysLeft(b, kept)
+	var slots, lifting []slotSession
 	for _, sport := range sortedKeys(mins) {
 		if mins[sport] < shortestSession*0.6 {
 			continue
 		}
-		slots = append(slots, sportSessions(b, sport, leadSport, mins[sport], sum, kept)...)
+		ss := sportSessions(b, sport, leadSport, mins[sport], sum, kept)
+		if sport == "strength" && heavy > 0 {
+			lifting = ss
+			continue
+		}
+		slots = append(slots, ss...)
 	}
 	capEasy(b, slots)
+	if heavy > 0 {
+		slots = addHeavyDays(b, slots, lifting, mins["strength"], total, heavy, kept)
+	}
 	if brick {
 		addBrick(slots)
 	}
@@ -597,6 +606,13 @@ func (p *placer) sessions(slots []slotSession, at []int) []PlannedSession {
 	// What one session uses, the week's others leave alone while there is
 	// something else.
 	b := withRecent(p.b)
+	dates := make([]string, len(slots))
+	for i := range slots {
+		if at[i] >= 0 {
+			dates[i] = p.starts[at[i]].date
+		}
+	}
+	turns := heavyTurns(b, slots, dates, p.kept)
 	var out []PlannedSession
 	for i, s := range slots {
 		if at[i] < 0 {
@@ -610,6 +626,7 @@ func (p *placer) sessions(slots []slotSession, at []int) []PlannedSession {
 			ps.DurationMin = room / 5 * 5
 		}
 		if ps.Title == "" {
+			ps.Recipe = or(ps.Recipe, turns[i])
 			writeTemplate(b, s.purpose, &ps)
 			for _, pick := range strings.Split(ps.Recipe, ";") {
 				b.Training.Recent[pick] = pick != ""
