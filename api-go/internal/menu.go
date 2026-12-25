@@ -333,8 +333,18 @@ func menu(b WeekBrief, s PlannedSession, most int) []MenuSlot {
 	var out []MenuSlot
 	for _, slot := range slotsOf(b, s) {
 		now := choice(b, s, slot)
+		// The lifts take turns, so the model is only offered a way round the
+		// barbell, and only if the athlete has said something that may call
+		// for one. Asked for by name (fullMenu), anything goes.
+		fixed := slot == "main" && most == mostOptions && fixedLifts(b)
+		if fixed && b.AthleteRequest == "" && (b.Preferences == nil || b.Preferences.Notes == "") {
+			continue
+		}
 		var first, coach, fresh, stale []MenuOption
 		for _, o := range optionsFor(b, s, slot) {
+			if fixed && o.ID != now && slices.ContainsFunc(lifts(b), func(l lift) bool { return move{name: l.name}.id() == o.ID }) {
+				continue
+			}
 			recent := usedLately(b, slot, o.ID)
 			fromCoach := strings.HasPrefix(o.ID, libraryPrefix)
 			o.ID = slot + "=" + o.ID

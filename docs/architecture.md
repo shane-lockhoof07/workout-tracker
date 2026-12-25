@@ -155,6 +155,11 @@ Filling a block goes through the same path, week by week.
 What the lifting is for (`strength_style` in the preferences) sets its reps and
 loads (`schemeFor` in `sets.go`): muscle gets more reps nearer failure, a max gets
 fewer with longer rests, and the default leaves the legs fresh for other sports.
+A max also changes the week (`lifting_days.go`): two heavy days, with the tested
+lifts taking turns, as [training-model.md](training-model.md) describes. The lifts
+are Go's to share out, so the model's menu for a heavy day leaves the other lifts
+off, and offers a way round the barbell only when the athlete has written a
+request or standing notes.
 Setup saves it, and the general mix, when the athlete picks a focus there.
 
 **Progression.** `progress.go` reads the workouts logged on the phone. Nothing is

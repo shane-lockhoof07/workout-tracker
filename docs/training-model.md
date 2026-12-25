@@ -387,6 +387,27 @@ So the solver isn't just packing a calendar — it's preserving **sequence
 constraints**, and it must be able to say *"I can't do this well"* rather than
 silently producing a legal-but-bad week. That refusal is the escalation signal.
 
+### Lifting for a max
+
+Strength is usually 15 to 25% of a week, and by default a week has one heavy day,
+if it holds at least 100 minutes of lifting. That keeps strength; it does not
+raise three lifts. When lifting is for getting stronger (`strength_style: max`),
+an ordinary week has **two heavy days** instead (`lifting_days.go`):
+
+- Each is at least 45 minutes: a warm-up, up to five hard sets with three minutes'
+  rest, and accessories. In a short week they shrink to 30 before one is dropped.
+- The time comes from easy endurance sessions, longest first, down to 45 minutes
+  for a ride and 30 for the rest. Key and long sessions and the week's hours stay
+  as they were. Borrowing never takes lifting past a third of the week.
+- The tested lifts take turns, two a week, so each of three has two heavy days
+  every three weeks. A lift that a goal names gets one of the days every week.
+- The athlete's fewest and most strength sessions a week come first. Sessions
+  past the two are full-body work of about 30 minutes.
+- Recovery and taper weeks, weeks that test a lift, and weeks with an event keep
+  the ordinary rule.
+
+Two days, 45 minutes and the third are judgement, not measurements.
+
 **Two independent axes, not one dial:**
 
 | | Same sessions | Different sessions |
