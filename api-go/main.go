@@ -179,6 +179,9 @@ func serve() {
 	// internal/write.go). PLANNER_MODE=full has the model write whole weeks,
 	// as before.
 	api.SplitWeeks = os.Getenv("PLANNER_MODE") != "full"
+	// PLANNER_ADJUST=tools has a local model make the changes in a message with
+	// tools (internal/adjust_tools.go).
+	api.ReadWithTools = os.Getenv("PLANNER_ADJUST") == "tools"
 	if redact {
 		log.Printf("PII redaction ON for outbound model calls")
 	} else {

@@ -141,6 +141,7 @@ An "api_key" left out is read from PLANNER_EVAL_API_KEY.`)
 "split" (Go lays the week out, the model writes it up) or "structure" (Go alone, with templates)`)
 	chatFile := flag.String("chat", "", "instead of weeks, run the plan-change messages in this file")
 	chatFull := flag.Bool("chat-full", false, "with -chat: use the app's existing chat, which rewrites the whole week")
+	flag.BoolVar(&chatTools, "chat-tools", false, "with -chat: have the model make the changes with tools (Ollama only)")
 	verbose := flag.Bool("v", false, "print every check, not just the ones that lost points")
 	flag.Parse()
 	log.SetFlags(0)
@@ -322,6 +323,9 @@ func runScenario(sc scenario, model *modelConfig) (*internal.EvalRun, *blockResu
 // planMode is the -mode flag.
 var planMode = "full"
 
+// chatTools is the -chat-tools flag.
+var chatTools bool
+
 // setUp builds the scenario's athlete in a fresh store.
 func setUp(sc scenario, model *modelConfig) (*internal.API, *demo.MemStore, int, time.Time, *internal.Event, error) {
 	today := sc.Today
@@ -475,6 +479,7 @@ func setUp(sc scenario, model *modelConfig) (*internal.API, *demo.MemStore, int,
 		}
 	}
 	api.SplitWeeks = planMode == "split" || planMode == "structure"
+	api.ReadWithTools, api.NoReadFallback = chatTools, true
 	api.StructureOnly = planMode == "structure"
 
 	ws, _ := internal.WeekBounds(now)

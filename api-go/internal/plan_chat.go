@@ -120,7 +120,7 @@ func (w WeekAdjust) Describe(sessions []PlannedSession) []string {
 // readRequest reads a message about a week: the changes to its shape, then,
 // if it asks for other content in some sessions, which.
 func (a *API) readRequest(b WeekBrief, sessions, kept []PlannedSession, shifts map[string]Shift, msg string) (*WeekAdjust, error) {
-	adj, err := a.Planner.For(b.Call).ReadRequest(adjustRequest(b, sessions, msg))
+	adj, err := a.readChanges(b, sessions, kept, shifts, msg)
 	if err != nil {
 		return nil, err
 	}

@@ -141,6 +141,11 @@ type API struct {
 	// writing too, leaving the templates.
 	SplitWeeks    bool
 	StructureOnly bool
+	// ReadWithTools has the model make a message's changes one at a time and
+	// see what each does (adjust_tools.go), instead of all in one reply. If that
+	// fails the message is read the usual way, unless NoReadFallback: the
+	// evaluation must not score one as the other.
+	ReadWithTools, NoReadFallback bool
 	// Scheduler runs the daily sync and the weekly assessment.
 	Scheduler *Scheduler
 	// Auth is sign-in: accounts, sessions, limits. See authz.go.

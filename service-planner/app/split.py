@@ -9,6 +9,7 @@ about them; that is what makes these calls quick on a small model.
 """
 
 import copy
+from typing import Any
 
 CHOOSE_SYSTEM = """\
 You are a coach deciding what goes into one athlete's training week. The \
@@ -300,3 +301,92 @@ ADJUST_SCHEMA = {
                  "question", "reply"],
     "additionalProperties": False,
 }
+
+
+# Reading a message with tools (PLANNER_ADJUST=tools): the same changes as
+# ADJUST_SCHEMA, made one at a time, with the week that results read back after
+# each. Go carries them out: api-go/internal/adjust_tools.go has the same names.
+ADJUST_TOOLS_SYSTEM = """\
+You read an athlete's message about their training week and make the changes \
+they ask for, with tools. The tools work on a draft: the athlete sees the \
+changes and agrees before anything is final. You do not write workouts; the \
+app does, and it moves other sessions where a change needs it.
+
+`days` lists the week's dates with their weekdays; `sessions` is the week as \
+planned, numbered by `n`. The numbers keep their meaning while you make \
+changes. `conversation`, if present, is what was said before `message`, oldest \
+first: an answer to your question, or "those changes", means what was asked for \
+there, so make those changes in full. Changes it shows as done are already in \
+`sessions`; do not repeat them, nor any the athlete turned down.
+
+- Do what was asked and nothing else. Every tool answers with the week as it \
+would be: check it against the message, and use `start_over` if you got it \
+wrong. The app may have moved other sessions to fit; leave that to it.
+- A sore Achilles, calf, shin, knee or foot means leaving out `run`, `ruck` \
+and `hike` where the week has them; a sore shoulder means leaving out `swim`. \
+Act on a complaint like that, without asking first.
+- Illness or exhaustion: `make_easy`, and `change_volume` to `much_less`. \
+Tired, or legs that hurt all over: `make_easy`. Short of time all week: \
+`change_volume`. Extra time, or feeling strong: `change_volume` to `more`.
+- Away, or cannot train, on a day: `keep_free`, once for each day. Less time on \
+a day: `limit_day`.
+- Another exercise, another kind of session, or equipment they do not have: \
+`change_workout` for every session it touches. Dropping one session: \
+`remove_session`. If they name something the week does not have, change \
+nothing and say so.
+- An extra session or a test is `add_session`. It is an addition even on a day \
+that has that sport; give `instead_of` only when they say to swap.
+- `ask` when the message could mean different changes and you cannot tell \
+which: offer each reading as a choice, plainly. A message that says what it \
+wants needs no question.
+- A thank-you, or a question about training, needs no tool: answer it in one or \
+two plain sentences.
+
+When the draft is right, stop calling tools and reply with one short sentence."""
+
+
+def _tool(name: str, about: str, **props: dict[str, Any]) -> dict[str, Any]:
+    """A tool; a property marked optional may be left out."""
+    required = [k for k, v in props.items() if not v.get("optional")]
+    clean = {k: {x: y for x, y in v.items() if x != "optional"} for k, v in props.items()}
+    return {"type": "function", "function": {
+        "name": name, "description": about,
+        "parameters": {"type": "object", "properties": clean, "required": required}}}
+
+
+def adjust_tools(brief: dict) -> list[dict[str, Any]]:
+    """The tools, with dates limited to the week's own."""
+    dates = [str(d)[:10] for d in brief.get("days") or []]
+    date: dict[str, Any] = {"type": "string"} | ({"enum": dates} if dates else {})
+    n = {"type": "integer", "description": "a session's `n`"}
+    return [
+        _tool("keep_free", "No training on a date.", date=date),
+        _tool("limit_day", "At most this many minutes on a date.", date=date,
+              minutes={"type": "integer"}),
+        _tool("move_session", "Move a session to another date.", session=n, date=date),
+        _tool("remove_session", "Drop one session.", session=n),
+        _tool("leave_out_sport", "None of a sport this week.", sport=_SPORT),
+        _tool("change_sport", "Less or more of a sport, without dropping it.", sport=_SPORT,
+              change={"type": "string", "enum": ["less", "more"]}),
+        _tool("change_volume", "The whole week's amount of training.",
+              volume={"type": "string", "enum": ["much_less", "less", "more"]}),
+        _tool("make_easy", "Make every session easy: nothing hard this week."),
+        _tool("add_session", "Put an extra session or a test in the week.", date=date, sport=_SPORT,
+              test={"type": "string", "enum": ["none", *TESTS], "optional": True,
+                    "description": "ftp_20: bike FTP; css: swim threshold; run_threshold_30: "
+                                   "30-minute run; cooper_12: 12-minute run; run_time_trial: a "
+                                   "run over `miles`; one_rm: a lift's max; ruck_time_trial"},
+              miles={"type": "number", "optional": True,
+                     "description": "a run time trial's distance: 1 for a mile, 3.1 for a 5k"},
+              minutes={"type": "integer", "optional": True, "description": "only if they say"},
+              hard={"type": "boolean", "optional": True, "description": "intervals or other hard work"},
+              indoors={"type": "boolean", "optional": True},
+              instead_of={"type": "integer", "optional": True,
+                          "description": "the `n` of the session to swap for it, only if they ask"}),
+        _tool("change_workout", "Change what is done in a session, keeping its day and length. "
+                                "The app picks the replacement from their message.", session=n),
+        _tool("leave_rest_alone", "They want every other session left as it is."),
+        _tool("start_over", "Take back every change so far."),
+        _tool("ask", "Ask the athlete a question, and stop here until they answer.",
+              question={"type": "string"}),
+    ]

@@ -84,7 +84,7 @@ func runChat(w io.Writer, path string, scenarios []scenario, model *modelConfig,
 	fmt.Fprintf(w, "\n%d of %d changes right. Median: change shown %.1fs, text rewritten %.1fs (slowest %.1fs). %s\n",
 		passed, len(f.Cases), quantile(read, 0.5), quantile(total, 0.5), quantile(total, 1), model.label)
 	if out != "" {
-		b, _ := json.MarshalIndent(map[string]any{"model": model.label, "full": full, "passed": passed, "rows": rows}, "", "  ")
+		b, _ := json.MarshalIndent(map[string]any{"model": model.label, "full": full, "tools": chatTools, "passed": passed, "rows": rows}, "", "  ")
 		return os.WriteFile(out, b, 0o644)
 	}
 	return nil

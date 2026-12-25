@@ -377,6 +377,27 @@ def adjust(req: BriefRequest) -> dict[str, Any]:
                        "Turn this message into changes.", req, 900)
 
 
+class AdjustTurnRequest(BriefRequest):
+    # The conversation after the message itself: the model's turns, and what
+    # its tools answered.
+    messages: list[dict[str, Any]] = []
+
+
+@app.post("/adjust_turn")
+def adjust_turn(req: AdjustTurnRequest) -> dict[str, Any]:
+    """One turn of reading the message with tools. Go carries the calls out."""
+    ask = "Turn this message into changes.\n\n" + json.dumps(req.brief, ensure_ascii=False)
+    try:
+        result = providers.call_turn(
+            "chat", ai=req.ai, system=split.ADJUST_TOOLS_SYSTEM,
+            messages=[{"role": "user", "content": ask}, *req.messages],
+            tools=split.adjust_tools(req.brief), max_tokens=900,
+        )
+    except Exception as e:  # noqa: BLE001 — Go reads it the one-call way
+        raise HTTPException(503, f"split planner unavailable: {e}") from e
+    return {**result.data, **providers.meta(result)}
+
+
 def _split_call(route: str, system: str, schema: dict[str, Any], ask: str,
                 req: BriefRequest, max_tokens: int) -> dict[str, Any]:
     try:

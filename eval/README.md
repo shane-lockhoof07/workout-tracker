@@ -198,7 +198,10 @@ endurance time moderate or hard.
 does by default; `-mode structure` skips the model; `-mode full`, the runner's
 default, has the model write whole weeks. `-chat ../eval/chat.json` runs
 plan-change messages instead of weeks and checks the resulting week
-(`-chat-full` uses the older chat, which rewrites the whole week). A case can
+(`-chat-full` uses the older chat, which rewrites the whole week). With
+`-chat-tools` a local model makes the changes one at a time with tools, as
+`PLANNER_ADJUST=tools` has the app do; a message it can't finish counts as failed
+instead of being read again in one call. A case can
 carry the `history` before its message, and a file its own `today`.
 
 `chat-4.json` is adding sessions and tests. Its first five messages are a real
