@@ -699,7 +699,7 @@ func StubWeek(b WeekBrief) *WeekResult {
 				intensity = "moderate"
 			}
 			sessions = append(sessions, PlannedSession{
-				Date: s.date, StartTime: s.window, Sport: disc,
+				Date: s.date, StartTime: usualStart(b, s.date, dur, s.window), Sport: disc,
 				DurationMin: dur, Intensity: intensity,
 				Title:       fmt.Sprintf("%s %d min", disc, dur),
 				Description: fmt.Sprintf("%s %s for %d minutes.", intensity, disc, dur),

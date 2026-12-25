@@ -3,6 +3,7 @@ package internal
 import (
 	"fmt"
 	"math"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -433,7 +434,9 @@ func capEasy(b WeekBrief, slots []slotSession) {
 
 type startSlot struct {
 	date, start string
-	end         int // minutes after midnight the window closes
+	end         int     // minutes after midnight the window closes
+	usual       bool    // a time the athlete says they usually train
+	off         float64 // what another time costs, for an athlete who has said
 }
 
 // placeSessions gives each session a day and a time. It starts from a
@@ -517,7 +520,8 @@ type placer struct {
 }
 
 // weekStarts lists the times a session could start: civilised hours inside
-// the day's windows where there are any, the window's own start where not.
+// the day's windows where there are any, the window's own start where not. The
+// athlete's usual times, if they have given any, come first in their day.
 func weekStarts(b WeekBrief) []startSlot {
 	var out []startSlot
 	for _, d := range b.Availability {
@@ -525,27 +529,45 @@ func weekStarts(b WeekBrief) []startSlot {
 			continue
 		}
 		weekend := d.Weekday == "Saturday" || d.Weekday == "Sunday"
+		usual := usualTimes(b).on(weekend)
+		for _, w := range d.Windows {
+			var from, to string
+			if _, err := fmt.Sscanf(w, "%5s–%5s", &from, &to); err != nil {
+				continue
+			}
+			for _, m := range usual {
+				if m >= clock(from) && m+shortestWindow <= clock(to) {
+					out = append(out, startSlot{date: d.Date, start: hhmm(m), end: clock(to), usual: true})
+				}
+			}
+		}
+		others := len(out)
 		for _, w := range d.Windows {
 			var from, to string
 			if _, err := fmt.Sscanf(w, "%5s–%5s", &from, &to); err != nil {
 				continue
 			}
 			f, e := clock(from), clock(to)
-			prefs := []int{6 * 60, 12 * 60, 17*60 + 30}
+			prefs := weekdayStarts
 			if weekend {
-				prefs = []int{7 * 60, 16 * 60}
+				prefs = weekendStarts
 			}
 			any := false
 			for _, m := range prefs {
-				if m >= f && m+30 <= e {
-					out = append(out, startSlot{d.Date, hhmm(m), e})
+				if m >= f && m+shortestWindow <= e {
 					any = true
+					if !slices.Contains(usual, m) {
+						out = append(out, startSlot{date: d.Date, start: hhmm(m), end: e, off: offTimeCost(m, usual)})
+					}
 				}
 			}
-			if !any || f < 6*60 && e < 8*60 {
-				out = append(out, startSlot{d.Date, hhmm(f), e})
+			if (!any || f < 6*60 && e < 8*60) && !slices.Contains(usual, f) {
+				out = append(out, startSlot{date: d.Date, start: hhmm(f), end: e, off: offTimeCost(f, usual)})
 			}
 		}
+		// The nearest to a usual time first; with none given, all cost nothing
+		// and keep their order.
+		sort.SliceStable(out[others:], func(i, j int) bool { return out[others+i].off < out[others+j].off })
 	}
 	return out
 }
@@ -622,8 +644,12 @@ func (p *placer) cost(slots []slotSession, at []int) float64 {
 		if s.purpose == purposeLong && day != time.Saturday && day != time.Sunday {
 			c += 1.5 + float64(ps.DurationMin)/120
 		}
-		if m := clock(st.start); m < 5*60+30 || m > 19*60+30 {
+		if m := clock(st.start); (m < 5*60+30 || m > 19*60+30) && !st.usual {
 			c += 0.6
+		}
+		// Where a session already is, it may stay.
+		if st.off > 0 && !(i < len(p.stay) && p.stay[i] == st.date+" "+st.start) {
+			c += st.off
 		}
 		if p.stay != nil && i < len(p.stay) && p.stay[i] != "" {
 			if p.stay[i] != st.date+" "+st.start {

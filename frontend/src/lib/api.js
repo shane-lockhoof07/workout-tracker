@@ -431,6 +431,9 @@ export const api = {
   shifts: () => http.get('/shifts', { params: withUser() }).then(r => r.data),
   setShift: (date, shift_type) =>
     http.post('/shifts', { date, shift_type }, { params: withUser() }).then(r => r.data),
+  // { weekday: ['17:30'], weekend: [], work_start, work_end, typical_weekly_hours }
+  trainingTimes: () => http.get('/training-times', { params: withUser() }).then(r => r.data),
+  saveTrainingTimes: (t) => http.put('/training-times', t, { params: withUser() }).then(r => r.data),
   events: () => http.get('/events', { params: withUser() }).then(r => r.data),
   createEvent: (e) => http.post('/events', e, { params: withUser() }).then(r => r.data),
   updateEvent: (id, e) => http.put(`/events/${id}`, e, { params: withUser() }).then(r => r.data),

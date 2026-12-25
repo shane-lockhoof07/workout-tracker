@@ -1,6 +1,7 @@
 <script setup>
 import { ref, watch, computed } from 'vue'
 import { api, currentUser, users } from '../lib/api'
+import TrainingTimes from '../components/TrainingTimes.vue'
 import { isoDate, addDays, monthStart, weekStart, SHIFTS } from '../lib/format'
 
 // Manual shift entry. Tapping a day cycles off -> day12 -> night12 -> pto,
@@ -75,6 +76,9 @@ const counts = computed(() => {
 
 <template>
   <div class="pa-4" @mouseup="painting = null" @mouseleave="painting = null">
+    <!-- First for someone who never opens the grid, last for someone who does. -->
+    <TrainingTimes v-if="!isShiftWorker" class="mb-6" />
+
     <v-alert
       v-if="!isShiftWorker" type="info" variant="tonal" density="compact" class="mb-4"
     >
@@ -149,11 +153,13 @@ const counts = computed(() => {
         first day of a night block is easy-only.
       </v-card-text>
     </v-card>
+
+    <TrainingTimes v-if="isShiftWorker" shift-worker class="mt-4" />
   </div>
 </template>
 
 <style scoped>
-.grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; user-select: none; }
+.grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 5px; user-select: none; }
 .head { text-align: center; font-size: 11px; color: rgba(255,255,255,.5); padding-bottom: 4px; }
 .cell {
   position: relative;

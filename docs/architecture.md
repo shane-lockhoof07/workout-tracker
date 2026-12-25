@@ -125,7 +125,11 @@ days unless pinned. Admins read it through the API; there is no page for it yet:
 1. `structure.go` fixes each session's day, start, sport, length and
    intensity from the hours, the sports split, the windows and the sequence
    rules. The same brief always gives the same week. In the build and peak of
-   a multi-sport race, one ride a week ends in a run (a brick).
+   a multi-sport race, one ride a week ends in a run (a brick). Sessions start
+   at 6:00, 12:00 or 17:30 on weekdays and 7:00 or 16:00 at weekends, unless the
+   athlete gives their usual times on the Shifts page (`training_times.go`).
+   Those are then preferred. The nearest other time is used when a day is busy,
+   the week is full or a strong sequence rule would be broken.
 2. `sets.go` fills each part of a session: intervals and recoveries that
    exactly fit the time, paces and watts from the athlete's zones, weights from
    their maxes. This is already a complete workout, and it is what the athlete

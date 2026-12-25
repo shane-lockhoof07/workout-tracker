@@ -188,6 +188,8 @@ func (a *API) routeTable() []Route {
 		{"", "/api/plan/revision/decide", Data, a.durable("revision_decide", nil, a.decideRevision)},
 		{"", "/api/readiness", Data, a.readiness},
 		{"", "/api/shifts", Data, a.shifts},
+		{"GET", "/api/training-times", Data, a.trainingTimes},
+		{"PUT", "/api/training-times", Data, a.saveTrainingTimes},
 		{"", "/api/garmin/status", Data, a.garminStatus},
 		{"", "/api/garmin/login", Self, a.garminLogin},
 		{"", "/api/garmin/logout", Self, a.garminLogout},

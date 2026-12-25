@@ -104,7 +104,7 @@ func fitWeek(b WeekBrief, sessions, kept []PlannedSession, shifts map[string]Shi
 	var slots []slotSession
 	var at []int
 	place := func(s PlannedSession, purpose string) {
-		p.starts = append(p.starts, startSlot{s.Date, s.StartTime, clock(s.StartTime) + s.DurationMin})
+		p.starts = append(p.starts, startSlot{date: s.Date, start: s.StartTime, end: clock(s.StartTime) + s.DurationMin})
 		slots, at = append(slots, slotSession{s, purpose}), append(at, len(slots))
 	}
 	for i, s := range week {
