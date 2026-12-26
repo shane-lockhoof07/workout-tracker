@@ -11,7 +11,8 @@ const data = ref(null)
 const loading = ref(false)
 const error = ref('')
 
-watch(() => props.activity.id, async (id) => {
+// The power is watched too: another trainer level changes every lap.
+watch(() => [props.activity.id, props.activity.power?.level], async ([id]) => {
   data.value = null
   error.value = ''
   if (props.activity.sport === 'strength' || !props.activity.garmin_activity_id) return
@@ -29,7 +30,7 @@ watch(() => props.activity.id, async (id) => {
 // One lap is the whole activity over again.
 const laps = computed(() => data.value?.laps.length > 1 ? data.value.laps : [])
 const COLORS = { 'on target': 'text-success', faster: 'text-info', above: 'text-info', slower: 'text-warning', below: 'text-warning' }
-const effort = (l) => l.pace || (l.avg_power ? `${l.avg_power} W` : '')
+const effort = (l) => l.pace || (l.avg_power ? `${l.estimated ? '≈ ' : ''}${l.avg_power} W` : '')
 </script>
 
 <template>

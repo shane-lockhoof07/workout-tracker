@@ -24,6 +24,9 @@ type Lap struct {
 	DistanceM float64 `json:"distance_m,omitempty"`
 	AvgHR     int     `json:"avg_hr,omitempty"`
 	AvgPower  int     `json:"avg_power,omitempty"`
+	// Estimated is set when AvgPower comes from a trainer ride's speed. Such
+	// laps are made when read, and not kept.
+	Estimated bool `json:"estimated,omitempty"`
 	// Kind is what a workout followed on the watch says the lap was: warmup,
 	// interval, recovery, rest, cooldown. Laps pressed by hand are "active".
 	Kind string `json:"kind,omitempty"`
@@ -66,6 +69,7 @@ type plannedSets struct {
 	reps   []float64
 	climb  bool
 	target setTarget
+	road   bool // ridden outdoors, among lights and traffic
 
 	// For a swim: seconds of rest after each repeat, and the metres of the
 	// warm-up and cool-down either side.
@@ -158,6 +162,9 @@ func readSets(description string) *plannedSets {
 func (p *plannedSets) is(l Lap, rep float64) bool {
 	if !p.timed {
 		return math.Abs(l.DistanceM-rep) <= rep*repDistance
+	}
+	if p.road {
+		return math.Abs(l.DurationS-rep) <= max(roadRepSlackS, rep*roadRepSlack)
 	}
 	return math.Abs(l.DurationS-rep) <= max(repSlackS, rep*repSlack)
 }
@@ -362,12 +369,12 @@ func lapPace(l Lap, sport, units string) string {
 // verdict compares a lap with the target. rest is planned rest that may be
 // inside the lap: nobody knows if it was taken, so the lap is on target if it
 // is with or without it.
-func (t setTarget) verdict(l Lap, rest float64) string {
+func (t setTarget) verdict(l Lap, rest, slack float64) string {
 	switch {
 	case t.unit == "W" && l.AvgPower > 0:
-		if w := float64(l.AvgPower); w > t.hi*(1+powerSlack) {
+		if w := float64(l.AvgPower); w > t.hi*(1+slack) {
 			return "above"
-		} else if w < t.lo*(1-powerSlack) {
+		} else if w < t.lo*(1-slack) {
 			return "below"
 		}
 		return "on target"
@@ -385,6 +392,11 @@ func (t setTarget) verdict(l Lap, rest float64) string {
 // CompareLaps lays an activity's laps beside the sets in its session's
 // description. The second result is nil when there are no sets to compare.
 func CompareLaps(sport, units, description string, laps []Lap) ([]lapView, *setsView) {
+	return compareLaps(sport, units, description, laps, false)
+}
+
+// compareLaps is CompareLaps, with more room for a ride on the road.
+func compareLaps(sport, units, description string, laps []Lap, road bool) ([]lapView, *setsView) {
 	views := make([]lapView, len(laps))
 	for i, l := range laps {
 		views[i] = lapView{Lap: l, Pace: lapPace(l, sport, units)}
@@ -392,6 +404,11 @@ func CompareLaps(sport, units, description string, laps []Lap) ([]lapView, *sets
 	p := readSets(description)
 	if p == nil || len(laps) == 0 {
 		return views, nil
+	}
+	p.road = road
+	slack := powerSlack
+	if road {
+		slack = roadPowerSlack
 	}
 	out := &setsView{Planned: p.text}
 	if every := autoLaps(laps); p.timed && every != "" {
@@ -411,7 +428,7 @@ func CompareLaps(sport, units, description string, laps []Lap) ([]lapView, *sets
 		}
 		holds := i - first + 1
 		found += holds
-		views[j].Rep, views[j].Verdict = first+1, p.target.verdict(laps[j], p.restIn(first, holds))
+		views[j].Rep, views[j].Verdict = first+1, p.target.verdict(laps[j], p.restIn(first, holds), slack)
 		if holds > 1 {
 			views[j].Reps = holds
 			together += holds
@@ -441,6 +458,9 @@ func CompareLaps(sport, units, description string, laps []Lap) ([]lapView, *sets
 		out.Summary += ": " + strings.Join(parts, ", ")
 	}
 	out.Summary += "."
+	if road && p.target.unit == "W" && count[""] == found {
+		out.Summary += " Not judged on watts, as nothing measured them."
+	}
 	return views, out
 }
 
@@ -497,6 +517,7 @@ func (a *API) activityLaps(w http.ResponseWriter, r *http.Request) {
 			description = s.Description
 		}
 	}
-	views, sets := CompareLaps(act.Sport, a.userByID(uid).Units, description, laps)
+	laps = lapsWithPower(laps, *act, a.S.BikeSetup(uid), a.S.RideEdits(uid)[id])
+	views, sets := compareLaps(act.Sport, a.userByID(uid).Units, description, laps, isRoadRide(*act))
 	writeJSON(w, http.StatusOK, map[string]any{"laps": views, "sets": sets})
 }

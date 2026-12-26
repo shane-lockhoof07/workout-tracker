@@ -28,6 +28,8 @@ type MemStore struct {
 	garminHydration map[int]map[string]internal.GarminHydrationDay
 	// laps are by user and activity.
 	laps map[[2]int][]internal.Lap
+	bike map[int]internal.BikeSetup
+	ride map[int]map[int]internal.RideEdit
 	// reviews are the model's, by user and then event.
 	reviews map[int]map[int]internal.StoredReview
 }
@@ -640,6 +642,41 @@ func (m *MemStore) SetArchivedTests(uid int, kinds []string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.s.ArchivedTests[uid] = kinds
+}
+
+func (m *MemStore) BikeSetup(uid int) internal.BikeSetup {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.bike[uid]
+}
+
+func (m *MemStore) SaveBikeSetup(uid int, b internal.BikeSetup) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.bike == nil {
+		m.bike = map[int]internal.BikeSetup{}
+	}
+	m.bike[uid] = b
+	return nil
+}
+
+func (m *MemStore) RideEdits(uid int) map[int]internal.RideEdit {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return maps.Clone(m.ride[uid])
+}
+
+func (m *MemStore) SaveRideEdit(uid, activityID int, e internal.RideEdit) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.ride == nil {
+		m.ride = map[int]map[int]internal.RideEdit{}
+	}
+	if m.ride[uid] == nil {
+		m.ride[uid] = map[int]internal.RideEdit{}
+	}
+	m.ride[uid][activityID] = e
+	return nil
 }
 
 func (m *MemStore) Preferences(uid int) internal.PlanPreferences {

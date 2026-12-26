@@ -3,6 +3,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { api, errorText, me } from '../lib/api'
 import { dateLabel, toPounds } from '../lib/format'
+import BikeSetup from '../components/BikeSetup.vue'
 
 // Your own account: password, sessions, devices, and this month's AI spend.
 // Devices and usage here are always your own, whoever you are viewing.
@@ -226,6 +227,8 @@ const fmt = (d) => d ? new Date(d).toLocaleString() : 'never'
           :disabled="!current || next.length < 10">Change password</v-btn>
       </form>
     </v-card>
+
+    <BikeSetup v-if="me" :user="me.id" />
 
     <v-card class="mb-6 pa-4" color="surface" border>
       <h2 class="text-subtitle-1 mb-2">Sessions</h2>
