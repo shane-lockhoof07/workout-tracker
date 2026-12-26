@@ -3,17 +3,30 @@ import { computed, ref } from 'vue'
 import { sport, mins, isoDate, STATUS } from '../lib/format'
 import { currentUser, me } from '../lib/api'
 import SessionCard from './SessionCard.vue'
+import SessionEditor from './SessionEditor.vue'
 
-// Today and the days after it, side by side: what is coming, at a glance. The
-// full workout is a click away, so that it doesn't push the page down.
+// Today and the days after it, side by side: what is coming, at a glance. A
+// click opens that workout here, over the page.
 const props = defineProps({
   days: { type: Array, default: () => [] },
   recovery: { type: Object, default: null },
   tone: { type: Function, required: true },
 })
+const emit = defineEmits(['changed'])
 const today = isoDate(new Date())
 const open = ref(false)
-const todays = computed(() => props.days[0]?.sessions || [])
+const editing = ref(false)
+const picked = ref(null)
+const actual = computed(() => props.days.flatMap(d => d.activities)
+  .find(a => a.id === picked.value?.linked_activity_id) || null)
+function show(s) {
+  picked.value = s
+  open.value = true
+}
+function edit() {
+  open.value = false
+  editing.value = true
+}
 const name = (iso, i) => (i === 0 ? 'Today' : i === 1 ? 'Tomorrow'
   : new Date(iso + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'long' }))
 const short = (iso) => new Date(iso + 'T00:00:00').toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
@@ -33,11 +46,10 @@ const canStart = (s) => s.sport === 'strength' && s.date === today && s.status =
             <span class="text-caption text-medium-emphasis">{{ short(d.date) }}</span>
           </div>
           <div v-if="!d.sessions.length" class="text-caption text-disabled">Rest day</div>
-          <component
-            :is="i === 0 ? 'button' : 'router-link'" v-for="s in d.sessions" :key="s.id"
-            v-bind="i === 0 ? { type: 'button', 'aria-expanded': open } : { to: '/schedule' }"
+          <button
+            v-for="s in d.sessions" :key="s.id" type="button" aria-haspopup="dialog"
             class="tile" :class="{ done: done(s) }" :style="{ borderLeftColor: sport(s.sport).color }"
-            @click="i === 0 && (open = !open)"
+            @click="show(s)"
           >
             <span class="d-flex align-start ga-1">
               <v-icon :icon="sport(s.sport).icon" :color="sport(s.sport).color" size="14" class="mt-1 flex-shrink-0" />
@@ -52,7 +64,7 @@ const canStart = (s) => s.sport === 'strength' && s.date === today && s.status =
                 :aria-label="(STATUS[s.status] || STATUS.planned).label"
               />
             </span>
-          </component>
+          </button>
           <v-btn
             v-for="s in i === 0 ? d.sessions.filter(canStart) : []" :key="'go' + s.id"
             :to="`/workout?session=${s.id}`" size="small" variant="tonal" color="primary" block
@@ -70,23 +82,29 @@ const canStart = (s) => s.sport === 'strength' && s.date === today && s.status =
           </span>
         </template>
         <v-spacer />
-        <v-btn
-          v-if="todays.length" variant="text" size="small" color="primary"
-          :append-icon="open ? 'mdi-chevron-up' : 'mdi-chevron-down'" @click="open = !open"
-        >Today's workout</v-btn>
         <v-btn to="/schedule" variant="text" size="small" color="primary">Schedule →</v-btn>
       </div>
-
-      <v-row v-if="open && todays.length" dense class="mt-1">
-        <v-col
-          v-for="s in todays" :key="s.id" cols="12"
-          :md="todays.length > 1 ? 6 : 12" :lg="Math.max(4, 12 / todays.length)"
-        >
-          <SessionCard :session="s" expanded />
-        </v-col>
-      </v-row>
     </v-card-text>
   </v-card>
+
+  <v-dialog v-model="open" max-width="680" scrollable>
+    <v-card v-if="picked" color="surface">
+      <v-card-title class="d-flex align-center text-body-1">
+        {{ new Date(picked.date + 'T00:00:00').toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) }}
+        <v-spacer />
+        <v-btn icon="mdi-close" variant="text" size="small" aria-label="Close" @click="open = false" />
+      </v-card-title>
+      <v-card-text class="pt-0 opened"><SessionCard :session="picked" :actual="actual" expanded /></v-card-text>
+      <v-card-actions>
+        <v-btn to="/schedule" variant="text">Open schedule</v-btn>
+        <v-spacer />
+        <v-btn variant="tonal" color="primary" @click="edit">Edit</v-btn>
+      </v-card-actions>
+    </v-card>
+  </v-dialog>
+  <SessionEditor
+    v-model="editing" :session="picked" :actual="actual" @saved="emit('changed')" @deleted="emit('changed')"
+  />
 </template>
 
 <style scoped>
@@ -104,6 +122,8 @@ const canStart = (s) => s.sport === 'strength' && s.date === today && s.status =
   font-size: 13px; line-height: 1.35;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
+/* Opened to be read, so a finished workout is not greyed out here. */
+.opened :deep(.session) { opacity: 1; }
 .foot { flex: 1 1 300px; }
 /* Narrow screens: the same strip, swiped sideways. */
 @media (max-width: 959px) {

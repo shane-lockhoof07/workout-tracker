@@ -57,7 +57,6 @@ const openByDefault = computed(() => new Set([events.value[0]?.event.id,
 const isOpen = (id) => toggled.value[id] ?? openByDefault.value.has(id)
 
 const PHASE_NAMES = { base: 'Base', build: 'Build', peak: 'Peak', taper: 'Taper', recovery: 'Recovery' }
-const fitnessPct = (x) => Math.round((x.components?.fitness_ratio || 0) * 100)
 const hours = (m) => (m / 60).toFixed(1).replace(/\.0$/, '')
 const phaseName = (p) => PHASE_NAMES[p] || p
 
@@ -107,7 +106,7 @@ const setupNext = computed(() => {
       </div>
     </v-alert>
     <!-- What is coming, then the plan it belongs to, then how it is going. -->
-    <DayStrip :days="d.days" :recovery="d.recovery" :tone="tone" />
+    <DayStrip :days="d.days" :recovery="d.recovery" :tone="tone" @changed="load" />
 
     <EventCheck />
     <MissedCheck />
@@ -197,7 +196,7 @@ const setupNext = computed(() => {
             </div>
             <GaugeRow v-for="g in d.gauges" :key="g.key" :gauge="g" :color="tone(g.tone).color" />
             <div class="text-caption text-disabled mt-1">
-              <span class="zone" /> Where you want to be. Point at a row for more.
+              <span class="centre" /> Your average &nbsp; <span class="zone" /> Where you want to be
             </div>
           </v-card-text>
         </v-card>
@@ -217,10 +216,11 @@ const setupNext = computed(() => {
                 gets there in time, and how rested you should be on the day.
               </p>
               <p>
-                <strong>The sport bars</strong> are fitness only. Swim 50%
-                means you have half the swimming fitness this
-                distance and goal time call for. They rise with training, and
-                a faster goal lowers them.
+                <strong>The sport bars</strong> are hours a week. "1 of 2.5 h"
+                means you have averaged 1 hour of it a week over the last 6
+                weeks, and someone ready for this distance and goal time
+                trains it about 2.5. A faster goal asks for more hours. You
+                don't need them today: the plan builds towards the event.
               </p>
               <p>
                 <strong>The label</strong> is how far today's you is from the
@@ -270,17 +270,21 @@ const setupNext = computed(() => {
               <div v-if="isOpen(e.event.id)" class="pb-3">
                 <template v-if="noteFor(e.event.id)">
                   <div v-if="noteFor(e.event.id).gap" class="text-caption">{{ noteFor(e.event.id).gap }}</div>
-                  <div v-if="(e.disciplines || []).length" class="text-caption text-medium-emphasis mt-2">
-                    Fitness you have, of what {{ e.overall.target_time_s ? 'this goal' : 'the event' }} needs:
-                  </div>
-                  <div v-for="x in e.disciplines || []" :key="x.discipline" class="d-flex align-center ga-2 mt-1">
-                    <v-icon :icon="sport(x.discipline).icon" :color="sport(x.discipline).color" size="14" />
-                    <span class="text-caption flex-shrink-0" style="width: 36px">{{ sport(x.discipline).label }}</span>
-                    <v-progress-linear
-                      :model-value="fitnessPct(x)" :color="sport(x.discipline).color" height="6" rounded
-                    />
-                    <span class="text-caption mono text-medium-emphasis" style="width: 34px; text-align: right">{{ fitnessPct(x) }}%</span>
-                  </div>
+                  <template v-if="noteFor(e.event.id).hours.length">
+                    <div class="text-caption text-medium-emphasis mt-2">
+                      Hours you train a week now, and what {{ e.overall.target_time_s ? 'this goal' : 'the event' }} needs:
+                    </div>
+                    <div v-for="x in noteFor(e.event.id).hours" :key="x.sport" class="d-flex align-center ga-2 mt-1">
+                      <v-icon :icon="sport(x.sport).icon" :color="sport(x.sport).color" size="14" />
+                      <span class="text-caption flex-shrink-0" style="width: 52px">{{ sport(x.sport).label }}</span>
+                      <v-progress-linear
+                        :model-value="(x.now_min / x.need_min) * 100" :color="sport(x.sport).color" height="6" rounded
+                      />
+                      <span class="text-caption text-no-wrap flex-shrink-0 text-right" style="width: 82px">
+                        {{ hours(x.now_min) }} of {{ hours(x.need_min) }} h
+                      </span>
+                    </div>
+                  </template>
                   <div v-if="noteFor(e.event.id).help" class="text-caption text-medium-emphasis mt-1">
                     {{ noteFor(e.event.id).help }}
                   </div>
@@ -347,5 +351,6 @@ const setupNext = computed(() => {
 .head { width: 100%; min-height: 52px; text-align: left; color: inherit; background: none; border: 0; cursor: pointer; }
 .stats { display: flex; gap: 18px; font-size: 12px; color: rgba(255, 255, 255, .65); }
 .stats .mono { display: block; color: #fff; }
+.centre { display: inline-block; width: 2px; height: 12px; background: rgba(255, 255, 255, .75); vertical-align: -2px; }
 .zone { display: inline-block; width: 16px; height: 6px; border-radius: 3px; background: rgba(62, 207, 142, .4); vertical-align: 1px; }
 </style>

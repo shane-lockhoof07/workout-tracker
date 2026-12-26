@@ -128,6 +128,54 @@ type GoalNote struct {
 	// Gap explains the status, and Help says what to do.
 	Gap  string `json:"gap,omitempty"`
 	Help string `json:"help,omitempty"`
+	// Hours is the training each sport gets a week now, and what the goal needs.
+	Hours []SportNeed `json:"hours"`
+}
+
+// SportNeed is a sport's weekly minutes: the average now, and what the event's
+// distance and goal time ask for. DistanceMin is what the distance alone does.
+type SportNeed struct {
+	Sport       string `json:"sport"`
+	NowMin      int    `json:"now_min"`
+	NeedMin     int    `json:"need_min"`
+	DistanceMin int    `json:"distance_min"`
+}
+
+// needWeeks is how many weeks the training now is averaged over.
+const needWeeks = 6
+
+// sportNeeds sets the hours an athlete really trains beside the hours the
+// readiness model asks for. Unlike the fitness ratio it can be checked against
+// the calendar; what it leaves out is that one sport also builds others.
+func sportNeeds(e EventReadiness, acts []Activity, today string) []SportNeed {
+	out := []SportNeed{}
+	if len(e.Lifts) > 0 {
+		return out
+	}
+	demand := map[string]float64{}
+	for _, d := range e.Disciplines {
+		demand[d.Discipline] = d.TargetDemand
+	}
+	week := eventWeekMin(e.Event)
+	for _, sport := range Disciplines {
+		if week[sport] <= 0 {
+			continue
+		}
+		n := SportNeed{Sport: sport, DistanceMin: int(math.Round(week[sport]))}
+		n.NeedMin = n.DistanceMin
+		if demand[sport] > 0 {
+			n.NeedMin = int(math.Round(week[sport] * demand[sport]))
+		}
+		for _, a := range acts {
+			d := LocalDate(a.StartTime)
+			if d > addDays(today, -7*needWeeks) && d <= today && (a.Sport == sport || sport == "ruck" && a.Sport == "hike") {
+				n.NowMin += a.DurationS
+			}
+		}
+		n.NowMin = int(math.Round(float64(n.NowMin) / 60 / needWeeks))
+		out = append(out, n)
+	}
+	return out
 }
 
 const (
@@ -430,13 +478,13 @@ func dashboardLoad(latest map[string]LoadPoint, easyWeek bool) DashboardLoad {
 // training is in place; the status compares today's predicted result with the
 // goal. They are different questions, and a page that showed both without
 // saying so looked as if it contradicted itself.
-func goalNotes(events []EventReadiness, sessions []PlannedSession, today string) []GoalNote {
+func goalNotes(events []EventReadiness, sessions []PlannedSession, acts []Activity, today string) []GoalNote {
 	out := []GoalNote{}
 	for _, e := range events {
 		if e.Insufficient {
 			continue
 		}
-		n := GoalNote{EventID: e.Event.ID}
+		n := GoalNote{EventID: e.Event.ID, Hours: sportNeeds(e, acts, today)}
 		o := e.Overall
 		switch {
 		case len(e.Lifts) > 0:

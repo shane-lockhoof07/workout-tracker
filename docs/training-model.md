@@ -358,16 +358,17 @@ The cut-offs are judgement, not measurements:
 - **The plan timeline** shows each week's planned hours by phase, with hours
   trained over them. Events after its last week are listed beside it. Weeks gone by use what was really planned that week when
   it is known, and the block's hours otherwise.
-- **Your body** puts each number on a scale. Fitness (CTL, aerobic) runs from
-  its lowest to its highest in the last 6 months, and 5% in 4 weeks counts as a
-  trend. It is also said as the weekly hours of easy running that would hold it
+- **Your body** shows each number as its distance from your own average, which
+  is always the middle of the bar. Fitness (CTL, aerobic) is against its average
+  over the last 6 months, and 5% in 4 weeks counts as a trend. It is also said as the weekly hours of easy running that would hold it
   (33 load units an hour). Freshness is TSB as a share of CTL: under -30% is very tired, -30% to
   -10% is tired from good work, up to +5% balanced, over +25% very rested.
   HRV and sleep are 7-day averages against your own normal; sleep under 7 h is
   short for anyone.
-- **Goals:** the ring is the readiness score. The sport bars are its fitness
-  part alone (`fitness_ratio`): the fitness you have, of what the distance and
-  goal time need. The label is today's predicted result against the goal, which is a different
+- **Goals:** the ring is the readiness score. The sport bars are
+  hours a week: your average over 6 weeks against what the distance asks for
+  (`legWeekMin`), scaled by the goal time (`target_demand`). They leave out that
+  one sport also builds another, which the score counts. The label is today's predicted result against the goal, which is a different
   question. More than 12 weeks out a gap is work still to do, not a warning.
 - **Recovery** is one line on today's card. One night counts as poor under 6 h
   or 1.5 h below usual, or with HRV 15% below usual; a week does at 45 min or

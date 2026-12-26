@@ -11,7 +11,7 @@ func TestTheDaysAheadIncludeRestDaysAndLeaveOutWhatWasMissed(t *testing.T) {
 		dashSession("2026-03-15", "bike", "planned", "Ride", 60, false),
 		dashSession("2026-03-15", "swim", "missed", "Called off", 30, false),
 		dashSession("2026-03-16", "run", "planned", "Past the strip", 60, false),
-	}, "2026-03-13", 3)
+	}, nil, "2026-03-13", 3)
 	if len(days) != 3 || days[2].Date != "2026-03-15" {
 		t.Fatalf("%+v", days)
 	}
@@ -93,17 +93,17 @@ func TestFitnessIsReadAgainstTheAthletesOwnSixMonths(t *testing.T) {
 	at := func(daysAgo int, ctl, tsb float64) LoadPoint {
 		return LoadPoint{Date: storyNow.AddDate(0, 0, -daysAgo).Format("2006-01-02"), Vector: "aerobic_load", CTL: ctl, TSB: tsb}
 	}
-	// 200 days ago is outside the range it is judged on.
-	gs := dashboardGauges([]LoadPoint{at(200, 90, 0), at(100, 20, 0), at(60, 60, 0), at(28, 30, 0), at(0, 40, -8)},
+	// 200 days ago is outside the six months, which average 32.
+	gs := dashboardGauges([]LoadPoint{at(200, 90, 0), at(100, 18, 0), at(60, 40, 0), at(28, 30, 0), at(0, 40, -8)},
 		DashboardLoad{}, nil, storyNow)
 	f := gauge(t, gs, "fitness")
-	if f.At != 0.5 || f.Tone != toneGood || f.Value != "40" {
+	if f.At != 0.75 || f.Tone != toneGood || f.Value != "+25%" {
 		t.Errorf("%+v", f)
 	}
 	says(t, f.Level, "Rising, up 10")
 	// 40 a day is 280 a week, and an hour of easy running is 33.
-	says(t, f.Note, "8 h every week", "20 to 60")
-	says(t, f.Meaning, "between 20 and 60", "isn't out of 100")
+	says(t, f.Note, "8 h of easy running", "average is 7 h")
+	says(t, f.Meaning, "at 40", "average of 32")
 }
 
 func TestFreshnessIsJudgedAsAShareOfFitness(t *testing.T) {
@@ -141,6 +141,9 @@ func TestSleepAndHRVAreReadAgainstYourOwnNormal(t *testing.T) {
 	if g := gauge(t, gs, "sleep"); g.Tone != toneAct || g.At >= g.GoodFrom {
 		t.Errorf("a week of short nights: %+v", g)
 	}
+	if g := gauge(t, dashboardGauges(nil, DashboardLoad{}, ms[:50], storyNow), "sleep"); g.At != 0.5 || g.Value != "0 min" {
+		t.Errorf("an average week is not in the middle: %+v", g)
+	}
 	if gs := dashboardGauges(nil, DashboardLoad{}, ms[:5], storyNow); len(gs) != 0 {
 		t.Errorf("judged on five nights: %+v", gs)
 	}
@@ -159,5 +162,17 @@ func TestTheWeekIsSplitBySportWithUnplannedTrainingLast(t *testing.T) {
 		if got[i] != want[i] {
 			t.Errorf("%d: %+v, want %+v", i, got[i], want[i])
 		}
+	}
+}
+
+func TestTodaysFinishedWorkoutComesWithItsRecording(t *testing.T) {
+	id := 7
+	done := dashSession("2026-03-13", "run", "completed", "Run", 40, false)
+	done.LinkedActivity = &id
+	run, other := dashActivity("2026-03-13", "run", 41), dashActivity("2026-03-13", "bike", 20)
+	run.ID, other.ID = 7, 8
+	day := dashboardDays([]PlannedSession{done}, []Activity{other, run}, "2026-03-13", 1)[0]
+	if len(day.Activities) != 1 || day.Activities[0].ID != 7 {
+		t.Errorf("%+v", day.Activities)
 	}
 }

@@ -15,14 +15,23 @@ import (
 type DashboardDay struct {
 	Date     string           `json:"date"`
 	Sessions []PlannedSession `json:"sessions"`
+	// Activities are the recordings behind the sessions already done.
+	Activities []Activity `json:"activities"`
 }
 
 // dashboardDays is today, whatever its sessions' status, and the days after it
 // with what is still to do.
-func dashboardDays(sessions []PlannedSession, today string, n int) []DashboardDay {
-	out := []DashboardDay{{today, todaySessions(sessions, today)}}
+func dashboardDays(sessions []PlannedSession, acts []Activity, today string, n int) []DashboardDay {
+	out := []DashboardDay{{today, todaySessions(sessions, today), []Activity{}}}
+	for _, s := range out[0].Sessions {
+		for _, a := range acts {
+			if s.LinkedActivity != nil && a.ID == *s.LinkedActivity {
+				out[0].Activities = append(out[0].Activities, a)
+			}
+		}
+	}
 	for i := 1; i < n; i++ {
-		d := DashboardDay{addDays(today, i), []PlannedSession{}}
+		d := DashboardDay{addDays(today, i), []PlannedSession{}, []Activity{}}
 		for _, s := range todaySessions(sessions, d.Date) {
 			if s.Status != "missed" {
 				d.Sessions = append(d.Sessions, s)
@@ -149,8 +158,8 @@ func dashboardPlan(b *TrainingBlock, events []Event, acts []Activity, trend Dash
 	return p
 }
 
-// Gauge is one body number, with the range to read it against. Positions run
-// from 0 to 1 along its scale; GoodFrom to GoodTo is where to be, and both are
+// Gauge is one body number, as its distance from the athlete's own average.
+// Positions run from 0 to 1 with that average always at 0.5; GoodFrom to GoodTo is where to be, and both are
 // 0 on a number that has no such range.
 type Gauge struct {
 	Key      string  `json:"key"`
@@ -171,6 +180,22 @@ type Gauge struct {
 // a load unit has no meaning of its own, and hours do.
 func easyRunHours(ctl float64) float64 {
 	return ctl * 7 / ScoreVectors("run", "easy", 60, 0, 0, 0).AerobicLoad
+}
+
+// signedPct writes a share as a change, "+8%", and no change as "0%".
+func signedPct(v float64) string {
+	if n := int(math.Round(v * 100)); n != 0 {
+		return fmt.Sprintf("%+d%%", n)
+	}
+	return "0%"
+}
+
+// signedMin writes hours as a change in minutes.
+func signedMin(h float64) string {
+	if n := int(math.Round(h * 60)); n != 0 {
+		return fmt.Sprintf("%+d min", n)
+	}
+	return "0 min"
 }
 
 // onScale is where v falls between lo and hi, from 0 to 1.
@@ -200,19 +225,20 @@ func dashboardGauges(series []LoadPoint, load DashboardLoad, metrics []DailyMetr
 	out := []Gauge{}
 	since, monthAgo := now.AddDate(0, 0, -180).Format("2006-01-02"), now.AddDate(0, 0, -28).Format("2006-01-02")
 	var latest, then LoadPoint
-	lo, hi := math.Inf(1), 0.0
+	sum, days := 0.0, 0.0
 	for _, p := range series {
 		if p.Vector != "aerobic_load" || p.Date < since {
 			continue
 		}
-		lo, hi = math.Min(lo, p.CTL), math.Max(hi, p.CTL)
+		sum, days = sum+p.CTL, days+1
 		if p.Date <= monthAgo {
 			then = p
 		}
 		latest = p
 	}
-	if hi >= 1 && latest.CTL > 0 {
-		g := Gauge{Key: "fitness", Label: "Fitness", Value: fmt.Sprintf("%.0f", latest.CTL), At: onScale(latest.CTL, lo, hi)}
+	if usual := sum / math.Max(1, days); usual >= 1 && latest.CTL > 0 {
+		off := latest.CTL/usual - 1
+		g := Gauge{Key: "fitness", Label: "Fitness", Value: signedPct(off), At: onScale(off, -0.5, 0.5)}
 		change := latest.CTL - then.CTL
 		switch {
 		case change > fitnessMoved*then.CTL:
@@ -222,15 +248,16 @@ func dashboardGauges(series []LoadPoint, load DashboardLoad, metrics []DailyMetr
 		default:
 			g.Tone, g.Level = toneInfo, "Holding steady"
 		}
-		g.Note = fmt.Sprintf("As if you ran easy for %.0f h every week. Your last 6 months: %.0f to %.0f.", easyRunHours(latest.CTL), lo, hi)
-		g.Meaning = fmt.Sprintf("What your training of the last six weeks or so has built (CTL). Higher is fitter, but it isn't out of 100: "+
-			"compare it only with yourself. In the last 6 months yours has been between %.0f and %.0f, and the bar runs from one to the other.", lo, hi)
+		g.Note = fmt.Sprintf("Against your 6-month average. You're at the level %.0f h of easy running a week would hold; your average is %.0f h.",
+			easyRunHours(latest.CTL), easyRunHours(usual))
+		g.Meaning = fmt.Sprintf("What your training of the last six weeks or so has built (CTL), compared only with yourself. "+
+			"In load points a day you are at %.0f, against an average of %.0f. An hour of easy running is 33 points.", latest.CTL, usual)
 		out = append(out, g)
 
 		form := latest.TSB / latest.CTL
-		f := Gauge{Key: "freshness", Label: "Freshness", Value: fmt.Sprintf("%+.0f", latest.TSB), At: onScale(form, -0.6, 0.6),
+		f := Gauge{Key: "freshness", Label: "Freshness", Value: signedPct(form), At: onScale(form, -0.6, 0.6),
 			GoodFrom: onScale(freshTired, -0.6, 0.6), GoodTo: onScale(freshRested, -0.6, 0.6),
-			Note: "Fitness minus recent tiredness. Below 0 is tired, above 0 is rested.",
+			Note: "This week's tiredness against your fitness. Left is tired, right is rested.",
 			Meaning: "Your fitness minus this week's tiredness (TSB). A little below zero is normal while you are building. " +
 				"On race day you want it above zero. Well above zero for long means you are losing fitness."}
 		switch {
@@ -255,18 +282,18 @@ func dashboardGauges(series []LoadPoint, load DashboardLoad, metrics []DailyMetr
 	}
 	for _, a := range load.Areas {
 		v := float64(a.Percent) / 100
-		out = append(out, Gauge{Key: a.Vector, Label: a.Name, Value: fmt.Sprintf("%+d%%", a.Percent), Level: a.Level, Tone: a.Tone,
+		out = append(out, Gauge{Key: a.Vector, Label: a.Name, Value: signedPct(v), Level: a.Level, Tone: a.Tone,
 			At: onScale(v, -0.6, 0.6), GoodFrom: onScale(loadLight-1, -0.6, 0.6), GoodTo: onScale(loadRaised-1, -0.6, 0.6),
-			Note:    "This week against your last four. " + what[a.Vector],
+			Note:    "Last 7 days against your 4-week average. " + what[a.Vector],
 			Meaning: "Your last 7 days against your 4-week average (ACWR). Injuries get likelier above +30%."})
 	}
 
 	rec := recoveryFrom(metrics)
 	if rec.Nights >= hrvMinDays && rec.HRV7d > 0 {
 		off := rec.HRV7d/rec.HRVBaseline - 1
-		g := Gauge{Key: "hrv", Label: "HRV, 7-day average", Value: fmt.Sprintf("%.0f ms", rec.HRV7d), At: onScale(off, -0.3, 0.3),
+		g := Gauge{Key: "hrv", Label: "Recovery (HRV)", Value: signedPct(off), At: onScale(off, -0.3, 0.3),
 			GoodFrom: onScale(-hrvDropShare, -0.3, 0.3), GoodTo: 1, Tone: toneGood, Level: "Normal for you",
-			Note: fmt.Sprintf("How recovered you are. Your normal is about %.0f ms.", rec.HRVBaseline),
+			Note: fmt.Sprintf("%.0f ms over the last 7 nights; you average %.0f.", rec.HRV7d, rec.HRVBaseline),
 			Meaning: fmt.Sprintf("How recovered your body is, from your heartbeat overnight, averaged over 7 days. Only your own normal matters, "+
 				"and yours is about %.0f. A week well below it means tiredness, illness or stress.", rec.HRVBaseline)}
 		if off < -hrvDropShare {
@@ -277,9 +304,9 @@ func dashboardGauges(series []LoadPoint, load DashboardLoad, metrics []DailyMetr
 		out = append(out, g)
 	}
 	if usual, nights := usualSleep(metrics); nights >= hrvMinDays && rec.Sleep7d > 0 {
-		g := Gauge{Key: "sleep", Label: "Sleep, 7-day average", Value: fmt.Sprintf("%.1f h", rec.Sleep7d), At: onScale(rec.Sleep7d, 4, 10),
-			GoodFrom: onScale(math.Max(7, usual-shorterSleep7d), 4, 10), GoodTo: 1, Tone: toneGood, Level: "Enough",
-			Note:    fmt.Sprintf("You usually get %.1f h a night.", usual),
+		g := Gauge{Key: "sleep", Label: "Sleep", Value: signedMin(rec.Sleep7d - usual), At: onScale(rec.Sleep7d-usual, -2.5, 2.5),
+			GoodFrom: onScale(math.Max(7, usual-shorterSleep7d)-usual, -2.5, 2.5), GoodTo: 1, Tone: toneGood, Level: "Enough",
+			Note:    fmt.Sprintf("%.1f h a night over the last 7; you average %.1f h.", rec.Sleep7d, usual),
 			Meaning: fmt.Sprintf("Your nightly average over 7 days. You usually get %.1f h. Under 7, extra training costs more than it builds.", usual)}
 		if rec.Sleep7d < usual-shorterSleep7d {
 			g.Tone, g.Level = toneAct, "Less than you usually get"

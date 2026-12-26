@@ -142,7 +142,7 @@ func TestAGoalSaysHowFarOffItIsAndWhatHelps(t *testing.T) {
 		BiggestLever: "bike"}
 	week := []PlannedSession{dashSession("2026-03-14", "run", "planned", "Run", 40, false),
 		dashSession("2026-03-14", "bike", "planned", "Intervals", 40, true)}
-	n := goalNotes([]EventReadiness{race}, week, "2026-03-13")[0]
+	n := goalNotes([]EventReadiness{race}, week, nil, "2026-03-13")[0]
 	if n.EventID != 3 || n.Tone != toneWatch || n.Status != "12 min to find" {
 		t.Errorf("%+v", n)
 	}
@@ -150,19 +150,19 @@ func TestAGoalSaysHowFarOffItIsAndWhatHelps(t *testing.T) {
 	says(t, n.Help, "Cycling", "last 8 weeks", "Intervals, tomorrow")
 
 	race.DaysOut, race.Overall.Trajectory = 200, "at_risk"
-	if n := goalNotes([]EventReadiness{race}, nil, "2026-03-13")[0]; n.Tone != toneInfo {
+	if n := goalNotes([]EventReadiness{race}, nil, nil, "2026-03-13")[0]; n.Tone != toneInfo {
 		t.Errorf("a gap with 200 days to go is %s", n.Tone)
 	}
 	race.DaysOut = 40
-	if n := goalNotes([]EventReadiness{race}, nil, "2026-03-13")[0]; n.Tone != toneAct {
+	if n := goalNotes([]EventReadiness{race}, nil, nil, "2026-03-13")[0]; n.Tone != toneAct {
 		t.Errorf("a big gap with 40 days to go is %s", n.Tone)
 	}
 	race.Overall.PredictedTimeS = 8900
-	if n := goalNotes([]EventReadiness{race}, nil, "2026-03-13")[0]; n.Tone != toneGood || n.Status != "At goal pace" {
+	if n := goalNotes([]EventReadiness{race}, nil, nil, "2026-03-13")[0]; n.Tone != toneGood || n.Status != "At goal pace" {
 		t.Errorf("%+v", n)
 	}
 	race.Insufficient = true
-	if got := goalNotes([]EventReadiness{race}, nil, "2026-03-13"); got == nil || len(got) != 0 {
+	if got := goalNotes([]EventReadiness{race}, nil, nil, "2026-03-13"); got == nil || len(got) != 0 {
 		t.Errorf("explained an event with too little data: %+v", got)
 	}
 }
@@ -172,7 +172,7 @@ func TestGoalsWithoutAFinishTimeAreNotAskedForOne(t *testing.T) {
 	maxes := EventReadiness{Event: Event{Kind: "strength"}, DaysOut: 60, Overall: Readiness{Trajectory: "behind"},
 		Lifts: []LiftProgress{{Lift: "Bench press", GoalKg: PoundsToKg(200), CurrentKg: PoundsToKg(180)},
 			{Lift: "Deadlift", GoalKg: PoundsToKg(300), CurrentKg: PoundsToKg(300)}}}
-	n := goalNotes([]EventReadiness{hunt, maxes}, nil, "2026-03-13")
+	n := goalNotes([]EventReadiness{hunt, maxes}, nil, nil, "2026-03-13")
 	if n[0].Status != "Building" || strings.Contains(n[0].Gap, "goal time") {
 		t.Errorf("%+v", n[0])
 	}
@@ -221,5 +221,23 @@ func TestRecoveryIsOnlyRaisedWhenItChangesTheDay(t *testing.T) {
 	}
 	if got := recoveryNote(nights(DailyMetric{SleepH: 4}, 8)[35:], hard, "2026-03-13"); got != nil {
 		t.Errorf("a week of nights is no baseline, but said %+v", got)
+	}
+}
+
+func TestAGoalSetsYourWeeklyHoursBesideWhatItNeeds(t *testing.T) {
+	race := EventReadiness{Event: Event{SubEvents: []SubEvent{{Discipline: "swim", DistanceM: 750}, {Discipline: "bike", DistanceM: 20000}}},
+		Disciplines: []Readiness{{Discipline: "swim", TargetDemand: 1.5}, {Discipline: "bike"}}}
+	acts := []Activity{dashActivity("2026-03-13", "swim", 60), dashActivity("2026-02-10", "swim", 120),
+		dashActivity("2026-01-30", "swim", 600), dashActivity("2026-03-12", "run", 90)}
+	got := map[string]SportNeed{}
+	for _, n := range sportNeeds(race, acts, "2026-03-13") {
+		got[n.Sport] = n
+	}
+	// The third swim is more than six weeks back.
+	if len(got) != 2 || got["swim"] != (SportNeed{"swim", 30, 90, 60}) || got["bike"] != (SportNeed{"bike", 0, 105, 105}) {
+		t.Errorf("%+v", got)
+	}
+	if n := sportNeeds(EventReadiness{Lifts: []LiftProgress{{}}}, acts, "2026-03-13"); n == nil || len(n) != 0 {
+		t.Errorf("hours for a lifting event: %+v", n)
 	}
 }

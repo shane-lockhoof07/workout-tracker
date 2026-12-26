@@ -56,6 +56,26 @@ func legWeekMin(leg SubEvent, legs int) float64 {
 // event's distance asks, before any target. Every leg's training counts
 // towards the others the way the athlete's own does.
 func requiredFitness(ev Event) map[string]float64 {
+	out := map[string]float64{}
+	for sport, minutes := range eventWeekMin(ev) {
+		// Endurance weeks are mostly easy with a fifth hard; lifting is moderate.
+		mix := map[string]float64{"easy": 0.8, "hard": 0.2}
+		if sport == "strength" {
+			mix = map[string]float64{"moderate": 1}
+		}
+		for intensity, share := range mix {
+			per100 := ScoreContrib(sport, ScoreVectors(sport, intensity, 100, 0, 0, 0))
+			for d, v := range per100 {
+				out[d] += v / 100 * minutes * share / 7
+			}
+		}
+	}
+	return out
+}
+
+// eventWeekMin is the training week, in minutes a sport, that prepares an
+// athlete for the event's distance, before any target.
+func eventWeekMin(ev Event) map[string]float64 {
 	week := map[string]float64{}
 	for _, se := range ev.SubEvents {
 		week[se.Discipline] += legWeekMin(se, len(ev.SubEvents))
@@ -70,21 +90,7 @@ func requiredFitness(ev Event) map[string]float64 {
 			week["strength"] = strengthWeekMin
 		}
 	}
-	out := map[string]float64{}
-	for sport, minutes := range week {
-		// Endurance weeks are mostly easy with a fifth hard; lifting is moderate.
-		mix := map[string]float64{"easy": 0.8, "hard": 0.2}
-		if sport == "strength" {
-			mix = map[string]float64{"moderate": 1}
-		}
-		for intensity, share := range mix {
-			per100 := ScoreContrib(sport, ScoreVectors(sport, intensity, 100, 0, 0, 0))
-			for d, v := range per100 {
-				out[d] += v / 100 * minutes * share / 7
-			}
-		}
-	}
-	return out
+	return week
 }
 
 // targetDemand is how much of the distance's training a target asks for: 1 at
