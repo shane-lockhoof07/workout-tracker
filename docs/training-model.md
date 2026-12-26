@@ -342,6 +342,26 @@ chat, so "your swim is the constraint" can shape a requested change. How the
 weeks divide between goals is decided by the goal timeline (below), not by
 readiness.
 
+#### On the dashboard, in words
+
+The home page leads with what the numbers mean (`dashboard_story.go`); the
+charts are one tap below. Each card has one tone, and the page colours by it.
+The cut-offs are judgement, not measurements:
+
+- **This week:** of the sessions due so far, 75% done is mostly on track, and
+  under 50% is well behind. Sessions still to come don't count against it.
+- **Following the plan:** the same shares over the last four finished weeks,
+  once two had a plan. 90% of the planned time on other sessions is told apart
+  from too little training.
+- **How hard you're pushing:** ACWR as a percentage above or below usual. Up to
+  15% over is usual, 30% over is too much, 20% under is light.
+- **Goals:** the ring is the score, how much of the training is in place. The
+  label is today's predicted result against the goal, which is a different
+  question. More than 12 weeks out a gap is work still to do, not a warning.
+- **Recovery** is one line on today's card. One night counts as poor under 6 h
+  or 1.5 h below usual, or with HRV 15% below usual; a week does at 45 min or
+  10% below.
+
 ### Goal phases
 
 Goals change through the year, so the plan is driven by a **goal timeline**
