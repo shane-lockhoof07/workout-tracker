@@ -281,6 +281,13 @@ func (n *GoalNote) trendGap(e EventReadiness, t *GoalTrend) {
 // split by sport the way the season outline splits them.
 func (a *API) goalPaths(uid int, acts []Activity, block *TrainingBlock, now time.Time) fitnessPaths {
 	last := now.Format("2006-01-02")
+	var training []Activity
+	for _, x := range acts {
+		if isTraining(x) {
+			training = append(training, x)
+		}
+	}
+	acts = training
 	events := a.liveEvents(uid)
 	for _, e := range events {
 		last = max(last, e.Date)

@@ -384,7 +384,7 @@ The cut-offs are judgement, not measurements:
 - **How hard you're pushing:** ACWR as a percentage above or below usual. Up to
   15% over is usual, 30% over is too much, 20% under is light.
 - **The plan timeline** shows each week's planned hours by phase, with hours
-  trained over them. Events after its last week are listed beside it. Weeks gone by use what was really planned that week when
+  trained over them. Walks and lift-served snowboarding are not training hours. Events after its last week are listed beside it. Weeks gone by use what was really planned that week when
   it is known, and the block's hours otherwise.
 - **Your body** shows each number as its distance from your own average, which
   is always the middle of the bar. Fitness (CTL, aerobic) is against its average

@@ -174,3 +174,17 @@ func TestTodaysFinishedWorkoutComesWithItsRecording(t *testing.T) {
 		t.Errorf("%+v", day.Activities)
 	}
 }
+
+func TestWalksAndSnowboardingAreNotTrainingHours(t *testing.T) {
+	board := dashActivity("2026-03-10", "other", 150)
+	board.SubSport = "resort_snowboarding"
+	acts := []Activity{board, dashActivity("2026-03-10", "walk", 60), dashActivity("2026-03-11", "run", 45), dashActivity("2026-03-11", "other", 30)}
+	if got := trainedMinutes(acts, "2026-03-08", "2026-03-14"); got != 75 {
+		t.Errorf("%d minutes", got)
+	}
+	for _, s := range sportTimes(nil, acts, "2026-03-08", "2026-03-14") {
+		if s.Sport == "walk" || s.Sport == "other" && s.DoneMin != 30 {
+			t.Errorf("%+v", s)
+		}
+	}
+}

@@ -67,7 +67,7 @@ func sportTimes(week []PlannedSession, acts []Activity, from, to string) []Sport
 		at(s.Sport).PlannedMin += s.DurationMin
 	}
 	for _, a := range acts {
-		if d := LocalDate(a.StartTime); d >= from && d <= to && a.Sport != sportWalk {
+		if d := LocalDate(a.StartTime); d >= from && d <= to && isTraining(a) {
 			at(a.Sport).DoneMin += a.DurationS / 60
 		}
 	}
@@ -233,12 +233,19 @@ func weekOnly(sessions []PlannedSession, from, to string) []PlannedSession {
 	return out
 }
 
+// isTraining says whether an activity is training done. Walks are not, and nor
+// is a day on the lifts: hours of it are mostly standing, and they made weeks
+// look fuller than they were.
+func isTraining(a Activity) bool {
+	return a.Sport != sportWalk && a.SubSport != "resort_snowboarding" && a.SubSport != "snowboarding"
+}
+
 // trainedMinutes is the time trained from one day to another. A walk is not
 // training done.
 func trainedMinutes(acts []Activity, from, to string) int {
 	sum := 0
 	for _, a := range acts {
-		if d := LocalDate(a.StartTime); d >= from && d <= to && a.Sport != sportWalk {
+		if d := LocalDate(a.StartTime); d >= from && d <= to && isTraining(a) {
 			sum += a.DurationS
 		}
 	}
