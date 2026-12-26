@@ -392,16 +392,27 @@ The cut-offs are judgement, not measurements:
   -10% is tired from good work, up to +5% balanced, over +25% very rested.
   HRV and sleep are 7-day averages against your own normal; sleep under 7 h is
   short for anyone.
-- **Goals** say where you are heading (`dashboard_goals.go`), not what you would
-  do today. Fitness per sport is carried on to the day twice: with the training
+- **Goals with a time** are judged by tests (`dashboard_tests.go`): FTP for the
+  bike, CSS for the swim, 30-minute threshold pace for the run. Each leg's goal
+  time is worked back, through the prediction that turns a test into a time, to
+  the result it needs with the endurance in place. A goal set only for the whole
+  race asks the same share of each leg. Where the result will likely be on the
+  day is the typical rate of gain (`benchmarkRate`, by experience, three weeks in
+  four), moved towards the athlete's own as tests at least 3 weeks apart add up,
+  and never more than 12%. The next test's target is on a straight line from the
+  last result to the need two weeks before the race. Within 1% counts as there.
+  Falling short is only a warning within 12 weeks. A goal whose tests are all
+  fast enough but whose finish time is not is short of endurance.
+- **The rough finish time** (`dashboard_goals.go`) carries fitness per sport on
+  to the day twice: with the training
   of the last 6 weeks kept up, and with the plan's weekly hours split by sport
-  as the season outline splits them. It becomes a finish time by the same rule
+  as the season outline splits them. It becomes a time by the same rule
   that turns a goal into training, 7% more training for 1% faster, starting from
   today's prediction. Fitness is held for 21 days so that a taper doesn't read as
   getting slower, and the plan's last four weeks are carried on for up to 8 more.
-  Within 1% of the goal is on track. Falling short is only a warning within 12
-  weeks. All of these are judgement, and the plan line assumes every session is
-  done. No sport is projected to improve by more than 6%. Hours a week are
+  All of this is judgement, and the plan line assumes every session is
+  done. No sport is projected to improve by more than 6%. It decides the verdict
+  only when a goal has no tests. Hours a week are
   the average over 6 weeks, and the plan's best 4 weeks before the event.
 - **Recovery** is one line on today's card. One night counts as poor under 6 h
   or 1.5 h below usual, or with HRV 15% below usual; a week does at 45 min or

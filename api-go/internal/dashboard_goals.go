@@ -11,8 +11,6 @@ import (
 // kept as it has been, and as the plan has it.
 
 const (
-	// trendPast is how many weeks back the trend line starts.
-	trendPast = 12
 	// taperHold is how many days fitness counts as kept, so that a taper reads
 	// as arriving fresh and not as getting slower.
 	taperHold = 21
@@ -35,21 +33,11 @@ type GoalTrend struct {
 	TodayS int `json:"today_s"`
 	// SameS is the time on the day if training stays as it has been, and PlanS
 	// if the plan is followed, 0 when the plan doesn't reach the event.
-	SameS     int         `json:"same_s"`
-	PlanS     int         `json:"plan_s,omitempty"`
-	GoalS     int         `json:"goal_s,omitempty"`
-	Direction string      `json:"direction"` // up (getting faster) | flat | down
-	Points    []GoalPoint `json:"points"`
-	Legs      []TrendLeg  `json:"legs"`
-}
-
-// GoalPoint is one week on the line. Past weeks have only Past; this week has
-// all of them, so the lines join.
-type GoalPoint struct {
-	Date  string `json:"date"`
-	PastS int    `json:"past_s,omitempty"`
-	SameS int    `json:"same_s,omitempty"`
-	PlanS int    `json:"plan_s,omitempty"`
+	SameS     int        `json:"same_s"`
+	PlanS     int        `json:"plan_s,omitempty"`
+	GoalS     int        `json:"goal_s,omitempty"`
+	Direction string     `json:"direction"` // up (getting faster) | flat | down
+	Legs      []TrendLeg `json:"legs"`
 }
 
 // TrendLeg is one sport's part: its time today, on the day, and wanted, with
@@ -202,28 +190,10 @@ func goalTrend(e EventReadiness, acts []Activity, p fitnessPaths) *GoalTrend {
 	plan := func(date string) int { return total(func(s string) float64 { return p.at(p.plan, date, s) }) }
 
 	day := e.Event.Date
-	t := &GoalTrend{TodayS: e.Overall.PredictedTimeS, SameS: same(day), GoalS: e.Overall.TargetTimeS, Points: []GoalPoint{}, Legs: []TrendLeg{}}
+	t := &GoalTrend{TodayS: e.Overall.PredictedTimeS, SameS: same(day), GoalS: e.Overall.TargetTimeS, Legs: []TrendLeg{}}
 	planned := p.planEnds != "" && day <= p.planEnds
 	if planned {
 		t.PlanS = plan(day)
-	}
-	for w := -trendPast; w < 0; w++ {
-		if date := addDays(p.today, 7*w); p.past[date] != nil {
-			t.Points = append(t.Points, GoalPoint{Date: date, PastS: past(date)})
-		}
-	}
-	for date := p.today; ; date = min(addDays(date, 7), day) {
-		pt := GoalPoint{Date: date, SameS: same(date)}
-		if date == p.today {
-			pt.PastS = t.TodayS
-		}
-		if planned {
-			pt.PlanS = plan(date)
-		}
-		t.Points = append(t.Points, pt)
-		if date >= day {
-			break
-		}
 	}
 	for _, d := range e.Disciplines {
 		path := p.same
@@ -246,9 +216,17 @@ func goalTrend(e EventReadiness, acts []Activity, p fitnessPaths) *GoalTrend {
 	return t
 }
 
-// trendGap says where a timed goal is heading, in place of where it is today.
+// estimate is the projected finish time, kept to a line: it says what these
+// hours usually do, not what this athlete will.
+func (t GoalTrend) estimate() string {
+	if t.PlanS == 0 {
+		return fmt.Sprintf("Rough finish time if you train as you have been: %s.", aboutTime(t.SameS))
+	}
+	return fmt.Sprintf("Rough finish time: %s if you follow the plan, %s if you train as you have been.", aboutTime(t.PlanS), aboutTime(t.SameS))
+}
+
+// trendGap judges a timed goal with no tests to go by from its training.
 func (n *GoalNote) trendGap(e EventReadiness, t *GoalTrend) {
-	n.Trend = t
 	near := e.DaysOut <= goalGapSoon
 	there := func(s int) bool { return float64(s) <= float64(t.GoalS)*(1+closeEnough) }
 	best := t.SameS

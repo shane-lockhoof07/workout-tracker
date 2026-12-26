@@ -130,6 +130,10 @@ type GoalNote struct {
 	Help string `json:"help,omitempty"`
 	// Trend is where a timed goal is heading; nil for the others.
 	Trend *GoalTrend `json:"trend,omitempty"`
+	// Tests is each sport's test results against what the goal needs.
+	Tests []GoalTest `json:"tests,omitempty"`
+	// Estimate is the projected finish time in a line.
+	Estimate string `json:"estimate,omitempty"`
 }
 
 // lateWeeks is how many weeks the training now is averaged over.
@@ -451,7 +455,7 @@ func dashboardLoad(latest map[string]LoadPoint, easyWeek bool) DashboardLoad {
 
 // goalNotes says where each event is heading: a projected finish time, lifts
 // on the day, or for an event with neither how much of the training is there.
-func goalNotes(events []EventReadiness, sessions []PlannedSession, acts []Activity, paths fitnessPaths, today string) []GoalNote {
+func goalNotes(events []EventReadiness, sessions []PlannedSession, acts []Activity, paths fitnessPaths, known testRecord, today string) []GoalNote {
 	out := []GoalNote{}
 	for _, e := range events {
 		if e.Insufficient {
@@ -463,7 +467,12 @@ func goalNotes(events []EventReadiness, sessions []PlannedSession, acts []Activi
 		case len(e.Lifts) > 0:
 			n.liftGap(e)
 		case o.PredictedTimeS > 0 && goalTrend(e, acts, paths) != nil:
-			n.trendGap(e, goalTrend(e, acts, paths))
+			n.Trend = goalTrend(e, acts, paths)
+			if n.testGap(e, goalTests(e, known, today)) {
+				n.Estimate = n.Trend.estimate()
+			} else {
+				n.trendGap(e, n.Trend)
+			}
 		case len(e.Event.SubEvents) == 0:
 			n.untimed(e)
 		default:

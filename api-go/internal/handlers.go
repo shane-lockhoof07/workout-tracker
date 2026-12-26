@@ -242,6 +242,8 @@ func (a *API) dashboard(w http.ResponseWriter, r *http.Request) {
 	}
 	trend := dashboardTrend(a.complianceFor(uid, trendWeeks), acts, week, now)
 	pushing := dashboardLoad(LatestLoad(load), easyWeek)
+	known := testRecord{results: a.testsLive(uid), refs: a.S.Refs(uid), experience: a.userByID(uid).Experience,
+		sessions: sessions, block: block}
 	writeJSON(w, 200, map[string]any{
 		"week":            week,
 		"trend":           trend,
@@ -249,7 +251,7 @@ func (a *API) dashboard(w http.ResponseWriter, r *http.Request) {
 		"days":            dashboardDays(sessions, acts, today, 6),
 		"plan":            dashboardPlan(block, a.liveEvents(uid), acts, trend, now),
 		"gauges":          dashboardGauges(ComputeLoadSeries(acts, now.AddDate(0, 0, -300), now), pushing, metrics, now),
-		"goal_notes":      goalNotes(readiness, sessions, acts, a.goalPaths(uid, acts, block, now), today),
+		"goal_notes":      goalNotes(readiness, sessions, acts, a.goalPaths(uid, acts, block, now), known, today),
 		"recovery":        recoveryNote(metrics, todaySessions(sessions, today), today),
 		"latest_load":     LatestLoad(load),
 		"latest_fitness":  LatestFitness(fit),

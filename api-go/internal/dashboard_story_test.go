@@ -139,7 +139,7 @@ func TestGoalsWithoutAFinishTimeAreNotAskedForOne(t *testing.T) {
 	maxes := EventReadiness{Event: Event{Kind: "strength"}, DaysOut: 60, Overall: Readiness{Trajectory: "behind"},
 		Lifts: []LiftProgress{{Lift: "Bench press", GoalKg: PoundsToKg(200), CurrentKg: PoundsToKg(180)},
 			{Lift: "Deadlift", GoalKg: PoundsToKg(300), CurrentKg: PoundsToKg(300)}}}
-	n := goalNotes([]EventReadiness{hunt, maxes}, nil, nil, fitnessPaths{}, "2026-03-13")
+	n := goalNotes([]EventReadiness{hunt, maxes}, nil, nil, fitnessPaths{}, testRecord{}, "2026-03-13")
 	if n[0].Status != "Building" || strings.Contains(n[0].Gap, "goal time") {
 		t.Errorf("%+v", n[0])
 	}

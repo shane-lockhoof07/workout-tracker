@@ -7,7 +7,7 @@ import EventCheck from '../components/EventCheck.vue'
 import InfoTip from '../components/InfoTip.vue'
 import DayStrip from '../components/DayStrip.vue'
 import PlanTimeline from '../components/PlanTimeline.vue'
-import GoalTrend from '../components/GoalTrend.vue'
+import GoalTests from '../components/GoalTests.vue'
 import GaugeRow from '../components/GaugeRow.vue'
 import TrainingNumbers from '../components/TrainingNumbers.vue'
 
@@ -212,19 +212,17 @@ const setupNext = computed(() => {
             Events and goals
             <InfoTip title="Reading this" :width="320">
               <p>
-                <strong>The arrow</strong> is which way your finish time has
-                moved in the last 4 weeks. The label is whether that gets you
-                to your goal by the day.
+                <strong>Each sport</strong> shows your latest test result, and
+                the result your goal time needs. The dashed line is where a
+                usual rate of gain leads; it becomes your own rate as you test.
               </p>
               <p>
-                <strong>On the day</strong> is an estimate from your training
-                hours: about 7% more training for each 1% faster. Tests you
-                record sharpen it.
+                <strong>The arrow</strong> is which way your fitness for the
+                event has moved in the last 4 weeks.
               </p>
               <p>
-                <strong>Hours a week</strong> are your average over the last 6
-                weeks, and what the plan builds to in its biggest 4 weeks
-                before the event.
+                <strong>The rough finish time</strong> comes from training
+                hours alone, so read it loosely.
               </p>
             </InfoTip>
             <v-spacer />
@@ -266,7 +264,7 @@ const setupNext = computed(() => {
               <div v-if="isOpen(e.event.id)" class="pb-3">
                 <template v-if="noteFor(e.event.id)">
                   <div v-if="noteFor(e.event.id).gap" class="text-caption">{{ noteFor(e.event.id).gap }}</div>
-                  <GoalTrend v-if="noteFor(e.event.id).trend" :note="noteFor(e.event.id)" />
+                  <GoalTests v-if="noteFor(e.event.id).tests?.length" :note="noteFor(e.event.id)" />
                   <div v-if="noteFor(e.event.id).help" class="text-caption text-medium-emphasis mt-1">
                     {{ noteFor(e.event.id).help }}
                   </div>

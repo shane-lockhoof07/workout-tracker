@@ -39,10 +39,6 @@ func TestSteadyTrainingHoldsTheSameFinishTimeAndMoreTrainingImprovesIt(t *testin
 	if g.PlanS >= g.SameS-120 || g.Direction != "flat" {
 		t.Errorf("three times the training: %d s against %d s, %s", g.PlanS, g.SameS, g.Direction)
 	}
-	first, last := g.Points[0], g.Points[len(g.Points)-1]
-	if first.PastS == 0 || first.SameS != 0 || last.Date != "2026-06-05" || last.PastS != 0 || last.SameS != g.SameS || last.PlanS != g.PlanS {
-		t.Errorf("first %+v, last %+v", first, last)
-	}
 	if l := g.Legs[0]; l.NowMin != 60 || l.PlanMin != 180 {
 		t.Errorf("hours now and planned: %+v", l)
 	}
@@ -65,12 +61,7 @@ func TestATaperDoesNotReadAsGettingSlower(t *testing.T) {
 	_, acts := steadyPaths(1, "", "2026-06-05")
 	p := projectFitness(acts, plan, "2026-07-01", "2026-06-05", storyNow)
 	g := goalTrend(duathlon("2026-06-05", 7200), acts, p)
-	before := 0
-	for _, pt := range g.Points {
-		if pt.Date <= "2026-05-23" {
-			before = pt.PlanS
-		}
-	}
+	before := goalTrend(duathlon("2026-05-23", 7200), acts, p).PlanS
 	if g.PlanS > before {
 		t.Errorf("two easy weeks took the time from %d to %d s", before, g.PlanS)
 	}
@@ -80,7 +71,7 @@ func TestAGoalSaysWhereItIsHeading(t *testing.T) {
 	p, acts := steadyPaths(3, "2026-07-01", "2027-03-01")
 	note := func(date string, goal int) GoalNote {
 		return goalNotes([]EventReadiness{duathlon(date, goal)}, []PlannedSession{dashSession("2026-03-14", "bike", "planned", "Intervals", 40, true)},
-			acts, p, "2026-03-13")[0]
+			acts, p, testRecord{}, "2026-03-13")[0]
 	}
 	plan := goalTrend(duathlon("2026-05-15", 1), acts, p).PlanS
 	for _, c := range []struct {
@@ -108,7 +99,7 @@ func TestAGoalSaysWhereItIsHeading(t *testing.T) {
 	}
 	e := duathlon("2026-05-15", 7200)
 	e.Insufficient = true
-	if got := goalNotes([]EventReadiness{e}, nil, nil, p, "2026-03-13"); got == nil || len(got) != 0 {
+	if got := goalNotes([]EventReadiness{e}, nil, nil, p, testRecord{}, "2026-03-13"); got == nil || len(got) != 0 {
 		t.Errorf("explained an event with too little data: %+v", got)
 	}
 }
