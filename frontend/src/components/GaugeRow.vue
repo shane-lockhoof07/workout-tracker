@@ -5,7 +5,7 @@ defineProps({ gauge: { type: Object, required: true }, color: { type: String, de
 </script>
 
 <template>
-  <div class="gauge" tabindex="0">
+  <div class="gauge">
     <div class="d-flex align-baseline ga-2">
       <span class="text-body-2">{{ gauge.label }}</span>
       <span class="text-caption flex-grow-1 text-right" :class="`text-${color}`">{{ gauge.level }}</span>
@@ -24,19 +24,16 @@ defineProps({ gauge: { type: Object, required: true }, color: { type: String, de
       <div class="dot" :style="{ left: `${gauge.at * 100}%`, background: `rgb(var(--v-theme-${color}))` }" />
     </div>
     <div class="note">{{ gauge.note }}</div>
-    <v-tooltip activator="parent" location="top" max-width="320" open-delay="80" open-on-focus>
-      <span class="text-caption">{{ gauge.meaning }}</span>
-    </v-tooltip>
   </div>
 </template>
 
 <style scoped>
-.gauge { padding: 5px 0 9px; cursor: help; }
+.gauge { padding: 5px 0 9px; }
 .value { min-width: 48px; text-align: right; }
 .scale { position: relative; height: 6px; margin: 4px 5px 0; border-radius: 3px; background: rgba(255, 255, 255, .1); }
 .good { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: rgba(62, 207, 142, .28); }
 .middle { position: absolute; left: 50%; top: -5px; bottom: -5px; width: 2px; margin-left: -1px; background: rgba(255, 255, 255, .75); }
 .change { position: absolute; top: 1px; bottom: 1px; }
 .dot { position: absolute; top: -3px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; border: 2px solid #15181f; }
-.note { margin-top: 5px; font-size: 11px; line-height: 1.35; color: rgba(255, 255, 255, .6); }
+.note { margin-top: 5px; font-size: 12px; line-height: 1.4; color: rgba(255, 255, 255, .6); }
 </style>

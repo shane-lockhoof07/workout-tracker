@@ -100,10 +100,8 @@ func TestFitnessIsReadAgainstTheAthletesOwnSixMonths(t *testing.T) {
 	if f.At != 0.75 || f.Tone != toneGood || f.Value != "+25%" {
 		t.Errorf("%+v", f)
 	}
-	says(t, f.Level, "Rising, up 10")
-	// 40 a day is 280 a week, and an hour of easy running is 33.
-	says(t, f.Note, "8 h of easy running", "average is 7 h")
-	says(t, f.Meaning, "at 40", "average of 32")
+	says(t, f.Level, "Rising")
+	says(t, f.Note, "6-month average", "fitter than usual")
 }
 
 func TestFreshnessIsJudgedAsAShareOfFitness(t *testing.T) {
@@ -112,11 +110,11 @@ func TestFreshnessIsJudgedAsAShareOfFitness(t *testing.T) {
 		tone     string
 		level    string
 	}{
-		{40, -16, toneAct, "Very tired: ease off"},
+		{40, -16, toneAct, "Very tired"},
 		{100, -16, toneGood, "Tired from good work"},
 		{40, 0, toneGood, "Balanced"},
 		{40, 6, toneInfo, "Fresh"},
-		{40, 20, toneInfo, "Very rested: ready for more"},
+		{40, 20, toneInfo, "Very rested"},
 	} {
 		p := LoadPoint{Date: "2026-03-13", Vector: "aerobic_load", CTL: c.ctl, TSB: c.tsb}
 		if g := gauge(t, dashboardGauges([]LoadPoint{p}, DashboardLoad{}, nil, storyNow), "freshness"); g.Tone != c.tone || g.Level != c.level {

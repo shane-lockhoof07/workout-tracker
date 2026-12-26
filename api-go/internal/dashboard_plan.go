@@ -170,16 +170,8 @@ type Gauge struct {
 	At       float64 `json:"at"`
 	GoodFrom float64 `json:"good_from"`
 	GoodTo   float64 `json:"good_to"`
-	// Note says what the number is, short enough to always be on show.
+	// Note says what the number is and what this value of it means.
 	Note string `json:"note"`
-	// Meaning explains it to someone who has never met it.
-	Meaning string `json:"meaning"`
-}
-
-// easyRunHours is the weekly easy running that would hold this much fitness:
-// a load unit has no meaning of its own, and hours do.
-func easyRunHours(ctl float64) float64 {
-	return ctl * 7 / ScoreVectors("run", "easy", 60, 0, 0, 0).AerobicLoad
 }
 
 // signedPct writes a share as a change, "+8%", and no change as "0%".
@@ -216,11 +208,14 @@ const (
 	freshStale  = 0.25
 	// fitnessMoved is the change over four weeks that counts as a trend.
 	fitnessMoved = 0.05
+	// fitnessUsual is how far from the six-month average is still usual.
+	fitnessUsual = 0.10
 )
 
 // dashboardGauges reads the load model and the watch against the athlete's own
 // normal. series must reach back further than the six months it is judged on:
-// the averages start from zero and take about six weeks to mean anything.
+// the averages start from zero and take about six weeks to mean anything. Each
+// note says what the number is, then what this value of it means.
 func dashboardGauges(series []LoadPoint, load DashboardLoad, metrics []DailyMetric, now time.Time) []Gauge {
 	out := []Gauge{}
 	since, monthAgo := now.AddDate(0, 0, -180).Format("2006-01-02"), now.AddDate(0, 0, -28).Format("2006-01-02")
@@ -238,54 +233,69 @@ func dashboardGauges(series []LoadPoint, load DashboardLoad, metrics []DailyMetr
 	}
 	if usual := sum / math.Max(1, days); usual >= 1 && latest.CTL > 0 {
 		off := latest.CTL/usual - 1
-		g := Gauge{Key: "fitness", Label: "Fitness", Value: signedPct(off), At: onScale(off, -0.5, 0.5)}
-		change := latest.CTL - then.CTL
+		g := Gauge{Key: "fitness", Label: "Fitness", Value: signedPct(off), At: onScale(off, -0.5, 0.5),
+			Note: "How much training your body is used to, built over about six weeks, against your 6-month average. "}
 		switch {
-		case change > fitnessMoved*then.CTL:
-			g.Tone, g.Level = toneGood, fmt.Sprintf("Rising, up %.0f in 4 weeks", math.Max(1, change))
-		case change < -fitnessMoved*then.CTL:
-			g.Tone, g.Level = toneWatch, fmt.Sprintf("Fading, down %.0f in 4 weeks", math.Max(1, -change))
+		case latest.CTL > then.CTL*(1+fitnessMoved):
+			g.Tone, g.Level = toneGood, "Rising"
+		case latest.CTL < then.CTL*(1-fitnessMoved):
+			g.Tone, g.Level = toneWatch, "Fading"
 		default:
 			g.Tone, g.Level = toneInfo, "Holding steady"
 		}
-		g.Note = fmt.Sprintf("Against your 6-month average. You're at the level %.0f h of easy running a week would hold; your average is %.0f h.",
-			easyRunHours(latest.CTL), easyRunHours(usual))
-		g.Meaning = fmt.Sprintf("What your training of the last six weeks or so has built (CTL), compared only with yourself. "+
-			"In load points a day you are at %.0f, against an average of %.0f. An hour of easy running is 33 points.", latest.CTL, usual)
+		switch {
+		case off > fitnessUsual:
+			g.Note += "You're fitter than usual, and can take more training than you could then."
+		case off < -fitnessUsual:
+			g.Note += "You're less fit than usual, so build back up a little each week."
+		default:
+			g.Note += "You're about as fit as usual."
+		}
 		out = append(out, g)
 
 		form := latest.TSB / latest.CTL
 		f := Gauge{Key: "freshness", Label: "Freshness", Value: signedPct(form), At: onScale(form, -0.6, 0.6),
 			GoodFrom: onScale(freshTired, -0.6, 0.6), GoodTo: onScale(freshRested, -0.6, 0.6),
-			Note: "This week's tiredness against your fitness. Left is tired, right is rested.",
-			Meaning: "Your fitness minus this week's tiredness (TSB). A little below zero is normal while you are building. " +
-				"On race day you want it above zero. Well above zero for long means you are losing fitness."}
+			Note: "Your fitness minus this week's tiredness. "}
 		switch {
 		case form < freshTired:
-			f.Tone, f.Level = toneAct, "Very tired: ease off"
+			f.Tone, f.Level = toneAct, "Very tired"
+			f.Note += "You're far more tired than you're used to. Take an easy day or two."
 		case form < freshWork:
 			f.Tone, f.Level = toneGood, "Tired from good work"
+			f.Note += "This much tiredness is normal while building. Keep the easy days easy."
 		case form <= freshRested:
 			f.Tone, f.Level = toneGood, "Balanced"
+			f.Note += "The two are about even, so you can train as planned."
 		case form <= freshStale:
 			f.Tone, f.Level = toneInfo, "Fresh"
+			f.Note += "You're rested: right for race day or a hard session."
 		default:
-			f.Tone, f.Level = toneInfo, "Very rested: ready for more"
+			f.Tone, f.Level = toneInfo, "Very rested"
+			f.Note += "You've trained little lately. If that goes on, fitness fades."
 		}
 		out = append(out, f)
 	}
 
 	what := map[string]string{
-		"aerobic_load":     "All your training by time and effort.",
-		"structural_lower": "Pounding from running, rucking and leg work.",
-		"neuromuscular":    "Heavy lifting, sprints and hard intervals.",
+		"aerobic_load":     "Work for your heart and lungs, from all training.",
+		"structural_lower": "Pounding on your legs, from running, rucking and leg work.",
+		"neuromuscular":    "Strain from heavy lifting, sprints and hard intervals.",
 	}
 	for _, a := range load.Areas {
 		v := float64(a.Percent) / 100
+		reading := "That is a safe amount to keep improving on."
+		switch {
+		case v > loadHigh-1:
+			reading = "A jump this big makes injury likelier, so ease off."
+		case v > loadRaised-1:
+			reading = "That is fine for a week or two, but don't add more on top."
+		case v < loadLight-1:
+			reading = "That is a light week: fine for a rest, but it won't build much."
+		}
 		out = append(out, Gauge{Key: a.Vector, Label: a.Name, Value: signedPct(v), Level: a.Level, Tone: a.Tone,
 			At: onScale(v, -0.6, 0.6), GoodFrom: onScale(loadLight-1, -0.6, 0.6), GoodTo: onScale(loadRaised-1, -0.6, 0.6),
-			Note:    "Last 7 days against your 4-week average. " + what[a.Vector],
-			Meaning: "Your last 7 days against your 4-week average (ACWR). Injuries get likelier above +30%."})
+			Note: what[a.Vector] + " Your last 7 days against your 4-week average. " + reading})
 	}
 
 	rec := recoveryFrom(metrics)
@@ -293,25 +303,33 @@ func dashboardGauges(series []LoadPoint, load DashboardLoad, metrics []DailyMetr
 		off := rec.HRV7d/rec.HRVBaseline - 1
 		g := Gauge{Key: "hrv", Label: "Recovery (HRV)", Value: signedPct(off), At: onScale(off, -0.3, 0.3),
 			GoodFrom: onScale(-hrvDropShare, -0.3, 0.3), GoodTo: 1, Tone: toneGood, Level: "Normal for you",
-			Note: fmt.Sprintf("%.0f ms over the last 7 nights; you average %.0f.", rec.HRV7d, rec.HRVBaseline),
-			Meaning: fmt.Sprintf("How recovered your body is, from your heartbeat overnight, averaged over 7 days. Only your own normal matters, "+
-				"and yours is about %.0f. A week well below it means tiredness, illness or stress.", rec.HRVBaseline)}
-		if off < -hrvDropShare {
+			Note: fmt.Sprintf("How much your heartbeat varies overnight; it drops when you're tired, ill or stressed. %.0f ms this week, usually %.0f. ",
+				rec.HRV7d, rec.HRVBaseline)}
+		switch {
+		case off < -hrvDropShare:
 			g.Tone, g.Level = toneAct, "Below your normal"
-		} else if off > hrvDropShare {
+			g.Note += "That is low enough to matter: go easier until it comes back."
+		case off > hrvDropShare:
 			g.Level = "Better than your normal"
+			g.Note += "Your body is recovering well."
+		default:
+			g.Note += "That is within your normal ups and downs."
 		}
 		out = append(out, g)
 	}
 	if usual, nights := usualSleep(metrics); nights >= hrvMinDays && rec.Sleep7d > 0 {
 		g := Gauge{Key: "sleep", Label: "Sleep", Value: signedMin(rec.Sleep7d - usual), At: onScale(rec.Sleep7d-usual, -2.5, 2.5),
 			GoodFrom: onScale(math.Max(7, usual-shorterSleep7d)-usual, -2.5, 2.5), GoodTo: 1, Tone: toneGood, Level: "Enough",
-			Note:    fmt.Sprintf("%.1f h a night over the last 7; you average %.1f h.", rec.Sleep7d, usual),
-			Meaning: fmt.Sprintf("Your nightly average over 7 days. You usually get %.1f h. Under 7, extra training costs more than it builds.", usual)}
-		if rec.Sleep7d < usual-shorterSleep7d {
-			g.Tone, g.Level = toneAct, "Less than you usually get"
-		} else if rec.Sleep7d < 7 {
+			Note: fmt.Sprintf("When your body rebuilds. %.1f h a night this week, usually %.1f. ", rec.Sleep7d, usual)}
+		switch {
+		case rec.Sleep7d < usual-shorterSleep7d:
+			g.Tone, g.Level = toneAct, "Less than usual"
+			g.Note += "You're short, so hard sessions will feel harder and do less."
+		case rec.Sleep7d < 7:
 			g.Tone, g.Level = toneWatch, "A bit short"
+			g.Note += "Under 7 hours, extra training costs more than it builds."
+		default:
+			g.Note += "That is enough to recover from your training."
 		}
 		out = append(out, g)
 	}

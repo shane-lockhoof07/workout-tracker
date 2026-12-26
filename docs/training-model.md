@@ -360,16 +360,21 @@ The cut-offs are judgement, not measurements:
   it is known, and the block's hours otherwise.
 - **Your body** shows each number as its distance from your own average, which
   is always the middle of the bar. Fitness (CTL, aerobic) is against its average
-  over the last 6 months, and 5% in 4 weeks counts as a trend. It is also said as the weekly hours of easy running that would hold it
-  (33 load units an hour). Freshness is TSB as a share of CTL: under -30% is very tired, -30% to
+  over the last 6 months, and 5% in 4 weeks counts as a trend. Freshness is TSB as a share of CTL: under -30% is very tired, -30% to
   -10% is tired from good work, up to +5% balanced, over +25% very rested.
   HRV and sleep are 7-day averages against your own normal; sleep under 7 h is
   short for anyone.
-- **Goals:** the ring is the readiness score. The sport bars are
-  hours a week: your average over 6 weeks against what the distance asks for
-  (`legWeekMin`), scaled by the goal time (`target_demand`). They leave out that
-  one sport also builds another, which the score counts. The label is today's predicted result against the goal, which is a different
-  question. More than 12 weeks out a gap is work still to do, not a warning.
+- **Goals** say where you are heading (`dashboard_goals.go`), not what you would
+  do today. Fitness per sport is carried on to the day twice: with the training
+  of the last 6 weeks kept up, and with the plan's weekly hours split by sport
+  as the season outline splits them. It becomes a finish time by the same rule
+  that turns a goal into training, 7% more training for 1% faster, starting from
+  today's prediction. Fitness is held for 21 days so that a taper doesn't read as
+  getting slower, and the plan's last four weeks are carried on for up to 8 more.
+  Within 1% of the goal is on track. Falling short is only a warning within 12
+  weeks. All of these are judgement, and the plan line assumes every session is
+  done. No sport is projected to improve by more than 6%. Hours a week are
+  the average over 6 weeks, and the plan's best 4 weeks before the event.
 - **Recovery** is one line on today's card. One night counts as poor under 6 h
   or 1.5 h below usual, or with HRV 15% below usual; a week does at 45 min or
   10% below.

@@ -249,7 +249,7 @@ func (a *API) dashboard(w http.ResponseWriter, r *http.Request) {
 		"days":            dashboardDays(sessions, acts, today, 6),
 		"plan":            dashboardPlan(block, a.liveEvents(uid), acts, trend, now),
 		"gauges":          dashboardGauges(ComputeLoadSeries(acts, now.AddDate(0, 0, -300), now), pushing, metrics, now),
-		"goal_notes":      goalNotes(readiness, sessions, acts, today),
+		"goal_notes":      goalNotes(readiness, sessions, acts, a.goalPaths(uid, acts, block, now), today),
 		"recovery":        recoveryNote(metrics, todaySessions(sessions, today), today),
 		"latest_load":     LatestLoad(load),
 		"latest_fitness":  LatestFitness(fit),

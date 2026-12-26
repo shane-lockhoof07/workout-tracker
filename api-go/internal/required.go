@@ -56,8 +56,14 @@ func legWeekMin(leg SubEvent, legs int) float64 {
 // event's distance asks, before any target. Every leg's training counts
 // towards the others the way the athlete's own does.
 func requiredFitness(ev Event) map[string]float64 {
+	return weekFitness(eventWeekMin(ev))
+}
+
+// weekFitness is the fitness, per discipline, that training these minutes a
+// sport every week would hold.
+func weekFitness(week map[string]float64) map[string]float64 {
 	out := map[string]float64{}
-	for sport, minutes := range eventWeekMin(ev) {
+	for sport, minutes := range week {
 		// Endurance weeks are mostly easy with a fifth hard; lifting is moderate.
 		mix := map[string]float64{"easy": 0.8, "hard": 0.2}
 		if sport == "strength" {

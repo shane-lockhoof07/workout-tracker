@@ -128,54 +128,22 @@ type GoalNote struct {
 	// Gap explains the status, and Help says what to do.
 	Gap  string `json:"gap,omitempty"`
 	Help string `json:"help,omitempty"`
-	// Hours is the training each sport gets a week now, and what the goal needs.
-	Hours []SportNeed `json:"hours"`
+	// Trend is where a timed goal is heading; nil for the others.
+	Trend *GoalTrend `json:"trend,omitempty"`
 }
 
-// SportNeed is a sport's weekly minutes: the average now, and what the event's
-// distance and goal time ask for. DistanceMin is what the distance alone does.
-type SportNeed struct {
-	Sport       string `json:"sport"`
-	NowMin      int    `json:"now_min"`
-	NeedMin     int    `json:"need_min"`
-	DistanceMin int    `json:"distance_min"`
-}
+// lateWeeks is how many weeks the training now is averaged over.
+const lateWeeks = 6
 
-// needWeeks is how many weeks the training now is averaged over.
-const needWeeks = 6
-
-// sportNeeds sets the hours an athlete really trains beside the hours the
-// readiness model asks for. Unlike the fitness ratio it can be checked against
-// the calendar; what it leaves out is that one sport also builds others.
-func sportNeeds(e EventReadiness, acts []Activity, today string) []SportNeed {
-	out := []SportNeed{}
-	if len(e.Lifts) > 0 {
-		return out
-	}
-	demand := map[string]float64{}
-	for _, d := range e.Disciplines {
-		demand[d.Discipline] = d.TargetDemand
-	}
-	week := eventWeekMin(e.Event)
-	for _, sport := range Disciplines {
-		if week[sport] <= 0 {
-			continue
+// usualMinutes is what a sport has had a week lately.
+func usualMinutes(acts []Activity, sport, today string) int {
+	sum := 0
+	for _, a := range acts {
+		if d := LocalDate(a.StartTime); d > addDays(today, -7*lateWeeks) && d <= today && a.Sport == sport {
+			sum += a.DurationS
 		}
-		n := SportNeed{Sport: sport, DistanceMin: int(math.Round(week[sport]))}
-		n.NeedMin = n.DistanceMin
-		if demand[sport] > 0 {
-			n.NeedMin = int(math.Round(week[sport] * demand[sport]))
-		}
-		for _, a := range acts {
-			d := LocalDate(a.StartTime)
-			if d > addDays(today, -7*needWeeks) && d <= today && (a.Sport == sport || sport == "ruck" && a.Sport == "hike") {
-				n.NowMin += a.DurationS
-			}
-		}
-		n.NowMin = int(math.Round(float64(n.NowMin) / 60 / needWeeks))
-		out = append(out, n)
 	}
-	return out
+	return int(math.Round(float64(sum) / 60 / lateWeeks))
 }
 
 const (
@@ -474,32 +442,26 @@ func dashboardLoad(latest map[string]LoadPoint, easyWeek bool) DashboardLoad {
 	return d
 }
 
-// goalNotes explains each event's readiness. The score is how much of the
-// training is in place; the status compares today's predicted result with the
-// goal. They are different questions, and a page that showed both without
-// saying so looked as if it contradicted itself.
-func goalNotes(events []EventReadiness, sessions []PlannedSession, acts []Activity, today string) []GoalNote {
+// goalNotes says where each event is heading: a projected finish time, lifts
+// on the day, or for an event with neither how much of the training is there.
+func goalNotes(events []EventReadiness, sessions []PlannedSession, acts []Activity, paths fitnessPaths, today string) []GoalNote {
 	out := []GoalNote{}
 	for _, e := range events {
 		if e.Insufficient {
 			continue
 		}
-		n := GoalNote{EventID: e.Event.ID, Hours: sportNeeds(e, acts, today)}
+		n := GoalNote{EventID: e.Event.ID}
 		o := e.Overall
 		switch {
 		case len(e.Lifts) > 0:
 			n.liftGap(e)
-		case o.TargetTimeS > 0 && o.PredictedTimeS > 0:
-			n.timeGap(e)
+		case o.PredictedTimeS > 0 && goalTrend(e, acts, paths) != nil:
+			n.trendGap(e, goalTrend(e, acts, paths))
 		case len(e.Event.SubEvents) == 0:
 			n.untimed(e)
 		default:
 			n.Tone, n.Status = toneInfo, "No goal time"
 			n.Gap = "Set a goal time to see how far off you are."
-			if o.PredictedTimeS > 0 {
-				n.Status = "About " + aboutTime(o.PredictedTimeS)
-				n.Gap = "That is what you'd do today. " + n.Gap
-			}
 		}
 		if len(e.Lifts) == 0 {
 			n.Help = leverHelp(e, sessions, today)
@@ -523,50 +485,28 @@ func (n *GoalNote) untimed(e EventReadiness) {
 	}
 }
 
-func (n *GoalNote) timeGap(e EventReadiness) {
-	o := e.Overall
-	gap := o.PredictedTimeS - o.TargetTimeS
-	n.Gap = fmt.Sprintf("If you raced today: about %s. Goal: %s.", aboutTime(o.PredictedTimeS), FormatDuration(o.TargetTimeS))
-	if gap <= 0 {
-		n.Tone, n.Status = toneGood, "At goal pace"
-		return
-	}
-	n.Status = gapText(gap) + " to find"
-	n.Tone = gapTone(o.Trajectory, e.DaysOut)
-	type leg struct {
-		sport string
-		gap   int
-	}
-	var legs []leg
-	for _, d := range e.Disciplines {
-		if g := d.PredictedTimeS - d.TargetTimeS; len(e.Disciplines) > 1 && d.TargetTimeS > 0 && d.PredictedTimeS > 0 && g >= 30 {
-			legs = append(legs, leg{d.Discipline, g})
-		}
-	}
-	sort.SliceStable(legs, func(i, j int) bool { return legs[i].gap > legs[j].gap })
-	var parts []string
-	for _, l := range legs {
-		parts = append(parts, fmt.Sprintf("%s %s", l.sport, gapText(l.gap)))
-	}
-	if len(parts) > 0 {
-		n.Gap += " The gap: " + strings.Join(parts, ", ") + "."
-	}
-}
-
 func (n *GoalNote) liftGap(e EventReadiness) {
 	var short, untested []string
+	below := 0 // lifts projected to miss their goal
 	for _, l := range e.Lifts {
 		switch now, goal := lb(l.CurrentKg), lb(l.GoalKg); {
 		case l.CurrentKg <= 0:
 			untested = append(untested, strings.ToLower(l.Lift))
 		case now < goal:
-			short = append(short, fmt.Sprintf("%s %d of %d lb", strings.ToLower(l.Lift), now, goal))
+			text := fmt.Sprintf("%s %d of %d lb", strings.ToLower(l.Lift), max(now, lb(l.ProjectedKg)), goal)
+			short = append(short, text)
+			if lb(l.ProjectedKg) < goal {
+				below++
+			}
 		}
 	}
 	switch {
 	case len(short) > 0:
-		n.Tone, n.Status = gapTone(e.Overall.Trajectory, e.DaysOut), plural(len(short), "lift")+" to go"
-		n.Gap = "Your maxes now: " + strings.Join(short, ", ") + "."
+		n.Tone, n.Status = toneGood, "On track"
+		if below > 0 {
+			n.Tone, n.Status = gapTone(e.Overall.Trajectory, e.DaysOut), plural(below, "lift")+" short"
+		}
+		n.Gap = "At a usual rate of gain you're heading for: " + strings.Join(short, ", ") + "."
 	case len(untested) == len(e.Lifts):
 		n.Tone, n.Status = toneInfo, "Not tested yet"
 	default:

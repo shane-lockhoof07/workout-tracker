@@ -7,6 +7,7 @@ import EventCheck from '../components/EventCheck.vue'
 import InfoTip from '../components/InfoTip.vue'
 import DayStrip from '../components/DayStrip.vue'
 import PlanTimeline from '../components/PlanTimeline.vue'
+import GoalTrend from '../components/GoalTrend.vue'
 import GaugeRow from '../components/GaugeRow.vue'
 import TrainingNumbers from '../components/TrainingNumbers.vue'
 
@@ -57,6 +58,7 @@ const openByDefault = computed(() => new Set([events.value[0]?.event.id,
 const isOpen = (id) => toggled.value[id] ?? openByDefault.value.has(id)
 
 const PHASE_NAMES = { base: 'Base', build: 'Build', peak: 'Peak', taper: 'Taper', recovery: 'Recovery' }
+const DIRECTIONS = { up: 'mdi-trending-up', flat: 'mdi-trending-neutral', down: 'mdi-trending-down' }
 const hours = (m) => (m / 60).toFixed(1).replace(/\.0$/, '')
 const phaseName = (p) => PHASE_NAMES[p] || p
 
@@ -210,23 +212,19 @@ const setupNext = computed(() => {
             Events and goals
             <InfoTip title="Reading this" :width="320">
               <p>
-                <strong>The ring</strong> is a readiness score out of 100. It
-                mixes how much of the needed fitness you have, how much of
-                your training is in the event's sports, whether your trend
-                gets there in time, and how rested you should be on the day.
+                <strong>The arrow</strong> is which way your finish time has
+                moved in the last 4 weeks. The label is whether that gets you
+                to your goal by the day.
               </p>
               <p>
-                <strong>The sport bars</strong> are hours a week. "1 of 2.5 h"
-                means you have averaged 1 hour of it a week over the last 6
-                weeks, and someone ready for this distance and goal time
-                trains it about 2.5. A faster goal asks for more hours. You
-                don't need them today: the plan builds towards the event.
+                <strong>On the day</strong> is an estimate from your training
+                hours: about 7% more training for each 1% faster. Tests you
+                record sharpen it.
               </p>
               <p>
-                <strong>The label</strong> is how far today's you is from the
-                goal. It is not a verdict on the plan: there is still training
-                to come before the day. It turns amber or red when the event is
-                within 12 weeks and the gap is still large.
+                <strong>Hours a week</strong> are your average over the last 6
+                weeks, and what the plan builds to in its biggest 4 weeks
+                before the event.
               </p>
             </InfoTip>
             <v-spacer />
@@ -246,14 +244,12 @@ const setupNext = computed(() => {
                 type="button" class="d-flex align-center ga-3 head" :aria-expanded="isOpen(e.event.id)"
                 @click="toggled[e.event.id] = !isOpen(e.event.id)"
               >
-                <v-progress-circular
-                  :model-value="e.insufficient_data ? 0 : e.overall.readiness"
-                  size="38" width="4" class="flex-shrink-0"
+                <!-- Which way it is moving; the colour is whether that is enough. -->
+                <v-icon
+                  size="24" class="flex-shrink-0"
+                  :icon="DIRECTIONS[noteFor(e.event.id)?.trend?.direction] || 'mdi-flag-variant-outline'"
                   :color="noteFor(e.event.id) ? tone(noteFor(e.event.id).tone).color : 'secondary'"
-                >
-                  <v-icon v-if="e.insufficient_data" icon="mdi-help" size="14" color="secondary" />
-                  <span v-else class="text-caption mono">{{ e.overall.readiness }}</span>
-                </v-progress-circular>
+                />
                 <span class="flex-grow-1" style="min-width: 0">
                   <span class="d-block text-body-2 font-weight-medium truncate">{{ e.event.name }}</span>
                   <span class="d-block text-caption text-medium-emphasis">
@@ -270,21 +266,7 @@ const setupNext = computed(() => {
               <div v-if="isOpen(e.event.id)" class="pb-3">
                 <template v-if="noteFor(e.event.id)">
                   <div v-if="noteFor(e.event.id).gap" class="text-caption">{{ noteFor(e.event.id).gap }}</div>
-                  <template v-if="noteFor(e.event.id).hours.length">
-                    <div class="text-caption text-medium-emphasis mt-2">
-                      Hours you train a week now, and what {{ e.overall.target_time_s ? 'this goal' : 'the event' }} needs:
-                    </div>
-                    <div v-for="x in noteFor(e.event.id).hours" :key="x.sport" class="d-flex align-center ga-2 mt-1">
-                      <v-icon :icon="sport(x.sport).icon" :color="sport(x.sport).color" size="14" />
-                      <span class="text-caption flex-shrink-0" style="width: 52px">{{ sport(x.sport).label }}</span>
-                      <v-progress-linear
-                        :model-value="(x.now_min / x.need_min) * 100" :color="sport(x.sport).color" height="6" rounded
-                      />
-                      <span class="text-caption text-no-wrap flex-shrink-0 text-right" style="width: 82px">
-                        {{ hours(x.now_min) }} of {{ hours(x.need_min) }} h
-                      </span>
-                    </div>
-                  </template>
+                  <GoalTrend v-if="noteFor(e.event.id).trend" :note="noteFor(e.event.id)" />
                   <div v-if="noteFor(e.event.id).help" class="text-caption text-medium-emphasis mt-1">
                     {{ noteFor(e.event.id).help }}
                   </div>
