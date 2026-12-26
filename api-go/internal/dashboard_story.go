@@ -43,6 +43,49 @@ type DashboardWeek struct {
 	LeftMin     int `json:"left_min"`
 	KeyDone     int `json:"key_done"`
 	KeySessions int `json:"key_sessions"`
+	// Sports is the time trained and planned in each, the most planned first.
+	Sports []SportTime `json:"sports"`
+}
+
+// SportTime is one sport's share of the week.
+type SportTime struct {
+	Sport      string `json:"sport"`
+	DoneMin    int    `json:"done_min"`
+	PlannedMin int    `json:"planned_min"`
+}
+
+// sportTimes splits a week's training and plan by sport.
+func sportTimes(week []PlannedSession, acts []Activity, from, to string) []SportTime {
+	by := map[string]*SportTime{}
+	at := func(sport string) *SportTime {
+		if by[sport] == nil {
+			by[sport] = &SportTime{Sport: sport}
+		}
+		return by[sport]
+	}
+	for _, s := range week {
+		at(s.Sport).PlannedMin += s.DurationMin
+	}
+	for _, a := range acts {
+		if d := LocalDate(a.StartTime); d >= from && d <= to && a.Sport != sportWalk {
+			at(a.Sport).DoneMin += a.DurationS / 60
+		}
+	}
+	out := []SportTime{}
+	for _, t := range by {
+		out = append(out, *t)
+	}
+	sort.Slice(out, func(i, j int) bool {
+		a, b := out[i], out[j]
+		if a.PlannedMin != b.PlannedMin {
+			return a.PlannedMin > b.PlannedMin
+		}
+		if a.DoneMin != b.DoneMin {
+			return a.DoneMin > b.DoneMin
+		}
+		return a.Sport < b.Sport
+	})
+	return out
 }
 
 // WeekBar is one week of the planned-against-done chart.
@@ -191,9 +234,11 @@ func dashboardWeek(sessions []PlannedSession, acts []Activity, now time.Time) Da
 	ws, we := WeekBounds(now)
 	from, to, today := ws.Format("2006-01-02"), we.Format("2006-01-02"), now.Format("2006-01-02")
 	w := DashboardWeek{DoneMin: trainedMinutes(acts, from, to)}
+	plan := weekOnly(sessions, from, to)
+	w.Sports = sportTimes(plan, acts, from, to)
 	var next *PlannedSession // the key session still to come, else the first
 	var missed []string
-	for _, s := range weekOnly(sessions, from, to) {
+	for _, s := range plan {
 		w.Planned++
 		w.PlannedMin += s.DurationMin
 		if s.Key {
@@ -534,11 +579,21 @@ func leverHelp(e EventReadiness, sessions []PlannedSession, today string) string
 	if len(e.Disciplines) < 2 {
 		text = name + " is what this comes down to"
 	}
+	weakest := true
+	var own Readiness
 	for _, d := range e.Disciplines {
-		if d.Discipline != sport {
-			continue
+		if d.Discipline == sport {
+			own = d
 		}
-		switch d.Limiter {
+	}
+	for _, d := range e.Disciplines {
+		weakest = weakest && d.Score >= own.Score
+	}
+	if !weakest {
+		// Not the least trained, so say why it still comes first.
+		text += ": it takes up most of the race, so gains there save the most time"
+	} else {
+		switch own.Limiter {
 		case "fitness":
 			text += ": you haven't built enough of it yet"
 		case "specificity":
@@ -573,17 +628,10 @@ func whenOrDate(date, today string) string {
 // are only worth a line next to the training they affect.
 func recoveryNote(metrics []DailyMetric, todays []PlannedSession, today string) *Takeaway {
 	rec := recoveryFrom(metrics)
-	slept, nights := 0.0, 0
-	for _, m := range metrics[max(0, len(metrics)-60):] {
-		if m.SleepH > 0 {
-			slept += m.SleepH
-			nights++
-		}
-	}
-	if len(metrics) == 0 || nights < hrvMinDays {
+	usual, nights := usualSleep(metrics)
+	if nights < hrvMinDays {
 		return nil
 	}
-	usual := slept / float64(nights)
 	last := metrics[len(metrics)-1]
 	if last.Date != today {
 		last = DailyMetric{}

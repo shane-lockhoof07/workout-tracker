@@ -234,16 +234,21 @@ func (a *API) dashboard(w http.ResponseWriter, r *http.Request) {
 	}
 	readiness := readinessOrEmpty(a.readinessFor(uid))
 	week := dashboardWeek(sessions, acts, now)
-	easyWeek := false
-	if b := a.activeBlock(uid); b != nil {
-		if bw := b.CurrentWeek(today); bw != nil {
+	easyWeek, block := false, a.activeBlock(uid)
+	if block != nil {
+		if bw := block.CurrentWeek(today); bw != nil {
 			easyWeek = bw.Recovery || bw.Phase == PhaseTaper
 		}
 	}
+	trend := dashboardTrend(a.complianceFor(uid, trendWeeks), acts, week, now)
+	pushing := dashboardLoad(LatestLoad(load), easyWeek)
 	writeJSON(w, 200, map[string]any{
 		"week":            week,
-		"trend":           dashboardTrend(a.complianceFor(uid, trendWeeks), acts, week, now),
-		"load":            dashboardLoad(LatestLoad(load), easyWeek),
+		"trend":           trend,
+		"load":            pushing,
+		"days":            dashboardDays(sessions, today, 6),
+		"plan":            dashboardPlan(block, a.liveEvents(uid), acts, trend, now),
+		"gauges":          dashboardGauges(ComputeLoadSeries(acts, now.AddDate(0, 0, -300), now), pushing, metrics, now),
 		"goal_notes":      goalNotes(readiness, sessions, today),
 		"recovery":        recoveryNote(metrics, todaySessions(sessions, today), today),
 		"latest_load":     LatestLoad(load),

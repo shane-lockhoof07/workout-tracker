@@ -344,8 +344,8 @@ readiness.
 
 #### On the dashboard, in words
 
-The home page leads with what the numbers mean (`dashboard_story.go`); the
-charts are one tap below. Each card has one tone, and the page colours by it.
+The home page leads with what the numbers mean (`dashboard_story.go`,
+`dashboard_plan.go`); the charts are one tap below. Each card has one tone, and the page colours by it.
 The cut-offs are judgement, not measurements:
 
 - **This week:** of the sessions due so far, 75% done is mostly on track, and
@@ -355,6 +355,15 @@ The cut-offs are judgement, not measurements:
   from too little training.
 - **How hard you're pushing:** ACWR as a percentage above or below usual. Up to
   15% over is usual, 30% over is too much, 20% under is light.
+- **The plan timeline** shows each week's planned hours by phase, with hours
+  trained over them. Weeks gone by use what was really planned that week when
+  it is known, and the block's hours otherwise.
+- **Your body** puts each number on a scale. Fitness (CTL, aerobic) runs from
+  its lowest to its highest in the last 6 months, and 5% in 4 weeks counts as a
+  trend. Freshness is TSB as a share of CTL: under -30% is very tired, -30% to
+  -10% is tired from good work, up to +5% balanced, over +25% very rested.
+  HRV and sleep are 7-day averages against your own normal; sleep under 7 h is
+  short for anyone.
 - **Goals:** the ring is the score, how much of the training is in place. The
   label is today's predicted result against the goal, which is a different
   question. More than 12 weeks out a gap is work still to do, not a warning.

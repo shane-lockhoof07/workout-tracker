@@ -1,0 +1,294 @@
+package internal
+
+import (
+	"fmt"
+	"math"
+	"time"
+)
+
+// The dashboard's longer view: the days ahead, where this week sits in the
+// whole plan, and the few body numbers worth watching, each with the range it
+// should be read against.
+
+// DashboardDay is one column of the days ahead. A day with nothing on it is
+// still a column: a rest day is part of the plan.
+type DashboardDay struct {
+	Date     string           `json:"date"`
+	Sessions []PlannedSession `json:"sessions"`
+}
+
+// dashboardDays is today, whatever its sessions' status, and the days after it
+// with what is still to do.
+func dashboardDays(sessions []PlannedSession, today string, n int) []DashboardDay {
+	out := []DashboardDay{{today, todaySessions(sessions, today)}}
+	for i := 1; i < n; i++ {
+		d := DashboardDay{addDays(today, i), []PlannedSession{}}
+		for _, s := range todaySessions(sessions, d.Date) {
+			if s.Status != "missed" {
+				d.Sessions = append(d.Sessions, s)
+			}
+		}
+		out = append(out, d)
+	}
+	return out
+}
+
+// PlanWeek is one week of the timeline.
+type PlanWeek struct {
+	WeekStart  string `json:"week_start"`
+	Phase      string `json:"phase,omitempty"` // "" before the plan began
+	Recovery   bool   `json:"recovery,omitempty"`
+	Focus      string `json:"focus,omitempty"`
+	Toward     string `json:"toward,omitempty"`
+	PlannedMin int    `json:"planned_min"`
+	DoneMin    int    `json:"done_min"`
+	Current    bool   `json:"current,omitempty"`
+}
+
+// PlanEvent is an event to mark on the timeline.
+type PlanEvent struct {
+	Name     string `json:"name"`
+	Date     string `json:"date"`
+	Priority string `json:"priority"`
+}
+
+// DashboardPlan is where the athlete is in the whole plan.
+type DashboardPlan struct {
+	Phase string `json:"phase"`
+	// PhaseWeek of PhaseWeeks is how far into this phase they are, and Week of
+	// Total how far into the plan.
+	PhaseWeek  int `json:"phase_week"`
+	PhaseWeeks int `json:"phase_weeks"`
+	Week       int `json:"week"`
+	Total      int `json:"total"`
+	// Focus is what the phase is for, and ThisWeek anything that sets this
+	// week apart from it.
+	Focus    string      `json:"focus"`
+	ThisWeek string      `json:"this_week,omitempty"`
+	Toward   string      `json:"toward,omitempty"`
+	Next     string      `json:"next,omitempty"`
+	NextFrom string      `json:"next_from,omitempty"`
+	Weeks    []PlanWeek  `json:"weeks"`
+	Events   []PlanEvent `json:"events"`
+}
+
+// phaseFocus says what each phase is for.
+var phaseFocus = map[BlockPhase]string{
+	PhaseBase:     "Build your engine. Mostly easy training, done often, so harder work later has something to stand on.",
+	PhaseBuild:    "Get race-ready. Harder sessions at the efforts your race will ask for, with easy days between.",
+	PhasePeak:     "The hardest weeks, closest to the real thing. Sleep and easy days matter most here.",
+	PhaseTaper:    "Arrive fresh. Less training, same sharpness. The fitness is already made, so don't add any.",
+	PhaseRecovery: "Absorb what you've done. Easy movement only, before the next build starts.",
+}
+
+// planHistory is how many weeks before this one the timeline shows.
+const planHistory = 6
+
+// dashboardPlan lays the active block out as a timeline, with the weeks before
+// it for scale. It is nil without a block that covers today.
+func dashboardPlan(b *TrainingBlock, events []Event, acts []Activity, trend DashboardTrend, now time.Time) *DashboardPlan {
+	if b == nil {
+		return nil
+	}
+	today := now.Format("2006-01-02")
+	at := -1
+	for i, w := range b.Weeks {
+		if d := daysBetween(w.WeekStart, today); d >= 0 && d < 7 {
+			at = i
+		}
+	}
+	if at < 0 {
+		return nil
+	}
+	cur := b.Weeks[at]
+	same := func(w BlockWeek) bool { return w.Phase == cur.Phase && w.Toward == cur.Toward }
+	first, last := at, at
+	for first > 0 && same(b.Weeks[first-1]) {
+		first--
+	}
+	for last < len(b.Weeks)-1 && same(b.Weeks[last+1]) {
+		last++
+	}
+	p := &DashboardPlan{Phase: string(cur.Phase), PhaseWeek: at - first + 1, PhaseWeeks: last - first + 1,
+		Week: at + 1, Total: len(b.Weeks), Focus: phaseFocus[cur.Phase], Toward: cur.Toward, Events: []PlanEvent{}}
+	if cur.Recovery && cur.Phase != PhaseRecovery {
+		p.ThisWeek = "This is a lighter week on purpose. Adaptation happens now."
+	}
+	if last < len(b.Weeks)-1 {
+		p.Next, p.NextFrom = string(b.Weeks[last+1].Phase), b.Weeks[last+1].WeekStart
+	}
+
+	planned := map[string]int{} // what past weeks held, where it is known
+	for _, w := range trend.Weeks {
+		planned[w.WeekStart] = w.PlannedMin
+	}
+	inBlock := map[string]BlockWeek{}
+	for _, w := range b.Weeks {
+		inBlock[w.WeekStart] = w
+	}
+	ws, _ := WeekBounds(now)
+	for i := -planHistory; i < len(b.Weeks)-at; i++ {
+		from := ws.AddDate(0, 0, 7*i).Format("2006-01-02")
+		w := PlanWeek{WeekStart: from, PlannedMin: planned[from], Current: i == 0}
+		if bw, ok := inBlock[from]; ok {
+			w.Phase, w.Recovery, w.Focus, w.Toward = string(bw.Phase), bw.Recovery, bw.Focus, bw.Toward
+			if w.PlannedMin == 0 || i > 0 {
+				w.PlannedMin = int(math.Round(bw.Hours * 60))
+			}
+		}
+		if i <= 0 {
+			w.DoneMin = trainedMinutes(acts, from, addDays(from, 6))
+		}
+		p.Weeks = append(p.Weeks, w)
+	}
+	for _, e := range events {
+		if e.Date >= today {
+			p.Events = append(p.Events, PlanEvent{e.Name, e.Date, e.Priority})
+		}
+	}
+	return p
+}
+
+// Gauge is one body number, with the range to read it against. Positions run
+// from 0 to 1 along its scale; GoodFrom to GoodTo is where to be, and both are
+// 0 on a number that has no such range.
+type Gauge struct {
+	Key      string  `json:"key"`
+	Label    string  `json:"label"`
+	Value    string  `json:"value"`
+	Level    string  `json:"level"`
+	Tone     string  `json:"tone"`
+	At       float64 `json:"at"`
+	GoodFrom float64 `json:"good_from"`
+	GoodTo   float64 `json:"good_to"`
+	// Meaning explains the number to someone who has never met it.
+	Meaning string `json:"meaning"`
+}
+
+// onScale is where v falls between lo and hi, from 0 to 1.
+func onScale(v, lo, hi float64) float64 {
+	if hi <= lo {
+		return 0.5
+	}
+	return round2(math.Max(0, math.Min(1, (v-lo)/(hi-lo))))
+}
+
+const (
+	// The bands of freshness, as a share of fitness: the load units have no
+	// meaning of their own, so -20 is a lot for one athlete and little for
+	// another.
+	freshTired  = -0.30
+	freshWork   = -0.10
+	freshRested = 0.05
+	freshStale  = 0.25
+	// fitnessMoved is the change over four weeks that counts as a trend.
+	fitnessMoved = 0.05
+)
+
+// dashboardGauges reads the load model and the watch against the athlete's own
+// normal. series must reach back further than the six months it is judged on:
+// the averages start from zero and take about six weeks to mean anything.
+func dashboardGauges(series []LoadPoint, load DashboardLoad, metrics []DailyMetric, now time.Time) []Gauge {
+	out := []Gauge{}
+	since, monthAgo := now.AddDate(0, 0, -180).Format("2006-01-02"), now.AddDate(0, 0, -28).Format("2006-01-02")
+	var latest, then LoadPoint
+	lo, hi := math.Inf(1), 0.0
+	for _, p := range series {
+		if p.Vector != "aerobic_load" || p.Date < since {
+			continue
+		}
+		lo, hi = math.Min(lo, p.CTL), math.Max(hi, p.CTL)
+		if p.Date <= monthAgo {
+			then = p
+		}
+		latest = p
+	}
+	if hi >= 1 && latest.CTL > 0 {
+		g := Gauge{Key: "fitness", Label: "Fitness", Value: fmt.Sprintf("%.0f", latest.CTL), At: onScale(latest.CTL, lo, hi)}
+		change := latest.CTL - then.CTL
+		switch {
+		case change > fitnessMoved*then.CTL:
+			g.Tone, g.Level = toneGood, fmt.Sprintf("Rising, up %.0f in 4 weeks", math.Max(1, change))
+		case change < -fitnessMoved*then.CTL:
+			g.Tone, g.Level = toneWatch, fmt.Sprintf("Fading, down %.0f in 4 weeks", math.Max(1, -change))
+		default:
+			g.Tone, g.Level = toneInfo, "Holding steady"
+		}
+		g.Meaning = fmt.Sprintf("What your training of the last six weeks or so has built (CTL). Higher is fitter, but it isn't out of 100: "+
+			"compare it only with yourself. In the last 6 months yours has been between %.0f and %.0f, and the bar runs from one to the other.", lo, hi)
+		out = append(out, g)
+
+		form := latest.TSB / latest.CTL
+		f := Gauge{Key: "freshness", Label: "Freshness", Value: fmt.Sprintf("%+.0f", latest.TSB), At: onScale(form, -0.6, 0.6),
+			GoodFrom: onScale(freshTired, -0.6, 0.6), GoodTo: onScale(freshRested, -0.6, 0.6),
+			Meaning: "Your fitness minus this week's tiredness (TSB). A little below zero is normal while you are building. " +
+				"On race day you want it above zero. Well above zero for long means you are losing fitness."}
+		switch {
+		case form < freshTired:
+			f.Tone, f.Level = toneAct, "Very tired: ease off"
+		case form < freshWork:
+			f.Tone, f.Level = toneGood, "Tired from good work"
+		case form <= freshRested:
+			f.Tone, f.Level = toneGood, "Balanced"
+		case form <= freshStale:
+			f.Tone, f.Level = toneInfo, "Fresh"
+		default:
+			f.Tone, f.Level = toneInfo, "Very rested: ready for more"
+		}
+		out = append(out, f)
+	}
+
+	what := map[string]string{
+		"aerobic_load":     "Mostly from long and steady training.",
+		"structural_lower": "The pounding from running, rucking and leg work. It is the one behind most injuries.",
+		"neuromuscular":    "From heavy lifting, sprints and hard intervals.",
+	}
+	for _, a := range load.Areas {
+		v := float64(a.Percent) / 100
+		out = append(out, Gauge{Key: a.Vector, Label: a.Name, Value: fmt.Sprintf("%+d%%", a.Percent), Level: a.Level, Tone: a.Tone,
+			At: onScale(v, -0.6, 0.6), GoodFrom: onScale(loadLight-1, -0.6, 0.6), GoodTo: onScale(loadRaised-1, -0.6, 0.6),
+			Meaning: what[a.Vector] + " Your last 7 days against your 4-week average (ACWR). Injuries get likelier above +30%."})
+	}
+
+	rec := recoveryFrom(metrics)
+	if rec.Nights >= hrvMinDays && rec.HRV7d > 0 {
+		off := rec.HRV7d/rec.HRVBaseline - 1
+		g := Gauge{Key: "hrv", Label: "Recovery (HRV)", Value: fmt.Sprintf("%.0f ms", rec.HRV7d), At: onScale(off, -0.3, 0.3),
+			GoodFrom: onScale(-hrvDropShare, -0.3, 0.3), GoodTo: 1, Tone: toneGood, Level: "Normal for you",
+			Meaning: fmt.Sprintf("How recovered your body is, from your heartbeat overnight, averaged over 7 days. Only your own normal matters, "+
+				"and yours is about %.0f. A week well below it means tiredness, illness or stress.", rec.HRVBaseline)}
+		if off < -hrvDropShare {
+			g.Tone, g.Level = toneAct, "Below your normal"
+		} else if off > hrvDropShare {
+			g.Level = "Better than your normal"
+		}
+		out = append(out, g)
+	}
+	if usual, nights := usualSleep(metrics); nights >= hrvMinDays && rec.Sleep7d > 0 {
+		g := Gauge{Key: "sleep", Label: "Sleep", Value: fmt.Sprintf("%.1f h", rec.Sleep7d), At: onScale(rec.Sleep7d, 4, 10),
+			GoodFrom: onScale(math.Max(7, usual-shorterSleep7d), 4, 10), GoodTo: 1, Tone: toneGood, Level: "Enough",
+			Meaning: fmt.Sprintf("Your nightly average over 7 days. You usually get %.1f h. Under 7, extra training costs more than it builds.", usual)}
+		if rec.Sleep7d < usual-shorterSleep7d {
+			g.Tone, g.Level = toneAct, "Less than you usually get"
+		} else if rec.Sleep7d < 7 {
+			g.Tone, g.Level = toneWatch, "A bit short"
+		}
+		out = append(out, g)
+	}
+	return out
+}
+
+// usualSleep is the average night over the last 60 days, and how many there were.
+func usualSleep(metrics []DailyMetric) (float64, int) {
+	slept, nights := 0.0, 0
+	for _, m := range metrics[max(0, len(metrics)-60):] {
+		if m.SleepH > 0 {
+			slept += m.SleepH
+			nights++
+		}
+	}
+	if nights == 0 {
+		return 0, 0
+	}
+	return slept / float64(nights), nights
+}
