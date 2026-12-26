@@ -213,7 +213,8 @@ readiness = 0.40 · fitness_ratio      // current vs required discipline fitness
    from, the distance stands alone.
 
 The predicted time never depends on the target. Its own allowance for low
-fitness uses fixed levels per kind of event (`timeFitness`).
+fitness uses fixed levels per kind of event (`timeFitness`), except that a run
+over 45 km uses what its distance asks for when that is more.
 
 A **hunt** asks for 3.5 hours of rucking and 1.5 of lifting a week, scored 70/30.
 A **strength event** is scored on its goal lifts (`goal_lifts.go`): fitness_ratio
@@ -249,6 +250,33 @@ so the exponent is fitted per-athlete when there's enough data (≥3 efforts acr
 distances) and falls back to 1.06 when there isn't. Calculators of this kind are
 [~80% accurate](https://runnersconnect.net/race-calculators/) — which is why a
 confidence interval is shown rather than a single number pretending at precision.
+
+Beyond the marathon the exponent is **1.34**. Riegel's was fitted to efforts
+under four hours, and carried on to 100 km it promised a 1:42 half marathoner
+8:51. [591 amateurs](https://doi.org/10.1371/journal.pone.0279662) who raced
+both in one year averaged 3:52 for the marathon and 12:17 for 100 km, which is
+where 1.34 comes from. It applies only to the part of the distance beyond the
+marathon (or beyond the reference run, if that was longer), so shorter
+predictions don't move, and a personal exponent doesn't replace it: trials up to
+the marathon say nothing about hour ten.
+
+For a run over 45 km:
+
+- Every 100 m of saved climb counts as another kilometre, as it does in the
+  training an event asks for. That is the ITRA's effort-kilometre;
+  [fell-race records](https://doi.org/10.1080/02640410600874906) put it nearer
+  800 m. With no climb saved, none is assumed and the note says so.
+- The range widens with distance, to 18% faster and 25% slower at 100 km. The
+  study's standard error was 14%, so 80% of runners fall within about 18%.
+- The allowance for low fitness is measured against what the distance asks for,
+  when that is more than the level used for shorter runs.
+
+What is judgement here: using one exponent from 42 to 100 km, when the study only
+measured the two ends (50 km is the least certain); the 45 km line; the extra room
+on the slow side; and keeping the same fitness allowance (18% at most) as for
+shorter races. The study's runners were average entrants on road courses with
+their own hills, so someone fully trained for 100 km may beat the prediction.
+Shorter runs still ignore climb.
 
 **Cycling:** critical-power model. Predicted sustainable power for the event
 duration from your power-duration curve, then solved against the course

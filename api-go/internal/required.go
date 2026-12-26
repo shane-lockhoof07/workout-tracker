@@ -42,8 +42,7 @@ func legWeekMin(leg SubEvent, legs int) float64 {
 	case "bike":
 		return 105 * math.Pow(leg.DistanceM/20000, 0.56)
 	case "run", "ruck", "hike":
-		// Every 100 m climbed counts as another kilometre on foot.
-		m := 130 * math.Pow((leg.DistanceM+10*leg.ElevGainM)/5000, 0.475)
+		m := 130 * math.Pow(effortM(leg)/5000, 0.475)
 		if legs > 1 {
 			m *= triathlonRunShare
 		}
@@ -51,6 +50,10 @@ func legWeekMin(leg SubEvent, legs int) float64 {
 	}
 	return 0
 }
+
+// effortM is a leg on foot as flat metres: every 100 m climbed counts as
+// another kilometre.
+func effortM(leg SubEvent) float64 { return leg.DistanceM + 10*leg.ElevGainM }
 
 // requiredFitness is the fitness, per discipline, of someone training as the
 // event's distance asks, before any target. Every leg's training counts
@@ -100,7 +103,13 @@ func targetDemand(predictedS, targetS float64) float64 {
 // timeFitness is the fitness at which an athlete races a distance as well as
 // their test results say; below it the prediction slows. It is apart from
 // requiredFitness because a predicted time must not depend on the time hoped for.
+//
+// An ultra asks for its own distance's fitness when that is more. One level for
+// every run gave a 100 km the same allowance as a 5k.
 func timeFitness(ev Event) float64 {
+	if isUltra(ev) {
+		return math.Max(45, requiredFitness(ev)["run"])
+	}
 	if f := map[string]float64{
 		"triathlon_140.6": 95, "triathlon_70.3": 72, "triathlon_olympic": 52,
 		"triathlon_sprint": 38, "hunt": 68, "run": 45,
