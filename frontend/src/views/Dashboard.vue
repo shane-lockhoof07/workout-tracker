@@ -193,7 +193,12 @@ const pinnedTrends = computed(() => {
           Nothing scheduled today — a rest day.
         </div>
         <v-row v-else dense>
-          <v-col v-for="s in d.today" :key="s.id" cols="12" md="6" lg="4">
+          <!-- As many columns as there are sessions, up to three, so one or
+               two do not leave the rest of the card empty. -->
+          <v-col
+            v-for="s in d.today" :key="s.id" cols="12"
+            :md="d.today.length > 1 ? 6 : 12" :lg="Math.max(4, 12 / d.today.length)"
+          >
             <SessionCard :session="s" expanded />
           </v-col>
         </v-row>

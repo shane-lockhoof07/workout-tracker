@@ -22,6 +22,9 @@ const canStart = computed(() => props.session.sport === 'strength' && props.sess
 const dim = computed(() => ['missed', 'completed'].includes(props.session.status))
 const vn = computed(() => venue(props.session.venue))
 const blocks = computed(() => props.session.blocks || [])
+// With planned sets the steps say the same thing again, so the card shows only
+// the sets; the workout screen and the session editor still have the text.
+const showSteps = computed(() => !blocks.value.length && desc.value.steps.length > 0)
 // Structured descriptions parse directly. Sessions written before the format
 // changed are prose, and do not regenerate on their own — split those into
 // steps for display so an old plan does not read as a wall of text beside a
@@ -126,54 +129,57 @@ const desc = computed(() => {
       prepend-icon="mdi-play" class="mt-2" @click.stop
     >Start</v-btn>
 
-    <template v-if="expanded">
-      <!-- The session as steps. A description read mid-workout on a phone
-           needs to be scannable, not a paragraph to parse. -->
-      <div v-if="desc.steps.length" class="mt-2">
-        <ul class="steps">
-          <li v-for="(st, i) in desc.steps" :key="i" class="text-caption">
-            {{ st.text }}
-            <ul v-if="st.detail.length" class="detail">
-              <li v-for="(d, j) in st.detail" :key="j" class="text-caption text-disabled">
-                {{ d }}
-              </li>
-            </ul>
-          </li>
-        </ul>
-        <p v-if="desc.note" class="text-caption text-disabled font-italic mt-1 mb-0">
-          {{ desc.note }}
-        </p>
-      </div>
-
-      <!-- The recorded activity in full, beside what was asked for. -->
-      <div v-if="actual" class="recorded mt-2 pa-2 rounded">
-        <div class="text-caption font-weight-medium mb-1">
-          Recorded: {{ actual.name }}
+    <!-- One column in a narrow card; .body below says what a wide one does. -->
+    <div v-if="expanded" class="body" :class="{ 'has-blocks': blocks.length }">
+      <div v-if="showSteps || actual" class="about">
+        <!-- The session as steps. A description read mid-workout on a phone
+             needs to be scannable, not a paragraph to parse. -->
+        <div v-if="showSteps" class="mt-2">
+          <ul class="steps">
+            <li v-for="(st, i) in desc.steps" :key="i" class="text-caption">
+              {{ st.text }}
+              <ul v-if="st.detail.length" class="detail">
+                <li v-for="(d, j) in st.detail" :key="j" class="text-caption text-disabled">
+                  {{ d }}
+                </li>
+              </ul>
+            </li>
+          </ul>
+          <p v-if="desc.note" class="text-caption text-disabled font-italic mt-1 mb-0">
+            {{ desc.note }}
+          </p>
         </div>
-        <div class="d-flex ga-3 flex-wrap text-caption text-medium-emphasis">
-          <span>
-            <span class="text-disabled">planned</span>
-            {{ mins(session.duration_min) }}
-            <template v-if="session.distance_m">· {{ distance(session.distance_m, session.sport) }}</template>
-            {{ session.intensity }}
-          </span>
-          <span>
-            <span class="text-disabled">actual</span>
-            {{ mins(Math.round(actual.duration_s / 60)) }} {{ actual.intensity }}
-          </span>
-          <span v-if="actual.distance_m">
-            {{ distance(actual.distance_m, actual.sport) }}
-          </span>
-          <span v-if="actual.avg_hr">{{ actual.avg_hr }} bpm</span>
-          <span v-if="actual.elevation_gain_m">
-            {{ elevation(actual.elevation_gain_m) }}
-          </span>
+
+        <!-- The recorded activity in full, beside what was asked for. -->
+        <div v-if="actual" class="recorded mt-2 pa-2 rounded">
+          <div class="text-caption font-weight-medium mb-1">
+            Recorded: {{ actual.name }}
+          </div>
+          <div class="d-flex ga-3 flex-wrap text-caption text-medium-emphasis">
+            <span>
+              <span class="text-disabled">planned</span>
+              {{ mins(session.duration_min) }}
+              <template v-if="session.distance_m">· {{ distance(session.distance_m, session.sport) }}</template>
+              {{ session.intensity }}
+            </span>
+            <span>
+              <span class="text-disabled">actual</span>
+              {{ mins(Math.round(actual.duration_s / 60)) }} {{ actual.intensity }}
+            </span>
+            <span v-if="actual.distance_m">
+              {{ distance(actual.distance_m, actual.sport) }}
+            </span>
+            <span v-if="actual.avg_hr">{{ actual.avg_hr }} bpm</span>
+            <span v-if="actual.elevation_gain_m">
+              {{ elevation(actual.elevation_gain_m) }}
+            </span>
+          </div>
         </div>
       </div>
       <!-- Strength structure. A superset has to read as one unit, because
            that is how it is performed — the bracket does that work. -->
-      <div v-if="blocks.length" class="mt-2">
-        <div v-for="b in blocks" :key="b.id" class="blk mb-2">
+      <div v-if="blocks.length" class="blocks mt-2">
+        <div v-for="b in blocks" :key="b.id" class="blk">
           <div class="d-flex align-center ga-1 mb-1">
             <span class="blk-label mono">{{ b.label }}</span>
             <v-chip
@@ -210,7 +216,7 @@ const desc = computed(() => {
         <v-icon icon="mdi-lightbulb-outline" size="12" color="warning" />
         <span class="text-caption ml-1">{{ session.rationale }}</span>
       </div>
-    </template>
+    </div>
   </div>
 </template>
 
@@ -235,6 +241,19 @@ const desc = computed(() => {
    to nothing when the row is full; the row wraps instead. */
 .meta :deep(.v-chip) { flex: 0 0 auto; }
 .moved-chip { opacity: 0.75; }
+.blocks { display: grid; gap: 8px; }
+/* The card's own width decides, not the screen's: the same card is a third of
+   the dashboard on a busy day and all of it when there is one session. */
+.session.expanded { container-type: inline-size; }
+@container (min-width: 600px) {
+  .body:not(.has-blocks) {
+    display: grid; column-gap: 16px; align-items: start;
+    grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  }
+  .blocks { display: flex; flex-wrap: wrap; align-items: flex-start; }
+  /* Capped, so the reps stay near the exercise they belong to. */
+  .blocks > .blk { flex: 1 1 240px; max-width: 480px; }
+}
 .blk {
   background: rgba(255, 255, 255, 0.03);
   border-radius: 5px;
