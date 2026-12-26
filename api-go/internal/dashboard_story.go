@@ -134,6 +134,8 @@ type GoalNote struct {
 	Tests []GoalTest `json:"tests,omitempty"`
 	// Estimate is the projected finish time in a line.
 	Estimate string `json:"estimate,omitempty"`
+	// Fixes are what can be done where the goal is short.
+	Fixes []GoalFix `json:"fixes,omitempty"`
 }
 
 // lateWeeks is how many weeks the training now is averaged over.
@@ -468,8 +470,13 @@ func goalNotes(events []EventReadiness, sessions []PlannedSession, acts []Activi
 			n.liftGap(e)
 		case o.PredictedTimeS > 0 && goalTrend(e, acts, paths) != nil:
 			n.Trend = goalTrend(e, acts, paths)
-			if n.testGap(e, goalTests(e, known, today)) {
-				n.Estimate = n.Trend.estimate()
+			tests := goalTests(e, known, today)
+			o := outlookFor(e, tests, known, paths)
+			n.Fixes = goalFixes(e, tests, o, known, today)
+			if n.testGap(e, tests, o) {
+				if o != nil {
+					n.Estimate = o.text()
+				}
 			} else {
 				n.trendGap(e, n.Trend)
 			}

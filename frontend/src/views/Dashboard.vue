@@ -8,6 +8,7 @@ import InfoTip from '../components/InfoTip.vue'
 import DayStrip from '../components/DayStrip.vue'
 import PlanTimeline from '../components/PlanTimeline.vue'
 import GoalTests from '../components/GoalTests.vue'
+import GoalFixes from '../components/GoalFixes.vue'
 import GaugeRow from '../components/GaugeRow.vue'
 import TrainingNumbers from '../components/TrainingNumbers.vue'
 
@@ -141,6 +142,7 @@ const setupNext = computed(() => {
           <span class="text-body-2">
             <span class="font-weight-medium mr-1">{{ d.trend.headline }}.</span>
             <span class="text-medium-emphasis">{{ d.trend.detail }}</span>
+            <router-link v-if="d.trend.tone === 'act'" to="/goals" class="text-primary ml-1">Make a smaller plan</router-link>
           </span>
         </div>
       </v-card-text>
@@ -268,6 +270,10 @@ const setupNext = computed(() => {
                   <div v-if="noteFor(e.event.id).help" class="text-caption text-medium-emphasis mt-1">
                     {{ noteFor(e.event.id).help }}
                   </div>
+                  <GoalFixes
+                    v-if="noteFor(e.event.id).fixes?.length" :fixes="noteFor(e.event.id).fixes"
+                    :event-id="e.event.id" :event-name="e.event.name" @changed="load"
+                  />
                 </template>
                 <div
                     v-for="g in goalsFor(e.event.id)" :key="'eg' + g.id"

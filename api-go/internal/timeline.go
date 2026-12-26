@@ -778,7 +778,7 @@ func (a *API) focusFor(uid int, weekStart string) (*WeekFocus, []OutlineWindow) 
 		return nil, nil
 	}
 	prefs := a.S.Preferences(uid)
-	objs := BuildObjectives(a.liveEvents(uid), a.liveGoals(uid), prefs)
+	objs := a.objectives(uid, a.readinessFor(uid))
 	if len(objs) == 0 {
 		return nil, nil
 	}

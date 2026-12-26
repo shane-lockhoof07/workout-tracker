@@ -672,6 +672,7 @@ func (a *API) PlanBlockBenchmarks(uid int, b *TrainingBlock) {
 	ws, _ := WeekBounds(now)
 	hours := TrainingBaselineHours(a.activitiesLive(uid), nil, ws, 4)
 	PlanBenchmarks(b, wantedTests(a.blockShares(uid, *b), a.S.Preferences(uid)), a.testsLive(uid), user, hours, a.benchmarkFits(uid, now), now)
+	a.planGoalTests(uid, b)
 }
 
 // refreshBlockBenchmarks fills in baselines on the active block from results

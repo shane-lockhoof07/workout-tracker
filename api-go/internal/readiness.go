@@ -262,6 +262,15 @@ func legTime(ev Event, se SubEvent, refs AthleteRefs) float64 {
 	return p
 }
 
+// enduranceCost is how much slower a race goes with this share of the fitness it
+// asks for.
+func enduranceCost(share float64) float64 {
+	if share > 0 && share < 1 {
+		return 1 + (1-share)*0.18
+	}
+	return 1
+}
+
 // ComputeReadiness scores an event and predicts finish times.
 //
 // fitness is the current per-discipline fitness; required is what the event's
@@ -364,9 +373,7 @@ func ComputeReadiness(
 		// Apply altitude and the athlete's current fitness gap: being under
 		// the required fitness costs time, roughly linearly.
 		p *= 1 + altAdj/100
-		if fr := fitness[se.Discipline] / timeFitness(ev); fr > 0 && fr < 1 {
-			p *= 1 + (1-fr)*0.18
-		}
+		p *= enduranceCost(fitness[se.Discipline] / timeFitness(ev))
 		predicted[se.Discipline] = p
 	}
 

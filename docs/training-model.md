@@ -403,7 +403,13 @@ The cut-offs are judgement, not measurements:
   last result to the need two weeks before the race. Within 1% counts as there.
   Falling short is only a warning within 12 weeks. A goal whose tests are all
   fast enough but whose finish time is not is short of endurance.
-- **The rough finish time** (`dashboard_goals.go`) carries fitness per sport on
+- **The rough finish time** of a goal with a test in every leg is each test as
+  expected on the day, slowed for the fitness the plan's hours leave missing, the
+  way today's prediction is (`outlookFor`).
+- **What you can do** (`goal_plan.go`) offers tests in the unwritten weeks of the
+  current plan, and goal times that match that finish: the same total shared out
+  by what each sport can do when that is enough, and a later one when it isn't.
+- **For a goal with a leg untested** (`dashboard_goals.go`), the finish time carries fitness per sport on
   to the day twice: with the training
   of the last 6 weeks kept up, and with the plan's weekly hours split by sport
   as the season outline splits them. It becomes a time by the same rule
@@ -427,6 +433,16 @@ and a share of each week. A
 block runs from now to the date that matters most, building toward each event
 on the way, tapering into it and recovering after. The design is in
 [multi-goal-planning.md](multi-goal-planning.md).
+
+A race's own share of the week is split between its legs by its kind
+(`eventMix`), and its goal times then move some of that (`leanMix`). A leg whose
+test is expected to fall short on the day gets 4% more weight for each 1% it is
+short, up to 60% more. A leg that is already fast enough, and has the fitness the
+distance asks for, keeps 60% of its weight. Strength and the other goals keep
+what they had. The split follows new tests, so it eases off as the gap closes; it
+applies to weeks not written yet. A new block also gets a test every 4 weeks or
+so, until 2 weeks before the race, in each sport that is short. The 4%, 60% and
+60% are judgement.
 
 ---
 

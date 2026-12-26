@@ -42,12 +42,18 @@ func TestAGoalIsJudgedByItsTests(t *testing.T) {
 		return goalNotes([]EventReadiness{e}, nil, acts, p, testRecord{results: tests, refs: AthleteRefs{WeightKg: 80}, block: b}, "2026-03-13")[0]
 	}
 
+	quick := run
+	run.Derived = map[string]float64{"threshold_pace_s_per_mi": 455}
+	if n := note(block, quick, bikeTest("2026-03-06", need*0.8)); n.Status != "On track overall" {
+		t.Errorf("a run fast enough to make up for the bike: %q", n.Status)
+	}
+
 	far := note(block, run, bikeTest("2026-03-06", need*0.8))
 	if far.Status != "Bike short" || far.Tone != toneWatch {
 		t.Errorf("a fifth short: %s, %q", far.Tone, far.Status)
 	}
 	says(t, far.Gap, "bike")
-	says(t, far.Estimate, "follow the plan")
+	says(t, far.Estimate, "Rough finish time")
 	bike := far.Tests[0]
 	if bike.Met || bike.Next == nil || bike.Next.Value <= need*0.8 || bike.Next.Value >= need || !far.Tests[1].Met {
 		t.Errorf("tests %+v", far.Tests)
@@ -66,7 +72,7 @@ func TestAGoalIsJudgedByItsTests(t *testing.T) {
 	}
 	// Fast enough, and slower on the day than the goal all the same.
 	e.Overall.TargetTimeS = 6000
-	if n := note(block, run, bikeTest("2026-03-06", need)); n.Status != "Needs endurance" {
+	if n := note(block, quick, bikeTest("2026-03-06", need)); n.Status != "Needs endurance" {
 		t.Errorf("fast but unfit: %q", n.Status)
 	}
 }

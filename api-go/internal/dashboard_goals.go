@@ -216,15 +216,6 @@ func goalTrend(e EventReadiness, acts []Activity, p fitnessPaths) *GoalTrend {
 	return t
 }
 
-// estimate is the projected finish time, kept to a line: it says what these
-// hours usually do, not what this athlete will.
-func (t GoalTrend) estimate() string {
-	if t.PlanS == 0 {
-		return fmt.Sprintf("Rough finish time if you train as you have been: %s.", aboutTime(t.SameS))
-	}
-	return fmt.Sprintf("Rough finish time: %s if you follow the plan, %s if you train as you have been.", aboutTime(t.PlanS), aboutTime(t.SameS))
-}
-
 // trendGap judges a timed goal with no tests to go by from its training.
 func (n *GoalNote) trendGap(e EventReadiness, t *GoalTrend) {
 	near := e.DaysOut <= goalGapSoon
@@ -257,7 +248,7 @@ func (n *GoalNote) trendGap(e EventReadiness, t *GoalTrend) {
 
 // goalPaths projects fitness to the last event, with the active block's hours
 // split by sport the way the season outline splits them.
-func (a *API) goalPaths(uid int, acts []Activity, block *TrainingBlock, now time.Time) fitnessPaths {
+func (a *API) goalPaths(uid int, acts []Activity, objs []Objective, block *TrainingBlock, now time.Time) fitnessPaths {
 	last := now.Format("2006-01-02")
 	var training []Activity
 	for _, x := range acts {
@@ -274,7 +265,6 @@ func (a *API) goalPaths(uid int, acts []Activity, block *TrainingBlock, now time
 		return projectFitness(acts, nil, "", last, now)
 	}
 	prefs := a.S.Preferences(uid)
-	objs := BuildObjectives(events, a.liveGoals(uid), prefs)
 	hours := map[string]float64{}
 	tail := 0.0
 	for i, w := range block.Weeks {

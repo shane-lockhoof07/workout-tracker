@@ -38,6 +38,10 @@ type GoalTest struct {
 	// Next is the date of the next planned test and the result to aim for.
 	Next *BenchmarkPoint `json:"next,omitempty"`
 	Note string          `json:"note"`
+
+	kind     TestKind
+	next     bool    // a test is planned
+	onTheDay float64 // the result expected by the day
 }
 
 // reaches says whether a result is as good as the need, near enough.
@@ -46,6 +50,15 @@ func (g GoalTest) reaches(v float64) bool {
 		return v >= g.Need.Value*(1-closeEnough)
 	}
 	return v <= g.Need.Value*(1+closeEnough)
+}
+
+// shortBy is how far, as a share, the result expected on the day falls short of
+// the need, or 0 when it gets there or there is nothing to go by.
+func (g GoalTest) shortBy() float64 {
+	if len(g.Results) == 0 || g.Met || g.reaches(g.onTheDay) {
+		return 0
+	}
+	return math.Abs(g.Need.Value-g.onTheDay) / g.onTheDay
 }
 
 // testRecord is what is known about an athlete's tests.
@@ -185,7 +198,7 @@ func goalTests(e EventReadiness, k testRecord, today string) []GoalTest {
 		point := func(date string, v float64) BenchmarkPoint {
 			return BenchmarkPoint{Date: date, Value: v, Display: benchmarkDisplay(kind, v)}
 		}
-		g := GoalTest{Sport: d.Discipline, Label: m.label, HigherIsBetter: m.higherBetter,
+		g := GoalTest{kind: kind, Sport: d.Discipline, Label: m.label, HigherIsBetter: m.higherBetter,
 			Results: []BenchmarkPoint{}, Need: point(e.Event.Date, need)}
 		for _, r := range k.results {
 			if v := r.Derived[m.metric]; r.Kind == kind && !r.Archived && v > 0 && r.Date <= today && r.Date > addDays(today, -testsBack) {
@@ -195,6 +208,7 @@ func goalTests(e EventReadiness, k testRecord, today string) []GoalTest {
 		sortPoints(g.Results)
 		g.Results = g.Results[max(0, len(g.Results)-testsShown):]
 		next, isWeek := k.nextTest(kind, today, e.Event.Date)
+		g.next = next != ""
 		when := ""
 		if next != "" {
 			day, _ := time.Parse("2006-01-02", next)
@@ -219,6 +233,7 @@ func (g *GoalTest) judge(kind TestKind, experience, next, when string, point fun
 		return
 	}
 	last := g.Results[len(g.Results)-1]
+	g.onTheDay = last.Value
 	if g.Met = g.reaches(last.Value); g.Met {
 		g.Note = "Already fast enough."
 		return
@@ -229,7 +244,7 @@ func (g *GoalTest) judge(kind TestKind, experience, next, when string, point fun
 		gain = -gain
 	}
 	likely := point(g.Need.Date, math.Round(last.Value*(1+gain)))
-	g.Likely = &likely
+	g.Likely, g.onTheDay = &likely, likely.Value
 	if g.reaches(likely.Value) {
 		g.Note = "A usual rate of gain gets you there."
 	} else {
@@ -256,7 +271,7 @@ func sortPoints(p []BenchmarkPoint) {
 
 // testGap judges a goal by its tests. It leaves the note alone, and says so,
 // when there are none to judge by.
-func (n *GoalNote) testGap(e EventReadiness, tests []GoalTest) bool {
+func (n *GoalNote) testGap(e EventReadiness, tests []GoalTest, o *outlook) bool {
 	n.Tests = tests
 	var short, coming, untested []string
 	for _, g := range tests {
@@ -271,31 +286,46 @@ func (n *GoalNote) testGap(e EventReadiness, tests []GoalTest) bool {
 			short = append(short, name)
 		}
 	}
-	if len(tests) == len(untested) {
+	goalS := goalSeconds(e)
+	if len(tests) == len(untested) || goalS <= 0 {
 		return false
 	}
-	goal := aboutTime(e.Overall.TargetTimeS)
-	reached := func(s int) bool { return s > 0 && float64(s) <= float64(n.Trend.GoalS)*(1+closeEnough) }
+	goal := aboutTime(goalS)
+	reached := func(s int) bool { return s > 0 && float64(s) <= float64(goalS)*(1+closeEnough) }
+	planned := n.Trend.PlanS > 0
+	onTheDay := n.Trend.PlanS
+	if !planned {
+		onTheDay = n.Trend.SameS
+	}
+	if o != nil {
+		onTheDay = o.total
+	}
 	switch {
+	case len(short) > 0 && o != nil && planned && reached(o.total):
+		n.Tone, n.Status = toneGood, "On track overall"
+		n.Gap = fmt.Sprintf("Your %s won't reach the split you set, but the rest makes up for it: you're heading for %s or better.", listText(short), goal)
 	case len(short) > 0:
 		n.Tone, n.Status = toneInfo, capitalise(listText(short))+" short"
 		if e.DaysOut <= goalGapSoon {
 			n.Tone = toneWatch
 		}
 		n.Gap = fmt.Sprintf("At a usual rate of gain, your %s won't be fast enough for %s.", listText(short), goal)
+		if planned && len(tests) > 1 {
+			n.Gap += " The weeks not written yet give " + map[bool]string{true: "it", false: "them"}[len(short) == 1] + " more of the time."
+		}
 	case len(untested) > 0:
 		n.Tone, n.Status = toneInfo, "Test your "+listText(untested)
 		n.Gap = fmt.Sprintf("Nothing tested so far rules out %s, but not every sport has a test.", goal)
 	case len(coming) > 0:
 		n.Tone, n.Status = toneGood, "On track"
 		n.Gap = fmt.Sprintf("You're not fast enough for %s yet, but a usual rate of gain gets your %s there.", goal, listText(coming))
-	case reached(n.Trend.TodayS) || reached(n.Trend.SameS):
+	case reached(n.Trend.TodayS):
 		n.Tone, n.Status = toneGood, "On track"
 		n.Gap = fmt.Sprintf("You're already fast enough for %s. Keep it up until the day.", goal)
 	default:
 		// The speed is there, and the training to hold it that long is not.
 		n.Tone, n.Status = toneInfo, "Needs endurance"
-		if reached(n.Trend.PlanS) {
+		if planned && reached(onTheDay) {
 			n.Tone, n.Status = toneGood, "On track with the plan"
 		} else if e.DaysOut <= goalGapSoon {
 			n.Tone = toneWatch
