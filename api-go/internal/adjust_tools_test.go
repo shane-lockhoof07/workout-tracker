@@ -2,6 +2,7 @@ package internal_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -115,6 +116,57 @@ func TestAMistakeCanBeTakenBack(t *testing.T) {
 	})
 	res := ask(t, a, "a bigger week")
 	if len(res.Understood) != 1 || !strings.Contains(res.Understood[0], "bigger") {
+		t.Errorf("%v", res.Understood)
+	}
+}
+
+func TestASessionMovedBackIsNotMoved(t *testing.T) {
+	var last internal.PlannedSession
+	num := 0
+	a, _ := toolApp(t, func(n int, heard string, _ []internal.ToolMessage) internal.ToolMessage {
+		switch n {
+		case 1:
+			return use("move_session", fmt.Sprintf(`{"session":%d,"date":"2026-12-16"}`, num))
+		case 2:
+			if !strings.Contains(heard, "Move ") {
+				t.Errorf("the first move was not made:\n%s", heard)
+			}
+			return use("move_session", fmt.Sprintf(`{"session":%d,"date":%q}`, num, last.Date))
+		case 3:
+			if strings.Contains(heard, "Changes so far") || !strings.Contains(heard, "The week would be") {
+				t.Errorf("the model was not shown the week as planned:\n%s", heard)
+			}
+		}
+		return say("It stays where it was.")
+	})
+	for _, s := range a.S.Sessions(1) { // the last day's one session has the highest number
+		if s.Status == "planned" && s.Date >= week && s.Date <= "2026-12-19" {
+			num++
+			if s.Date > last.Date {
+				last = s
+			}
+		}
+	}
+	if last.Date <= "2026-12-16" {
+		t.Fatalf("no session late in the week to move: %+v", last)
+	}
+	if res := ask(t, a, "leave it after all"); res.Adjust != nil || len(res.Understood) != 0 {
+		t.Errorf("still moves it: %v", res.Understood)
+	}
+}
+
+func TestATestAndASessionOfItsSportFitOnOneDay(t *testing.T) {
+	a, _ := toolApp(t, func(n int, _ string, _ []internal.ToolMessage) internal.ToolMessage {
+		if n == 1 {
+			return use("add_session", `{"date":"2026-12-18","sport":"bike","test":"ftp_20"}`,
+				"add_session", `{"date":"2026-12-18","sport":"bike","minutes":30}`,
+				// the ride again, longer: a correction
+				"add_session", `{"date":"2026-12-18","sport":"bike","test":"none","minutes":45}`)
+		}
+		return say("Both are in.")
+	})
+	res := ask(t, a, "an FTP test and an easy ride Friday")
+	if res.Adjust == nil || len(res.Adjust.Add) != 2 || res.Adjust.Add[0].Test != "ftp_20" || res.Adjust.Add[1].Minutes != 45 {
 		t.Errorf("%v", res.Understood)
 	}
 }

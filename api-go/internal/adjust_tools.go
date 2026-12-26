@@ -142,10 +142,13 @@ func (d *weekDraft) do(name string, raw json.RawMessage) string {
 		}
 		w.DayLimits = append(slices.DeleteFunc(w.DayLimits, func(l DayLimit) bool { return l.Date == date }), DayLimit{date, m})
 	case "move_session":
-		if d.sessions[n-1].Date == date {
+		moved := len(w.Moves)
+		w.Moves = slices.DeleteFunc(w.Moves, func(m SessionMove) bool { return m.Session == n })
+		if d.sessions[n-1].Date != date {
+			w.Moves = append(w.Moves, SessionMove{n, date})
+		} else if len(w.Moves) == moved { // otherwise it goes back to its own day
 			return fmt.Sprintf("Session %d is already on that day.", n)
 		}
-		w.Moves = append(slices.DeleteFunc(w.Moves, func(m SessionMove) bool { return m.Session == n }), SessionMove{n, date})
 	case "remove_session":
 		w.Remove = with(w.Remove, n)
 	case "leave_out_sport":
@@ -165,10 +168,18 @@ func (d *weekDraft) do(name string, raw json.RawMessage) string {
 	case "make_easy":
 		w.NoHard = true
 	case "add_session":
-		// The same session again is a correction of it, not a second one.
-		w.Add = append(slices.DeleteFunc(w.Add, func(s SessionAdd) bool { return s.Date == date && s.Sport == sport }),
-			SessionAdd{Date: date, Sport: sport, Test: a.str("test"), Miles: a.num("miles"), Minutes: int(a.num("minutes")),
-				Hard: a.yes("hard"), Indoors: a.yes("indoors"), Replaces: int(a.num("instead_of"))})
+		add := SessionAdd{Date: date, Sport: sport, Test: a.str("test"), Miles: a.num("miles"), Minutes: int(a.num("minutes")),
+			Hard: a.yes("hard"), Indoors: a.yes("indoors"), Replaces: int(a.num("instead_of"))}
+		if add.isTest() { // named as cleanAdds names them, so the same one is known again
+			add.Sport = addableTests[TestKind(add.Test)]
+		} else {
+			add.Test = "none"
+		}
+		// The same session again is a correction of it, not a second one. A test
+		// and a session of its sport are two.
+		w.Add = append(slices.DeleteFunc(w.Add, func(s SessionAdd) bool {
+			return s.Date == add.Date && s.Sport == add.Sport && s.Test == add.Test
+		}), add)
 	case "change_workout":
 		w.Workouts = with(w.Workouts, n)
 		return fmt.Sprintf("Noted: the content of session %d will change to fit their message. Its day and length stay.", n)
