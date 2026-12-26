@@ -370,6 +370,60 @@ chat, so "your swim is the constraint" can shape a requested change. How the
 weeks divide between goals is decided by the goal timeline (below), not by
 readiness.
 
+#### On the dashboard, in words
+
+The home page leads with what the numbers mean (`dashboard_story.go`,
+`dashboard_plan.go`); the charts are one tap below. Each card has one tone, and the page colours by it.
+The cut-offs are judgement, not measurements:
+
+- **This week:** of the sessions due so far, 75% done is mostly on track, and
+  under 50% is well behind. Sessions still to come don't count against it.
+- **Following the plan:** the same shares over the last four finished weeks,
+  once two had a plan. 90% of the planned time on other sessions is told apart
+  from too little training.
+- **How hard you're pushing:** ACWR as a percentage above or below usual. Up to
+  15% over is usual, 30% over is too much, 20% under is light.
+- **The plan timeline** shows each week's planned hours by phase, with hours
+  trained over them. Walks and lift-served snowboarding are not training hours. Events after its last week are listed beside it. Weeks gone by use what was really planned that week when
+  it is known, and the block's hours otherwise.
+- **Your body** shows each number as its distance from your own average, which
+  is always the middle of the bar. Fitness (CTL, aerobic) is against its average
+  over the last 6 months, and 5% in 4 weeks counts as a trend. Freshness is TSB as a share of CTL: under -30% is very tired, -30% to
+  -10% is tired from good work, up to +5% balanced, over +25% very rested.
+  HRV and sleep are 7-day averages against your own normal; sleep under 7 h is
+  short for anyone.
+- **Goals with a time** are judged by tests (`dashboard_tests.go`): FTP for the
+  bike, CSS for the swim, 30-minute threshold pace for the run. Each leg's goal
+  time is worked back, through the prediction that turns a test into a time, to
+  the result it needs with the endurance in place. A goal set only for the whole
+  race asks the same share of each leg. Where the result will likely be on the
+  day is the typical rate of gain (`benchmarkRate`, by experience, three weeks in
+  four), moved towards the athlete's own as tests at least 3 weeks apart add up,
+  and never more than 12%. The next test's target is on a straight line from the
+  last result to the need two weeks before the race. Within 1% counts as there.
+  Falling short is only a warning within 12 weeks. A goal whose tests are all
+  fast enough but whose finish time is not is short of endurance.
+- **The rough finish time** of a goal with a test in every leg is each test as
+  expected on the day, slowed for the fitness the plan's hours leave missing, the
+  way today's prediction is (`outlookFor`).
+- **What you can do** (`goal_plan.go`) offers tests in the unwritten weeks of the
+  current plan, and goal times that match that finish: the same total shared out
+  by what each sport can do when that is enough, and a later one when it isn't.
+- **For a goal with a leg untested** (`dashboard_goals.go`), the finish time carries fitness per sport on
+  to the day twice: with the training
+  of the last 6 weeks kept up, and with the plan's weekly hours split by sport
+  as the season outline splits them. It becomes a time by the same rule
+  that turns a goal into training, 7% more training for 1% faster, starting from
+  today's prediction. Fitness is held for 21 days so that a taper doesn't read as
+  getting slower, and the plan's last four weeks are carried on for up to 8 more.
+  All of this is judgement, and the plan line assumes every session is
+  done. No sport is projected to improve by more than 6%. It decides the verdict
+  only when a goal has no tests. Hours a week are
+  the average over 6 weeks, and the plan's best 4 weeks before the event.
+- **Recovery** is one line on today's card. One night counts as poor under 6 h
+  or 1.5 h below usual, or with HRV 15% below usual; a week does at 45 min or
+  10% below.
+
 ### Goal phases
 
 Goals change through the year, so the plan is driven by a **goal timeline**
@@ -379,6 +433,16 @@ and a share of each week. A
 block runs from now to the date that matters most, building toward each event
 on the way, tapering into it and recovering after. The design is in
 [multi-goal-planning.md](multi-goal-planning.md).
+
+A race's own share of the week is split between its legs by its kind
+(`eventMix`), and its goal times then move some of that (`leanMix`). A leg whose
+test is expected to fall short on the day gets 4% more weight for each 1% it is
+short, up to 60% more. A leg that is already fast enough, and has the fitness the
+distance asks for, keeps 60% of its weight. Strength and the other goals keep
+what they had. The split follows new tests, so it eases off as the gap closes; it
+applies to weeks not written yet. A new block also gets a test every 4 weeks or
+so, until 2 weeks before the race, in each sport that is short. The 4%, 60% and
+60% are judgement.
 
 ---
 

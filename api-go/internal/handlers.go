@@ -232,7 +232,26 @@ func (a *API) dashboard(w http.ResponseWriter, r *http.Request) {
 	if recent == nil {
 		recent = []DailyMetric{}
 	}
+	readiness := readinessOrEmpty(a.readinessFor(uid))
+	week := dashboardWeek(sessions, acts, now)
+	easyWeek, block := false, a.activeBlock(uid)
+	if block != nil {
+		if bw := block.CurrentWeek(today); bw != nil {
+			easyWeek = bw.Recovery || bw.Phase == PhaseTaper
+		}
+	}
+	trend := dashboardTrend(a.complianceFor(uid, trendWeeks), acts, week, now)
+	pushing := dashboardLoad(LatestLoad(load), easyWeek)
+	known := a.testRecordFor(uid)
 	writeJSON(w, 200, map[string]any{
+		"week":            week,
+		"trend":           trend,
+		"load":            pushing,
+		"days":            dashboardDays(sessions, acts, today, 6),
+		"plan":            dashboardPlan(block, a.liveEvents(uid), acts, trend, now),
+		"gauges":          dashboardGauges(ComputeLoadSeries(acts, now.AddDate(0, 0, -300), now), pushing, metrics, now),
+		"goal_notes":      goalNotes(readiness, sessions, acts, a.goalPaths(uid, acts, a.objectives(uid, readiness), block, now), known, today),
+		"recovery":        recoveryNote(metrics, todaySessions(sessions, today), today),
 		"latest_load":     LatestLoad(load),
 		"latest_fitness":  LatestFitness(fit),
 		"week_activities": len(thisWeek),
@@ -242,7 +261,7 @@ func (a *API) dashboard(w http.ResponseWriter, r *http.Request) {
 		"upcoming":        upcomingSessions(sessions, today, 5),
 		"goals":           dashboardGoals(a.liveGoals(uid)),
 		"recent_metrics":  recent,
-		"readiness":       readinessOrEmpty(a.readinessFor(uid)),
+		"readiness":       readiness,
 	})
 }
 
@@ -2528,7 +2547,7 @@ func (a *API) buildBlockFor(c Call, eventIDStr, peakStr, intent string) (Trainin
 	thisWeek, _ := WeekBounds(now)
 	events, goals := a.liveEvents(uid), a.liveGoals(uid)
 	prefs := a.S.Preferences(uid)
-	objs := BuildObjectives(events, goals, prefs)
+	objs := a.objectives(uid, a.readinessFor(uid))
 	var legs []blockLeg
 	switch eventIDStr {
 	case "none":

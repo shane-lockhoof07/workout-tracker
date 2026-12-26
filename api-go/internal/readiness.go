@@ -228,6 +228,49 @@ type AthleteRefs struct {
 	Estimated map[string]string
 }
 
+// legTime predicts one leg of an event from the reference performances alone,
+// before altitude and missing endurance.
+func legTime(ev Event, se SubEvent, refs AthleteRefs) float64 {
+	var p float64
+	switch se.Discipline {
+	case "run":
+		dist := se.DistanceM
+		if isUltra(ev) {
+			dist = effortM(se)
+		}
+		p = PredictRun(refs.RunRefDistanceM, refs.RunRefTimeS, dist, refs.RunExponent)
+		if len(ev.SubEvents) > 1 {
+			p *= runOffBikeFactor(ev.Kind)
+		}
+	case "bike":
+		// Sustainable power for the duration, as a fraction of FTP.
+		frac := 0.80
+		if ev.Kind == "triathlon_70.3" {
+			frac = 0.76
+		} else if ev.Kind == "triathlon_140.6" {
+			frac = 0.70
+		}
+		p = PredictBike(se.DistanceM, se.ElevGainM, refs.FTPWatts*frac, refs.WeightKg)
+		if p == 0 && refs.BikeSpeedMS > 0 {
+			// No FTP: ride the distance at the speed recent rides were
+			// held, a little quicker on race day.
+			p = se.DistanceM / refs.BikeSpeedMS * 0.95
+		}
+	case "swim":
+		p = PredictSwim(se.DistanceM, refs.SwimCSSPer100S, true)
+	}
+	return p
+}
+
+// enduranceCost is how much slower a race goes with this share of the fitness it
+// asks for.
+func enduranceCost(share float64) float64 {
+	if share > 0 && share < 1 {
+		return 1 + (1-share)*0.18
+	}
+	return 1
+}
+
 // ComputeReadiness scores an event and predicts finish times.
 //
 // fitness is the current per-discipline fitness; required is what the event's
@@ -325,41 +368,12 @@ func ComputeReadiness(
 	// Times first: how much a target asks for depends on how far it is from
 	// what the athlete would do today.
 	for _, se := range ev.SubEvents {
-		var p float64
-		switch se.Discipline {
-		case "run":
-			dist := se.DistanceM
-			if isUltra(ev) {
-				dist = effortM(se)
-			}
-			p = PredictRun(refs.RunRefDistanceM, refs.RunRefTimeS, dist, refs.RunExponent)
-			if len(ev.SubEvents) > 1 {
-				p *= runOffBikeFactor(ev.Kind)
-			}
-		case "bike":
-			// Sustainable power for the duration, as a fraction of FTP.
-			frac := 0.80
-			if ev.Kind == "triathlon_70.3" {
-				frac = 0.76
-			} else if ev.Kind == "triathlon_140.6" {
-				frac = 0.70
-			}
-			p = PredictBike(se.DistanceM, se.ElevGainM, refs.FTPWatts*frac, refs.WeightKg)
-			if p == 0 && refs.BikeSpeedMS > 0 {
-				// No FTP: ride the distance at the speed recent rides were
-				// held, a little quicker on race day.
-				p = se.DistanceM / refs.BikeSpeedMS * 0.95
-			}
-		case "swim":
-			p = PredictSwim(se.DistanceM, refs.SwimCSSPer100S, true)
-		}
+		p := legTime(ev, se, refs)
 
 		// Apply altitude and the athlete's current fitness gap: being under
 		// the required fitness costs time, roughly linearly.
 		p *= 1 + altAdj/100
-		if fr := fitness[se.Discipline] / timeFitness(ev); fr > 0 && fr < 1 {
-			p *= 1 + (1-fr)*0.18
-		}
+		p *= enduranceCost(fitness[se.Discipline] / timeFitness(ev))
 		predicted[se.Discipline] = p
 	}
 

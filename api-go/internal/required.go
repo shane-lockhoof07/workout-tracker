@@ -59,20 +59,12 @@ func effortM(leg SubEvent) float64 { return leg.DistanceM + 10*leg.ElevGainM }
 // event's distance asks, before any target. Every leg's training counts
 // towards the others the way the athlete's own does.
 func requiredFitness(ev Event) map[string]float64 {
-	week := map[string]float64{}
-	for _, se := range ev.SubEvents {
-		week[se.Discipline] += legWeekMin(se, len(ev.SubEvents))
-	}
-	if len(week) == 0 {
-		switch ev.Kind {
-		case "run":
-			week["run"] = legWeekMin(SubEvent{Discipline: "run", DistanceM: defaultRunM}, 1)
-		case "hunt":
-			week["ruck"], week["strength"] = huntRuckWeekMin, huntStrengthWeekMin
-		case "strength":
-			week["strength"] = strengthWeekMin
-		}
-	}
+	return weekFitness(eventWeekMin(ev))
+}
+
+// weekFitness is the fitness, per discipline, that training these minutes a
+// sport every week would hold.
+func weekFitness(week map[string]float64) map[string]float64 {
 	out := map[string]float64{}
 	for sport, minutes := range week {
 		// Endurance weeks are mostly easy with a fifth hard; lifting is moderate.
@@ -88,6 +80,26 @@ func requiredFitness(ev Event) map[string]float64 {
 		}
 	}
 	return out
+}
+
+// eventWeekMin is the training week, in minutes a sport, that prepares an
+// athlete for the event's distance, before any target.
+func eventWeekMin(ev Event) map[string]float64 {
+	week := map[string]float64{}
+	for _, se := range ev.SubEvents {
+		week[se.Discipline] += legWeekMin(se, len(ev.SubEvents))
+	}
+	if len(week) == 0 {
+		switch ev.Kind {
+		case "run":
+			week["run"] = legWeekMin(SubEvent{Discipline: "run", DistanceM: defaultRunM}, 1)
+		case "hunt":
+			week["ruck"], week["strength"] = huntRuckWeekMin, huntStrengthWeekMin
+		case "strength":
+			week["strength"] = strengthWeekMin
+		}
+	}
+	return week
 }
 
 // targetDemand is how much of the distance's training a target asks for: 1 at

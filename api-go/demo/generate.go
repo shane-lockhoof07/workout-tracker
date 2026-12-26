@@ -129,8 +129,29 @@ func Generate(now time.Time, liveUsers map[int]bool) *Store {
 	// independently of the plan made linking look broken when it was the data
 	// that was unrealistic.
 	s.realisePastSessions(rng, now)
+	s.generateTrainingBlocks(now)
 
 	return s
+}
+
+// generateTrainingBlocks gives each athlete a plan toward their first event
+// that is far enough off to need one, five weeks in.
+func (s *Store) generateTrainingBlocks(now time.Time) {
+	for _, u := range s.Users {
+		for _, e := range s.Events[u.ID] {
+			d, err := time.Parse("2006-01-02", e.Date)
+			if weeks := d.Sub(now).Hours() / 24 / 7; err != nil || weeks < 6 {
+				continue
+			}
+			b, err := internal.BuildBlock(u, &e, u.TypicalWeeklyHours*0.7, u.TypicalWeeklyHours*1.3, now.AddDate(0, 0, -35))
+			if err != nil {
+				continue
+			}
+			b.ID, b.UserID, b.Status = s.id(), u.ID, "active"
+			s.TrainingBlocks[u.ID] = []internal.TrainingBlock{b}
+			break
+		}
+	}
 }
 
 // phasesFor lays out a repeating annual structure: winter base, spring tri
