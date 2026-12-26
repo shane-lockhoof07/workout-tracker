@@ -1,6 +1,7 @@
 package db
 
 import (
+	"reflect"
 	"testing"
 	"time"
 
@@ -35,17 +36,18 @@ func TestATrainerSetupIsKeptPerAthlete(t *testing.T) {
 	if _, err := s.conn.Exec(`INSERT INTO users (id, username, name) VALUES (1, 'one', 'One'), (2, 'two', 'Two') ON CONFLICT DO NOTHING`); err != nil {
 		t.Fatal(err)
 	}
-	b := internal.BikeSetup{Trainer: "tacx_boost", Level: 2, Known: internal.KnownPower{Level: 2, KmH: 36, Watts: 250}}
+	b := internal.BikeSetup{Trainer: "tacx_boost", Level: 2, Known: internal.KnownPower{Level: 2, KmH: 36, Watts: 250},
+		Levels: []internal.LevelSince{{From: "2026-03-10", Level: 2}}}
 	if err := s.SaveBikeSetup(1, internal.BikeSetup{}); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.SaveBikeSetup(1, b); err != nil {
 		t.Fatal(err)
 	}
-	if got := s.BikeSetup(1); got != b {
+	if got := s.BikeSetup(1); !reflect.DeepEqual(got, b) {
 		t.Errorf("%+v", got)
 	}
-	if got := s.BikeSetup(2); got != (internal.BikeSetup{}) {
+	if got := s.BikeSetup(2); !reflect.DeepEqual(got, internal.BikeSetup{}) {
 		t.Errorf("someone else's: %+v", got)
 	}
 }

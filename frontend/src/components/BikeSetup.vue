@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { api, errorText, me } from '../lib/api'
+import { dateLabel } from '../lib/format'
 
 // The indoor trainer, so rides on it get their power from speed. The chart
 // gives the shape; one speed with known watts sets how high it sits.
@@ -45,7 +46,7 @@ async function save() {
       ? { trainer: trainer.value, level: level.value,
           known: has ? { level: known.value.level, kmh, watts: Number(known.value.watts) } : { level: 0, kmh: 0, watts: 0 } }
       : { trainer: '', level: 0, known: { level: 0, kmh: 0, watts: 0 } }))
-    msg.value = { type: 'success', text: 'Saved. Your indoor rides use this now.' }
+    msg.value = { type: 'success', text: trainer.value ? `Saved. Indoor rides from ${dateLabel(data.value.setup.levels.at(-1).from)} on count as level ${level.value}.` : 'Saved.' }
   } catch (e) {
     msg.value = { type: 'error', text: errorText(e) }
   } finally {
@@ -58,8 +59,8 @@ async function save() {
   <v-card v-if="data" class="mb-6 pa-4" color="surface" border>
     <h2 class="text-subtitle-1 mb-2">Indoor trainer</h2>
     <p class="text-body-2 text-medium-emphasis mb-3">
-      On a trainer you set by hand, your speed and the resistance level give your watts. Rides on another level can be
-      changed one by one under Activities.
+      On a trainer you set by hand, your speed and the resistance level give your watts. Your usual level counts from
+      the day you set it. Older rides, and rides on another level, can be given theirs one by one under Activities.
     </p>
     <form @submit.prevent="save">
       <div class="d-flex flex-wrap ga-3">

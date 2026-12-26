@@ -6,7 +6,8 @@ import (
 	"testing"
 )
 
-var boost = BikeSetup{Trainer: "tacx_boost", Level: 2, Known: KnownPower{Level: 2, KmH: 36, Watts: 250}}
+var boost = BikeSetup{Trainer: "tacx_boost", Level: 2, Known: KnownPower{Level: 2, KmH: 36, Watts: 250},
+	Levels: []LevelSince{{Level: 2}}}
 
 func bikeRide(sub string, min int, km float64) Activity {
 	return Activity{ID: 1, Sport: "bike", SubSport: sub, DurationS: min * 60, DistanceM: km * 1000}
@@ -26,6 +27,38 @@ func TestATrainerRideGetsItsPowerFromItsSpeed(t *testing.T) {
 	}
 	if p := ridePower(bikeRide("indoor_cycling", 60, 36), BikeSetup{}, RideEdit{}, 80); p != nil {
 		t.Errorf("no trainer set up, and still %+v", p)
+	}
+}
+
+func TestAChangedLevelLeavesOlderRidesAlone(t *testing.T) {
+	first := BikeSetup{Trainer: "tacx_boost", Level: 3, Known: boost.Known}
+	first.Levels = first.since(BikeSetup{}, "2026-03-10")
+	later := first
+	later.Level = 4
+	later.Levels = later.since(first, "2026-04-01")
+	level := func(day string, e RideEdit) int {
+		ride := dashActivity(day, "bike", 60)
+		ride.SubSport, ride.DistanceM = "indoor_cycling", 30000
+		p := ridePower(ride, later, e, 80)
+		if p == nil {
+			return 0
+		}
+		return p.Level
+	}
+	for day, want := range map[string]int{"2026-03-09": 0, "2026-03-10": 3, "2026-03-31": 3, "2026-04-01": 4} {
+		if got := level(day, RideEdit{}); got != want {
+			t.Errorf("%s: level %d, want %d", day, got, want)
+		}
+	}
+	if got := level("2026-03-09", RideEdit{Level: 2}); got != 2 {
+		t.Errorf("an old ride given its level: %d", got)
+	}
+	// Saving again changes nothing, and a slip put right the same day leaves no trace.
+	if again := later.since(later, "2026-05-01"); len(again) != 2 {
+		t.Errorf("saved again: %+v", again)
+	}
+	if back := first.since(later, "2026-04-01"); len(back) != 1 {
+		t.Errorf("put back the same day: %+v", back)
 	}
 }
 
@@ -57,11 +90,11 @@ func TestTheKnownPointComesFromTheFTPTest(t *testing.T) {
 	laps := func(int) []Lap {
 		return []Lap{{DurationS: 1200, DistanceM: 7000}, {DurationS: 800, DistanceM: 8000}, {DurationS: 400, DistanceM: 4000}, {DurationS: 600, DistanceM: 3000}}
 	}
-	if k := testedPoint([]TestResult{test}, []Activity{ride}, 2, laps); k == nil || k.KmH != 36 || k.Watts != 250 {
+	if k := testedPoint([]TestResult{test}, []Activity{ride}, func(Activity) int { return 2 }, laps); k == nil || k.KmH != 36 || k.Watts != 250 {
 		t.Errorf("%+v", k)
 	}
 	test.Date = "2026-03-01"
-	if k := testedPoint([]TestResult{test}, []Activity{ride}, 2, laps); k != nil {
+	if k := testedPoint([]TestResult{test}, []Activity{ride}, func(Activity) int { return 2 }, laps); k != nil {
 		t.Errorf("a ride from another day: %+v", k)
 	}
 }

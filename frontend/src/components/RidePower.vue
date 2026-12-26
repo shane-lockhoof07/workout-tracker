@@ -47,7 +47,8 @@ async function save(body) {
         </div>
         <div v-if="p" class="text-caption text-medium-emphasis">{{ p.note }}</div>
         <div v-else-if="indoor" class="text-caption text-medium-emphasis">
-          <router-link to="/account" class="text-primary">Set up your trainer</router-link> to work it out from your speed.
+          Choose this ride's level under Edit. That needs your
+          <router-link to="/account" class="text-primary">trainer set up</router-link> first.
         </div>
       </div>
       <v-btn variant="text" min-height="44" @click="editing ? (editing = false) : open()">{{ editing ? 'Close' : 'Edit' }}</v-btn>

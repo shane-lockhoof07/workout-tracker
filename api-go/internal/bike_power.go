@@ -54,6 +54,55 @@ type BikeSetup struct {
 	// Known is a speed at which the watts are known, which sets the height of
 	// the chart. Zero watts leaves the chart as printed.
 	Known KnownPower `json:"known"`
+	// Levels is which level was usual from which day, oldest first. A ride from
+	// before the first has no known level, and so no power: the trainer does not
+	// record it, and a guess would look like a measurement.
+	Levels []LevelSince `json:"levels,omitempty"`
+}
+
+// LevelSince is the usual level from a day (YYYY-MM-DD) on.
+type LevelSince struct {
+	From  string `json:"from"`
+	Level int    `json:"level"`
+}
+
+// levelOn is the usual level on a day, or 0 when it is not known.
+func (b BikeSetup) levelOn(day string) int {
+	level := 0
+	for _, l := range b.Levels {
+		if l.From <= day {
+			level = l.Level
+		}
+	}
+	return level
+}
+
+// levelFor is the level of one ride: what the athlete said, or the usual one.
+func (b BikeSetup) levelFor(a Activity, e RideEdit) int {
+	if e.Level > 0 {
+		return e.Level
+	}
+	return b.levelOn(LocalDate(a.StartTime))
+}
+
+// since carries on the levels of the setup it replaces, with this one's level
+// counting from today. Another trainer starts afresh.
+func (b BikeSetup) since(old BikeSetup, today string) []LevelSince {
+	if b.Trainer == "" {
+		return nil
+	}
+	var out []LevelSince
+	if b.Trainer == old.Trainer {
+		for _, l := range old.Levels {
+			if l.From < today || l.Level == b.Level {
+				out = append(out, l)
+			}
+		}
+	}
+	if n := len(out); n > 0 && out[n-1].Level == b.Level {
+		return out
+	}
+	return append(out, LevelSince{From: today, Level: b.Level})
 }
 
 // KnownPower is one point on the curve.
@@ -161,10 +210,7 @@ func ridePower(a Activity, b BikeSetup, e RideEdit, riderKg float64) *RidePower 
 	if a.Sport != "bike" {
 		return nil
 	}
-	level := b.Level
-	if e.Level > 0 {
-		level = e.Level
-	}
+	level := b.levelFor(a, e)
 	p := &RidePower{}
 	switch {
 	case e.Watts > 0:
@@ -215,10 +261,7 @@ func lapsWithPower(laps []Lap, a Activity, b BikeSetup, e RideEdit) []Lap {
 	if !isTrainerRide(a) {
 		return laps
 	}
-	level := b.Level
-	if e.Level > 0 {
-		level = e.Level
-	}
+	level := b.levelFor(a, e)
 	out := make([]Lap, len(laps))
 	for i, l := range laps {
 		if l.AvgPower == 0 && l.DurationS > 0 {
@@ -233,12 +276,12 @@ func lapsWithPower(laps []Lap, a Activity, b BikeSetup, e RideEdit) []Lap {
 // testedPoint finds a point on the curve in the last 20-minute FTP test: its
 // watts, and the speed of the fastest 20 minutes of laps in a trainer ride that
 // day.
-func testedPoint(tests []TestResult, acts []Activity, level int, laps func(id int) []Lap) *KnownPower {
+func testedPoint(tests []TestResult, acts []Activity, level func(Activity) int, laps func(id int) []Lap) *KnownPower {
 	t, ok := latestTest(tests, TestFTP20)
 	if !ok || t.Inputs["avg_power_w"] <= 0 {
 		return nil
 	}
-	best := 0.0
+	best, at := 0.0, 0
 	for _, a := range acts {
 		if !isTrainerRide(a) || LocalDate(a.StartTime) != t.Date {
 			continue
@@ -249,7 +292,9 @@ func testedPoint(tests []TestResult, acts []Activity, level int, laps func(id in
 			for _, l := range ls[i:] {
 				s, m = s+l.DurationS, m+l.DistanceM
 				if math.Abs(s-1200) <= 30 {
-					best = math.Max(best, m/s*3.6)
+					if v := m / s * 3.6; v > best {
+						best, at = v, level(a)
+					}
 				}
 			}
 		}
@@ -257,7 +302,7 @@ func testedPoint(tests []TestResult, acts []Activity, level int, laps func(id in
 	if best <= 0 {
 		return nil
 	}
-	return &KnownPower{Level: level, KmH: math.Round(best*10) / 10, Watts: t.Inputs["avg_power_w"]}
+	return &KnownPower{Level: at, KmH: math.Round(best*10) / 10, Watts: t.Inputs["avg_power_w"]}
 }
 
 // bikeSetup serves the athlete's trainer, with the point their last FTP test
@@ -274,15 +319,19 @@ func (a *API) bikeSetup(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": msg})
 			return
 		}
+		b.Levels = b.since(a.S.BikeSetup(uid), a.S.Now().Format("2006-01-02"))
 		if err := a.S.SaveBikeSetup(uid, b); err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "The setup could not be saved"})
 			return
 		}
 	}
 	b := a.S.BikeSetup(uid)
-	level := b.Level
-	if level == 0 {
-		level = 2 // where Tacx says to leave the lever
+	edits := a.S.RideEdits(uid)
+	level := func(x Activity) int {
+		if l := b.levelFor(x, edits[x.ID]); l > 0 {
+			return l
+		}
+		return 2 // where Tacx says to leave the lever; the form lets it be changed
 	}
 	trainers := []map[string]any{}
 	for _, k := range sortedTrainers() {

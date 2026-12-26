@@ -434,7 +434,9 @@ time it is read. It is never stored as a measurement.
   maker's chart, and one known speed and power sets their height. Such charts can
   be 50 W or more from a power meter, so what matters is that the known point
   comes from the same source as the FTP: then rides, laps and zones agree with
-  each other, whatever the true number.
+  each other, whatever the true number. The usual level counts from the day it
+  is set, and a change leaves older rides as they were. A ride from before that
+  has no watts until the athlete says which level it was on.
 - **Outdoors** it is the race prediction (`PredictBike`) run backwards, from
   average speed, climbing and weight, plus 3% lost in the chain. Wind, drafting
   and stops are not in it, and nothing is given back for descents, so a hilly
