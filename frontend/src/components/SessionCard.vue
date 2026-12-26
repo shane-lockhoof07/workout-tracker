@@ -3,6 +3,7 @@ import { computed } from 'vue'
 import { sport, mins, distance, elevation, STATUS, venue, BLOCK_KINDS, weekdayName } from '../lib/format'
 import { currentUser, me } from '../lib/api'
 import { parseSteps, proseToSteps } from '../lib/steps'
+import RideGuide from './RideGuide.vue'
 
 const props = defineProps({
   session: { type: Object, required: true },
@@ -148,6 +149,7 @@ const desc = computed(() => {
           <p v-if="desc.note" class="text-caption text-disabled font-italic mt-1 mb-0">
             {{ desc.note }}
           </p>
+          <RideGuide v-if="session.sport === 'bike' && session.id && session.status === 'planned'" :session="session" />
         </div>
 
         <!-- The recorded activity in full, beside what was asked for. -->

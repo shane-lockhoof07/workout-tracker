@@ -80,6 +80,12 @@ type Store interface {
 	Laps(userID, activityID int) ([]Lap, error)
 	// SaveLaps keeps laps read from Garmin. Best-effort: they can be read again.
 	SaveLaps(userID, activityID int, laps []Lap)
+	// BikeSetup is the athlete's trainer, and RideEdits what they said about
+	// single rides' power, by activity.
+	BikeSetup(userID int) BikeSetup
+	SaveBikeSetup(userID int, b BikeSetup) error
+	RideEdits(userID int) map[int]RideEdit
+	SaveRideEdit(userID, activityID int, e RideEdit) error
 	Now() time.Time
 	// RecordUsage logs one model call. Best-effort: a failure here must never
 	// fail the request that made the call.
@@ -318,10 +324,7 @@ func (a *API) activities(w http.ResponseWriter, r *http.Request) {
 	if len(acts) > limit {
 		acts = acts[:limit]
 	}
-	if acts == nil {
-		acts = []Activity{}
-	}
-	writeJSON(w, 200, acts)
+	writeJSON(w, 200, a.withPower(uid, acts))
 }
 
 // activityDetail handles GET and PATCH on one activity, including the
@@ -388,10 +391,10 @@ func (a *API) activityDetail(w http.ResponseWriter, r *http.Request) {
 			updated.StrengthSets = body.StrengthSets
 		}
 		a.S.UpdateActivity(uid, updated)
-		writeJSON(w, 200, updated)
+		writeJSON(w, 200, a.withPower(uid, []Activity{updated})[0])
 		return
 	}
-	writeJSON(w, 200, found)
+	writeJSON(w, 200, a.withPower(uid, []Activity{*found})[0])
 }
 
 func (a *API) load(w http.ResponseWriter, r *http.Request) {

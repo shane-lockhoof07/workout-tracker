@@ -116,6 +116,10 @@ type Activity struct {
 	Archived bool `json:"archived,omitempty"`
 
 	StrengthSets []StrengthSet `json:"strength_sets,omitempty"`
+
+	// Power is a ride's average power, worked out when it is read
+	// (bike_power.go). AvgPower is only ever what a power meter recorded.
+	Power *RidePower `json:"power,omitempty"`
 }
 
 type StrengthSet struct {

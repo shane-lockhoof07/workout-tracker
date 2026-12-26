@@ -265,6 +265,11 @@ export const api = {
   dashboard: () => http.get('/dashboard', { params: withUser() }).then(r => r.data),
   activities: (params) => http.get('/activities', { params: withUser(params) }).then(r => r.data),
   // Slow the first time, when the server reads them from Garmin.
+  setRidePower: (user, id, body) =>
+    http.put(`/activities/${id}/power`, body, { params: { user } }).then(r => r.data),
+  bikeSetup: (user) => http.get('/bike-setup', { params: { user } }).then(r => r.data),
+  saveBikeSetup: (user, body) => http.put('/bike-setup', body, { params: { user } }).then(r => r.data),
+  rideGuide: (id) => http.get(`/sessions/${id}/ride-guide`, { params: withUser() }).then(r => r.data),
   activityLaps: (user, id) =>
     http.get('/activities/laps', { params: { user, id }, timeout: 180000 }).then(r => r.data),
   activity: (id) => http.get(`/activities/${id}`, { params: withUser() }).then(r => r.data),

@@ -3,6 +3,7 @@ import { ref, watch, computed } from 'vue'
 import { useDisplay } from 'vuetify'
 import { api, currentUser } from '../lib/api'
 import ActivityLaps from '../components/ActivityLaps.vue'
+import RidePower from '../components/RidePower.vue'
 import { sport, duration, distance, elevation, weight, toPounds, fromPounds, dateLabel, SPORTS } from '../lib/format'
 
 const { mobile } = useDisplay()
@@ -141,6 +142,7 @@ const sportOptions = Object.keys(SPORTS).map(k => ({ value: k, title: SPORTS[k].
             {{ duration(a.duration_s) }}
             <span v-if="distance(a.distance_m, a.sport)"> · {{ distance(a.distance_m, a.sport) }}</span>
             <span v-if="a.avg_hr"> · {{ a.avg_hr }} bpm</span>
+            <span v-if="a.power"> · {{ a.power.source === 'meter' || a.power.source === 'you' ? '' : '≈ ' }}{{ a.power.watts }} W</span>
             <span v-if="a.pack_weight_kg"> · {{ weight(a.pack_weight_kg) }} pack</span>
           </v-list-item-subtitle>
           <template #append>
@@ -183,6 +185,10 @@ const sportOptions = Object.keys(SPORTS).map(k => ({ value: k, title: SPORTS[k].
               <span class="mono text-body-2">{{ elevation(selected.elevation_gain_m) }}</span></div>
           </div>
 
+          <RidePower
+            v-if="selected.sport === 'bike'" :activity="selected" class="mb-4"
+            @changed="p => { selected.power = p; const i = items.find(x => x.id === selected.id); if (i) i.power = p }"
+          />
           <ActivityLaps :activity="selected" class="mb-4" />
 
           <!-- Pack weight: Garmin never records it, so it is always user-entered. -->

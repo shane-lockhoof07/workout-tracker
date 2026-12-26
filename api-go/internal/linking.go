@@ -68,12 +68,16 @@ func deriveStatus(a Activity, p PlannedSession) (string, string) {
 			"Did %s instead of the planned %s — credited through the transfer matrix.",
 			a.Sport, p.Sport)
 	}
+	loadDelta, distanceDelta := modifiedLoadDelta, modifiedDistanceDelta
+	if isRoadRide(a) { // lights and traffic, not a different session
+		loadDelta, distanceDelta = roadLoadDelta, roadDistanceDelta
+	}
 	// A distance prescription is judged on distance. Load is modelled from
 	// elapsed time, so comparing it would call a 2,000 m swim with long rests
 	// "more load than planned" and the same swim done briskly "less".
 	if distanceComparable(a, p) {
 		delta := (a.DistanceM - p.DistanceM) / p.DistanceM
-		if math.Abs(delta) > modifiedDistanceDelta {
+		if math.Abs(delta) > distanceDelta {
 			dir := "short of"
 			if delta > 0 {
 				dir = "more than"
@@ -91,7 +95,7 @@ func deriveStatus(a Activity, p PlannedSession) (string, string) {
 	}
 	if planned > 0 && actual > 0 {
 		delta := (actual - planned) / planned
-		if math.Abs(delta) > modifiedLoadDelta {
+		if math.Abs(delta) > loadDelta {
 			dir := "less"
 			if delta > 0 {
 				dir = "more"

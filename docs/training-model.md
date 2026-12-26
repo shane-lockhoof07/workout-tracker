@@ -424,6 +424,31 @@ The cut-offs are judgement, not measurements:
   or 1.5 h below usual, or with HRV 15% below usual; a week does at 45 min or
   10% below.
 
+### Power on a bike without a power meter
+
+`bike_power.go` works out a ride's average power when nothing measured it, each
+time it is read. It is never stored as a measurement.
+
+- **On a trainer with a fixed magnetic brake**, watts rise in a straight line with
+  wheel speed, one line for each lever position. The lines are read off the
+  maker's chart, and one known speed and power sets their height. Such charts can
+  be 50 W or more from a power meter, so what matters is that the known point
+  comes from the same source as the FTP: then rides, laps and zones agree with
+  each other, whatever the true number.
+- **Outdoors** it is the race prediction (`PredictBike`) run backwards, from
+  average speed, climbing and weight, plus 3% lost in the chain. Wind, drafting
+  and stops are not in it, and nothing is given back for descents, so a hilly
+  ride reads high. It is rounded to 5 W and never used to judge a repeat.
+- **While riding**, a session's watts are also shown as a speed at the usual
+  level, and for the road as a heart rate: 69–83% of threshold heart rate for
+  endurance, 84–94% for tempo and 95–105% for threshold. Efforts above that go by
+  feel, as the heart lags behind them.
+
+A ride outdoors gets more room before it differs from the plan, for lights and
+traffic: a repeat may be 25% or 45 s out in length (10% or 10 s otherwise) and 10%
+out in power (3%), and a whole ride 40% out in load (25%) or 25% in distance
+(15%). All of these are judgement.
+
 ### Goal phases
 
 Goals change through the year, so the plan is driven by a **goal timeline**
