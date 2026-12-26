@@ -22,6 +22,9 @@ const canStart = computed(() => props.session.sport === 'strength' && props.sess
 const dim = computed(() => ['missed', 'completed'].includes(props.session.status))
 const vn = computed(() => venue(props.session.venue))
 const blocks = computed(() => props.session.blocks || [])
+// With planned sets the steps say the same thing again, so the card shows only
+// the sets; the workout screen and the session editor still have the text.
+const showSteps = computed(() => !blocks.value.length && desc.value.steps.length > 0)
 // Structured descriptions parse directly. Sessions written before the format
 // changed are prose, and do not regenerate on their own — split those into
 // steps for display so an old plan does not read as a wall of text beside a
@@ -126,13 +129,12 @@ const desc = computed(() => {
       prepend-icon="mdi-play" class="mt-2" @click.stop
     >Start</v-btn>
 
-    <!-- One column in a narrow card; with room, the steps sit beside the sets
-         (see .body below). -->
+    <!-- One column in a narrow card; .body below says what a wide one does. -->
     <div v-if="expanded" class="body" :class="{ 'has-blocks': blocks.length }">
-      <div v-if="desc.steps.length || actual" class="about">
+      <div v-if="showSteps || actual" class="about">
         <!-- The session as steps. A description read mid-workout on a phone
              needs to be scannable, not a paragraph to parse. -->
-        <div v-if="desc.steps.length" class="mt-2">
+        <div v-if="showSteps" class="mt-2">
           <ul class="steps">
             <li v-for="(st, i) in desc.steps" :key="i" class="text-caption">
               {{ st.text }}
@@ -244,21 +246,13 @@ const desc = computed(() => {
    the dashboard on a busy day and all of it when there is one session. */
 .session.expanded { container-type: inline-size; }
 @container (min-width: 600px) {
-  .body {
+  .body:not(.has-blocks) {
     display: grid; column-gap: 16px; align-items: start;
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   }
-  .body.has-blocks {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
-    grid-template-rows: auto 1fr;
-  }
-  .body.has-blocks > .about, .body.has-blocks > .rationale { grid-column: 1; }
-  .blocks {
-    grid-column: 2; grid-row: 1 / span 2; align-items: start;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  }
+  .blocks { display: flex; flex-wrap: wrap; align-items: flex-start; }
   /* Capped, so the reps stay near the exercise they belong to. */
-  .blocks > .blk { max-width: 480px; }
+  .blocks > .blk { flex: 1 1 240px; max-width: 480px; }
 }
 .blk {
   background: rgba(255, 255, 255, 0.03);
