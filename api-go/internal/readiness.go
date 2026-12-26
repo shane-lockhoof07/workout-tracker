@@ -19,6 +19,21 @@ const (
 	// are enough efforts; this is the fallback.
 	riegelExponent = 1.06
 
+	// marathonM is where Riegel stops: it was fitted to efforts under four
+	// hours. Rounded up, so a marathon saved as 42.2 km is still one.
+	marathonM = 42200.0
+	// ultraExponent replaces it beyond the marathon. 591 amateurs averaged
+	// 3:52 for a marathon and 12:17 for 100 km in the same year (Coquart
+	// 2023), and ln(737/232)/ln(100/42.195) is 1.34. An exponent fitted to an
+	// athlete's shorter trials says nothing about this part.
+	ultraExponent = 1.34
+	// ultraFromM is where a run is an ultra and not a marathon measured long.
+	ultraFromM = 45000.0
+	// The range at 100 km, as shares of the prediction. That study's standard
+	// error of 14% makes 80% of runners about 18% either way; the slow side is
+	// wider because terrain is often not known. The extra is an opinion.
+	ultraLow, ultraHigh = 0.82, 1.25
+
 	// Readiness component weights.
 	wFitness     = 0.40
 	wSpecificity = 0.25
@@ -108,7 +123,9 @@ func AltitudeAdjustment(homeM, eventM, arriveDaysBefore int) (float64, string) {
 	return round1(adj), note
 }
 
-// PredictRun applies Riegel from a reference effort.
+// PredictRun applies Riegel from a reference effort, and the steeper ultra
+// exponent to whatever part of the target is beyond both the marathon and the
+// reference.
 func PredictRun(refDistanceM, refTimeS, targetDistanceM float64, exponent float64) float64 {
 	if refDistanceM <= 0 || refTimeS <= 0 || targetDistanceM <= 0 {
 		return 0
@@ -116,7 +133,37 @@ func PredictRun(refDistanceM, refTimeS, targetDistanceM float64, exponent float6
 	if exponent <= 0 {
 		exponent = riegelExponent
 	}
-	return refTimeS * math.Pow(targetDistanceM/refDistanceM, exponent)
+	riegelTo := math.Min(targetDistanceM, math.Max(marathonM, refDistanceM))
+	return refTimeS * math.Pow(riegelTo/refDistanceM, exponent) *
+		math.Pow(targetDistanceM/riegelTo, ultraExponent)
+}
+
+// isUltra says whether an event is a run well beyond the marathon.
+func isUltra(ev Event) bool {
+	return len(ev.SubEvents) == 1 && ev.SubEvents[0].Discipline == "run" &&
+		ev.SubEvents[0].DistanceM > ultraFromM
+}
+
+// predictionRange turns the usual low and high shares of a prediction into
+// this event's: they widen from the marathon to the ultra range at 100 km.
+func predictionRange(ev Event, low, high float64) (float64, float64) {
+	if !isUltra(ev) {
+		return low, high
+	}
+	w := math.Min(1, math.Log(ev.SubEvents[0].DistanceM/marathonM)/math.Log(100000/marathonM))
+	return low + w*(ultraLow-low), high + w*(ultraHigh-high)
+}
+
+// ultraNote says what an ultra's time rests on, or nothing for other events.
+func ultraNote(ev Event) string {
+	if !isUltra(ev) {
+		return ""
+	}
+	note := " Beyond the marathon, times vary a lot between runners, so the range is wide."
+	if ev.SubEvents[0].ElevGainM <= 0 {
+		note += " No climb is saved for this event: hills or trail would make it slower."
+	}
+	return note
 }
 
 // PredictBike solves a simple power/speed model for time.
@@ -281,7 +328,11 @@ func ComputeReadiness(
 		var p float64
 		switch se.Discipline {
 		case "run":
-			p = PredictRun(refs.RunRefDistanceM, refs.RunRefTimeS, se.DistanceM, refs.RunExponent)
+			dist := se.DistanceM
+			if isUltra(ev) {
+				dist = effortM(se)
+			}
+			p = PredictRun(refs.RunRefDistanceM, refs.RunRefTimeS, dist, refs.RunExponent)
 			if len(ev.SubEvents) > 1 {
 				p *= runOffBikeFactor(ev.Kind)
 			}
@@ -347,13 +398,16 @@ func ComputeReadiness(
 		r.PredictedTimeS = int(math.Round(p))
 		// ~80% of these predictions land close; show an interval rather than
 		// false precision.
-		r.CILowS = int(math.Round(p * 0.96))
-		r.CIHighS = int(math.Round(p * 1.09))
+		low, high := predictionRange(ev, 0.96, 1.09)
 		// From training rather than a test: say so, and widen the range.
 		if src, ok := refs.Estimated[se.Discipline]; ok && p > 0 {
 			r.Note = "Estimated from your training (" + src + ") — a test would sharpen it."
-			r.CILowS = int(math.Round(p * 0.92))
-			r.CIHighS = int(math.Round(p * 1.15))
+			low, high = predictionRange(ev, 0.92, 1.15)
+		}
+		r.CILowS = int(math.Round(p * low))
+		r.CIHighS = int(math.Round(p * high))
+		if p > 0 {
+			r.Note = strings.TrimSpace(r.Note + ultraNote(ev))
 		}
 		if r.TargetTimeS > 0 {
 			r.DeltaPct = round1((p - float64(r.TargetTimeS)) / float64(r.TargetTimeS) * 100)
@@ -404,13 +458,14 @@ func ComputeReadiness(
 		// answer, it is a wrong one.
 		if complete {
 			overall.PredictedTimeS = int(math.Round(total + transitions))
-			overall.CILowS = int(math.Round((total + transitions) * 0.96))
-			overall.CIHighS = int(math.Round((total + transitions) * 1.09))
+			low, high := predictionRange(ev, 0.96, 1.09)
 			if len(refs.Estimated) > 0 {
-				overall.CILowS = int(math.Round((total + transitions) * 0.92))
-				overall.CIHighS = int(math.Round((total + transitions) * 1.15))
+				low, high = predictionRange(ev, 0.92, 1.15)
 				overall.Note = "Partly estimated from your training rather than tests."
 			}
+			overall.CILowS = int(math.Round((total + transitions) * low))
+			overall.CIHighS = int(math.Round((total + transitions) * high))
+			overall.Note = strings.TrimSpace(overall.Note + ultraNote(ev))
 		}
 
 		for k := range overall.Components {
