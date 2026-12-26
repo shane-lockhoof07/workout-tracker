@@ -101,6 +101,8 @@ func TestFitnessIsReadAgainstTheAthletesOwnSixMonths(t *testing.T) {
 		t.Errorf("%+v", f)
 	}
 	says(t, f.Level, "Rising, up 10")
+	// 40 a day is 280 a week, and an hour of easy running is 33.
+	says(t, f.Note, "8 h every week", "20 to 60")
 	says(t, f.Meaning, "between 20 and 60", "isn't out of 100")
 }
 

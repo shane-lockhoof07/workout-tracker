@@ -62,6 +62,7 @@ const tip = (w) => `${phase(w.phase).name}${w.recovery && w.phase !== 'recovery'
 </script>
 
 <template>
+  <div class="d-flex flex-wrap" style="gap: 16px">
   <div class="scroll">
     <div class="line">
       <div class="marks" :style="{ height: `${rows * 20 + 4}px` }">
@@ -108,15 +109,31 @@ const tip = (w) => `${phase(w.phase).name}${w.recovery && w.phase !== 'recovery'
       </div>
     </div>
   </div>
+  <!-- Events past the last planned week have no place on the bars, but they
+       are still where all this is going. -->
+  <div v-if="later.length" class="later">
+    <div class="text-caption text-medium-emphasis mb-1">After this plan ends</div>
+    <div v-for="e in later" :key="e.name + e.date" class="flag" :class="{ a: e.priority === 'A' }">
+      <v-icon icon="mdi-flag-variant" size="14" />
+      <span class="name">{{ e.name }}</span>
+      <span class="text-medium-emphasis">{{ day(e.date) }}</span>
+    </div>
+  </div>
+  </div>
   <div class="d-flex flex-wrap text-caption text-medium-emphasis mt-1" style="column-gap: 16px">
     <span><span class="key" /> Hours trained</span>
     <span><span class="key faint" /> Hours planned</span>
-    <span v-if="later.length">After this plan: {{ later.map(e => `${e.name} (${day(e.date)})`).join(', ') }}</span>
+    <span v-if="plan.events.length"><v-icon icon="mdi-flag-variant" size="13" color="#ffd54a" /> A-priority event</span>
   </div>
 </template>
 
 <style scoped>
-.scroll { overflow-x: auto; }
+.scroll { overflow-x: auto; flex: 1 1 560px; min-width: 0; }
+.later { flex: 0 1 230px; min-width: 200px; padding-left: 14px; border-left: 1px dashed rgba(255, 255, 255, .25); }
+.flag { display: flex; align-items: center; gap: 4px; padding: 2px 0; font-size: 12px; white-space: nowrap; }
+.flag .name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.flag.a { font-weight: 500; }
+.flag.a .v-icon, .mark.a .v-icon { color: #ffd54a; }
 .line { min-width: 640px; }
 .marks { position: relative; }
 .mark {
@@ -126,7 +143,7 @@ const tip = (w) => `${phase(w.phase).name}${w.recovery && w.phase !== 'recovery'
 .mark.a { color: #fff; font-weight: 500; }
 .mark.left { transform: translateX(-100%); flex-direction: row-reverse; margin-left: 9px; }
 .bars { position: relative; display: flex; gap: 2px; height: 84px; }
-.stem { position: absolute; top: 0; bottom: 0; border-left: 1px dashed rgba(255, 255, 255, .35); }
+.stem { position: absolute; top: 0; bottom: 0; z-index: 1; border-left: 2px dashed rgba(255, 255, 255, .6); }
 .week { flex: 1 1 0; min-width: 0; border-radius: 3px; }
 .week:hover { background: rgba(255, 255, 255, .06); }
 .week.now { background: rgba(255, 255, 255, .13); outline: 1px solid rgba(255, 255, 255, .6); }

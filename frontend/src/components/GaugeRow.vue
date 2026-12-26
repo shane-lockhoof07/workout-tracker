@@ -18,6 +18,7 @@ defineProps({ gauge: { type: Object, required: true }, color: { type: String, de
       />
       <div class="dot" :style="{ left: `${gauge.at * 100}%`, background: `rgb(var(--v-theme-${color}))` }" />
     </div>
+    <div class="note">{{ gauge.note }}</div>
     <v-tooltip activator="parent" location="top" max-width="320" open-delay="80" open-on-focus>
       <span class="text-caption">{{ gauge.meaning }}</span>
     </v-tooltip>
@@ -30,4 +31,5 @@ defineProps({ gauge: { type: Object, required: true }, color: { type: String, de
 .scale { position: relative; height: 6px; margin: 4px 5px 0; border-radius: 3px; background: rgba(255, 255, 255, .1); }
 .good { position: absolute; top: 0; bottom: 0; border-radius: 3px; background: rgba(62, 207, 142, .4); }
 .dot { position: absolute; top: -3px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; border: 2px solid #15181f; }
+.note { margin-top: 5px; font-size: 11px; line-height: 1.35; color: rgba(255, 255, 255, .6); }
 </style>

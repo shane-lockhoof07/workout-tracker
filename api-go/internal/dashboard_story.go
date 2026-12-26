@@ -668,7 +668,7 @@ func recoveryNote(metrics []DailyMetric, todays []PlannedSession, today string) 
 		return &Takeaway{toneWatch, "Short night",
 			fmt.Sprintf("%.1f h of sleep; you usually get %.1f.", last.SleepH, usual) + advice}
 	case lowHRV:
-		return &Takeaway{toneWatch, "Not fully recovered", "You slept enough, but your recovery signal (HRV) is low." + advice}
+		return &Takeaway{toneWatch, "Not fully recovered", "You slept enough, but your recovery signal (HRV) was low last night." + advice}
 	case last.SleepH > 0:
 		return &Takeaway{toneGood, "Recovered", fmt.Sprintf("%.1f h of sleep, and nothing out of the ordinary.", last.SleepH)}
 	}

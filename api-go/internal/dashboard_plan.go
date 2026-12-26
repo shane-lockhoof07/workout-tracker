@@ -161,8 +161,16 @@ type Gauge struct {
 	At       float64 `json:"at"`
 	GoodFrom float64 `json:"good_from"`
 	GoodTo   float64 `json:"good_to"`
-	// Meaning explains the number to someone who has never met it.
+	// Note says what the number is, short enough to always be on show.
+	Note string `json:"note"`
+	// Meaning explains it to someone who has never met it.
 	Meaning string `json:"meaning"`
+}
+
+// easyRunHours is the weekly easy running that would hold this much fitness:
+// a load unit has no meaning of its own, and hours do.
+func easyRunHours(ctl float64) float64 {
+	return ctl * 7 / ScoreVectors("run", "easy", 60, 0, 0, 0).AerobicLoad
 }
 
 // onScale is where v falls between lo and hi, from 0 to 1.
@@ -214,6 +222,7 @@ func dashboardGauges(series []LoadPoint, load DashboardLoad, metrics []DailyMetr
 		default:
 			g.Tone, g.Level = toneInfo, "Holding steady"
 		}
+		g.Note = fmt.Sprintf("As if you ran easy for %.0f h every week. Your last 6 months: %.0f to %.0f.", easyRunHours(latest.CTL), lo, hi)
 		g.Meaning = fmt.Sprintf("What your training of the last six weeks or so has built (CTL). Higher is fitter, but it isn't out of 100: "+
 			"compare it only with yourself. In the last 6 months yours has been between %.0f and %.0f, and the bar runs from one to the other.", lo, hi)
 		out = append(out, g)
@@ -221,6 +230,7 @@ func dashboardGauges(series []LoadPoint, load DashboardLoad, metrics []DailyMetr
 		form := latest.TSB / latest.CTL
 		f := Gauge{Key: "freshness", Label: "Freshness", Value: fmt.Sprintf("%+.0f", latest.TSB), At: onScale(form, -0.6, 0.6),
 			GoodFrom: onScale(freshTired, -0.6, 0.6), GoodTo: onScale(freshRested, -0.6, 0.6),
+			Note: "Fitness minus recent tiredness. Below 0 is tired, above 0 is rested.",
 			Meaning: "Your fitness minus this week's tiredness (TSB). A little below zero is normal while you are building. " +
 				"On race day you want it above zero. Well above zero for long means you are losing fitness."}
 		switch {
@@ -239,22 +249,24 @@ func dashboardGauges(series []LoadPoint, load DashboardLoad, metrics []DailyMetr
 	}
 
 	what := map[string]string{
-		"aerobic_load":     "Mostly from long and steady training.",
-		"structural_lower": "The pounding from running, rucking and leg work. It is the one behind most injuries.",
-		"neuromuscular":    "From heavy lifting, sprints and hard intervals.",
+		"aerobic_load":     "All your training by time and effort.",
+		"structural_lower": "Pounding from running, rucking and leg work.",
+		"neuromuscular":    "Heavy lifting, sprints and hard intervals.",
 	}
 	for _, a := range load.Areas {
 		v := float64(a.Percent) / 100
 		out = append(out, Gauge{Key: a.Vector, Label: a.Name, Value: fmt.Sprintf("%+d%%", a.Percent), Level: a.Level, Tone: a.Tone,
 			At: onScale(v, -0.6, 0.6), GoodFrom: onScale(loadLight-1, -0.6, 0.6), GoodTo: onScale(loadRaised-1, -0.6, 0.6),
-			Meaning: what[a.Vector] + " Your last 7 days against your 4-week average (ACWR). Injuries get likelier above +30%."})
+			Note:    "This week against your last four. " + what[a.Vector],
+			Meaning: "Your last 7 days against your 4-week average (ACWR). Injuries get likelier above +30%."})
 	}
 
 	rec := recoveryFrom(metrics)
 	if rec.Nights >= hrvMinDays && rec.HRV7d > 0 {
 		off := rec.HRV7d/rec.HRVBaseline - 1
-		g := Gauge{Key: "hrv", Label: "Recovery (HRV)", Value: fmt.Sprintf("%.0f ms", rec.HRV7d), At: onScale(off, -0.3, 0.3),
+		g := Gauge{Key: "hrv", Label: "HRV, 7-day average", Value: fmt.Sprintf("%.0f ms", rec.HRV7d), At: onScale(off, -0.3, 0.3),
 			GoodFrom: onScale(-hrvDropShare, -0.3, 0.3), GoodTo: 1, Tone: toneGood, Level: "Normal for you",
+			Note: fmt.Sprintf("How recovered you are. Your normal is about %.0f ms.", rec.HRVBaseline),
 			Meaning: fmt.Sprintf("How recovered your body is, from your heartbeat overnight, averaged over 7 days. Only your own normal matters, "+
 				"and yours is about %.0f. A week well below it means tiredness, illness or stress.", rec.HRVBaseline)}
 		if off < -hrvDropShare {
@@ -265,8 +277,9 @@ func dashboardGauges(series []LoadPoint, load DashboardLoad, metrics []DailyMetr
 		out = append(out, g)
 	}
 	if usual, nights := usualSleep(metrics); nights >= hrvMinDays && rec.Sleep7d > 0 {
-		g := Gauge{Key: "sleep", Label: "Sleep", Value: fmt.Sprintf("%.1f h", rec.Sleep7d), At: onScale(rec.Sleep7d, 4, 10),
+		g := Gauge{Key: "sleep", Label: "Sleep, 7-day average", Value: fmt.Sprintf("%.1f h", rec.Sleep7d), At: onScale(rec.Sleep7d, 4, 10),
 			GoodFrom: onScale(math.Max(7, usual-shorterSleep7d), 4, 10), GoodTo: 1, Tone: toneGood, Level: "Enough",
+			Note:    fmt.Sprintf("You usually get %.1f h a night.", usual),
 			Meaning: fmt.Sprintf("Your nightly average over 7 days. You usually get %.1f h. Under 7, extra training costs more than it builds.", usual)}
 		if rec.Sleep7d < usual-shorterSleep7d {
 			g.Tone, g.Level = toneAct, "Less than you usually get"

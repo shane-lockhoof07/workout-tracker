@@ -57,6 +57,7 @@ const openByDefault = computed(() => new Set([events.value[0]?.event.id,
 const isOpen = (id) => toggled.value[id] ?? openByDefault.value.has(id)
 
 const PHASE_NAMES = { base: 'Base', build: 'Build', peak: 'Peak', taper: 'Taper', recovery: 'Recovery' }
+const fitnessPct = (x) => Math.round((x.components?.fitness_ratio || 0) * 100)
 const hours = (m) => (m / 60).toFixed(1).replace(/\.0$/, '')
 const phaseName = (p) => PHASE_NAMES[p] || p
 
@@ -196,7 +197,7 @@ const setupNext = computed(() => {
             </div>
             <GaugeRow v-for="g in d.gauges" :key="g.key" :gauge="g" :color="tone(g.tone).color" />
             <div class="text-caption text-disabled mt-1">
-              <span class="zone" /> Where you want to be. Point at a row to see what it means.
+              <span class="zone" /> Where you want to be. Point at a row for more.
             </div>
           </v-card-text>
         </v-card>
@@ -210,9 +211,16 @@ const setupNext = computed(() => {
             Events and goals
             <InfoTip title="Reading this" :width="320">
               <p>
-                <strong>The ring and the bars</strong> are how much of the
-                training the event needs is in place, overall and for each
-                sport.
+                <strong>The ring</strong> is a readiness score out of 100. It
+                mixes how much of the needed fitness you have, how much of
+                your training is in the event's sports, whether your trend
+                gets there in time, and how rested you should be on the day.
+              </p>
+              <p>
+                <strong>The sport bars</strong> are fitness only. Swim 50%
+                means you have half the swimming fitness this
+                distance and goal time call for. They rise with training, and
+                a faster goal lowers them.
               </p>
               <p>
                 <strong>The label</strong> is how far today's you is from the
@@ -262,13 +270,16 @@ const setupNext = computed(() => {
               <div v-if="isOpen(e.event.id)" class="pb-3">
                 <template v-if="noteFor(e.event.id)">
                   <div v-if="noteFor(e.event.id).gap" class="text-caption">{{ noteFor(e.event.id).gap }}</div>
-                  <div v-for="x in (e.disciplines || []).length > 1 ? e.disciplines : []" :key="x.discipline" class="d-flex align-center ga-2 mt-1">
+                  <div v-if="(e.disciplines || []).length" class="text-caption text-medium-emphasis mt-2">
+                    Fitness you have, of what {{ e.overall.target_time_s ? 'this goal' : 'the event' }} needs:
+                  </div>
+                  <div v-for="x in e.disciplines || []" :key="x.discipline" class="d-flex align-center ga-2 mt-1">
                     <v-icon :icon="sport(x.discipline).icon" :color="sport(x.discipline).color" size="14" />
                     <span class="text-caption flex-shrink-0" style="width: 36px">{{ sport(x.discipline).label }}</span>
                     <v-progress-linear
-                      :model-value="x.readiness" :color="sport(x.discipline).color" height="6" rounded
+                      :model-value="fitnessPct(x)" :color="sport(x.discipline).color" height="6" rounded
                     />
-                    <span class="text-caption mono text-medium-emphasis" style="width: 34px; text-align: right">{{ x.readiness }}%</span>
+                    <span class="text-caption mono text-medium-emphasis" style="width: 34px; text-align: right">{{ fitnessPct(x) }}%</span>
                   </div>
                   <div v-if="noteFor(e.event.id).help" class="text-caption text-medium-emphasis mt-1">
                     {{ noteFor(e.event.id).help }}
