@@ -310,7 +310,9 @@ is archived so its hours are not counted twice. Transitions are left out.
 it, then kept in `activity_laps`: they are one request each, and most are never
 looked at. Go finds which laps were the planned repeats and how each compares
 with its target (`internal/laps.go`), reading the sets back from the session's
-description. Nothing else uses them: not load, matching or plans.
+description. If the laps do not show them, it reads the activity's recording
+(pace, heart rate and power over time) and looks there; that is one more
+request, kept in `activity_recordings`. Nothing else uses them: not load, matching or plans.
 
 **Withings.** `service-garmin` also reads body weight from Withings scales
 (`app/withings.py`), since it is the service with internet access and the token

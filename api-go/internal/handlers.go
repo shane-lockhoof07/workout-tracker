@@ -80,6 +80,10 @@ type Store interface {
 	Laps(userID, activityID int) ([]Lap, error)
 	// SaveLaps keeps laps read from Garmin. Best-effort: they can be read again.
 	SaveLaps(userID, activityID int, laps []Lap)
+	// Recording is an activity from moment to moment, or nil if it has not
+	// been read yet. SaveRecording is best-effort, as for laps.
+	Recording(userID, activityID int) (*Recording, error)
+	SaveRecording(userID, activityID int, rec Recording)
 	// BikeSetup is the athlete's trainer, and RideEdits what they said about
 	// single rides' power, by activity.
 	BikeSetup(userID int) BikeSetup

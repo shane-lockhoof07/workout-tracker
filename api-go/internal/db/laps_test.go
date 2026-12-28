@@ -31,7 +31,18 @@ func TestLapsBelongToOneActivityAndGoWithIt(t *testing.T) {
 	if got, _ := s.Laps(1, 7); len(got) != 2 {
 		t.Errorf("lost by a sync: %+v", got)
 	}
+	rec := internal.Recording{T: []float64{0, 2.5}, D: []float64{0, 8}, HR: []int{0, 120}, W: []int{0, 0}}
+	s.SaveRecording(1, 7, rec)
+	if got, err := s.Recording(1, 7); err != nil || got == nil || !slices.Equal(got.T, rec.T) || !slices.Equal(got.HR, rec.HR) {
+		t.Errorf("recording: %+v %v", got, err)
+	}
+	if got, err := s.Recording(2, 7); err != nil || got != nil {
+		t.Errorf("someone else's recording: %+v %v", got, err)
+	}
 	s.SetActivities(1, nil)
+	if got, _ := s.Recording(1, 7); got != nil {
+		t.Errorf("recording left behind: %+v", got)
+	}
 	if got, _ := s.Laps(1, 7); len(got) != 0 {
 		t.Errorf("left behind: %+v", got)
 	}

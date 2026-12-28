@@ -74,3 +74,47 @@ func TestLapsAreReadFromGarminOnceAndComparedWithTheSession(t *testing.T) {
 		t.Errorf("a bad id: %d %s", code, body)
 	}
 }
+
+func TestTheRecordingIsReadOnlyWhenTheLapsDoNotShowTheRepeats(t *testing.T) {
+	recs, down := 0, true
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/laps" {
+			w.Write([]byte(`{"laps":[{"duration_s":2400,"distance_m":6000}]}`))
+			return
+		}
+		recs++
+		if down {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		w.Write([]byte(`{"t":[0,300,2100,2400],"d":[0,700,5528,6228],"hr":[100,120,140,130],"w":[0,0,0,0]}`))
+	}))
+	defer srv.Close()
+	now := time.Date(2026, 12, 21, 9, 0, 0, 0, time.Local)
+	st := demo.NewStore(now, nil)
+	five := 5
+	st.SetActivities(1, []internal.Activity{{ID: 7, UserID: 1, Sport: "run", StartTime: now, GarminActivityID: 900, PlannedSessionID: &five}})
+	st.SetSessions(1, []internal.PlannedSession{{ID: 5, UserID: 1, Sport: "run", Date: "2026-12-21",
+		Description: "- settle in, 5 min: very easy\n- steady part, 30 min: easy, 9:30–10:30 /mi\n- finish, 5 min: easy"}})
+	a := &internal.API{S: st, Garmin: &internal.GarminClient{BaseURL: srv.URL, HTTP: srv.Client()}}
+	get := func() string {
+		w := httptest.NewRecorder()
+		a.ActivityLaps(w, internal.WithUser(httptest.NewRequest("GET", "/api/activities/laps?id=7", nil), 1))
+		if w.Code != http.StatusOK {
+			t.Fatalf("%d %s", w.Code, w.Body)
+		}
+		return w.Body.String()
+	}
+	if body := get(); !strings.Contains(body, `"duration_s":2400`) {
+		t.Errorf("the laps are worth showing without it: %s", body)
+	}
+	down = false
+	for range 2 {
+		if body := get(); !strings.Contains(body, "minutes 5 to 35") || !strings.Contains(body, `"avg_hr":140`) {
+			t.Error(body)
+		}
+	}
+	if recs != 2 {
+		t.Errorf("asked %d times, want the failure and then once", recs)
+	}
+}

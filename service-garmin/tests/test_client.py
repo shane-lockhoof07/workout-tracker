@@ -109,6 +109,20 @@ def test_laps_keep_what_a_set_is_compared_on(client):
     assert client.laps(1) == []
 
 
+def test_a_recording_is_read_by_name_and_skips_a_stopped_timer(client):
+    # The positions differ between devices. The names are those the library
+    # documents, not captured from a live answer.
+    keys = ["directHeartRate", "sumDistance", "sumDuration", "directPower"]
+    client.api.get_activity_details.return_value = {
+        "metricDescriptors": [{"metricsIndex": i, "key": k} for i, k in enumerate(keys)],
+        "activityDetailMetrics": [{"metrics": m} for m in (
+            [120.0, 0.0, 0.0, None], [None, 7.04, 2.0, 210.0], [130.0, 7.1, 2.0, 0.0],
+            [131.0, None, 4.0, 220.0], [131.0, 9.0, None, 0.0])]}
+    assert client.recording(1) == {"t": [0.0, 2.0, 4.0], "d": [0.0, 7.0, 7.0], "hr": [120, 0, 131], "w": [0, 210, 220]}
+    client.api.get_activity_details.return_value = None
+    assert client.recording(1)["t"] == []
+
+
 # These fixtures are the SHAPE GARMIN ACTUALLY RETURNS, captured from live
 # responses. The previous version of these tests used invented field names and
 # passed happily while the real sync returned zeros for everything — which is
