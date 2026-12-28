@@ -29,6 +29,38 @@ func TestAWarmUpOfAKilometreIsNotTheWatchsLap(t *testing.T) {
 	}
 }
 
+// Calibrating a treadmill run corrects its distance and not its laps, which the
+// watch still made at what it took for a mile.
+func TestACalibratedTreadmillRunIsJudgedAtItsRealPace(t *testing.T) {
+	text := "- settle in, 5 min: very easy.\n- steady part, 20 min: easy, 8:25–9:16 /mi.\n- finish, 5 min: ease off."
+	laps := []Lap{{DurationS: 301, DistanceM: 1000.4}, mile(472), mile(484), {DurationS: 250, DistanceM: 832}, {DurationS: 295, DistanceM: 893}}
+	run := Activity{Sport: "run", SubSport: "treadmill_running", DistanceM: 5230, GarminActivityID: 1}
+	views, s := CompareLaps("run", "imperial", text, calibrated(laps, run))
+	if repeats(s) != "1: laps 2–4, 1206 s on target" || s.note != "Steady part on target: 9:05 /mi." {
+		t.Errorf("%+v", s)
+	}
+	total := 0.0
+	for _, v := range views {
+		total += v.DistanceM
+	}
+	if math.Abs(total-5230) > 0.1 || laps[0].DistanceM != 1000.4 {
+		t.Errorf("laps add up to %.1f; the first was changed to %.1f", total, laps[0].DistanceM)
+	}
+	rec := record(0, [2]float64{300, 479}, [2]float64{1200, 479}, [2]float64{300, 479})
+	counted := rec.D[len(rec.D)-1]
+	run.DistanceM = counted * 0.88
+	same := func(l Lap) Lap { return l }
+	if s := compareRecording(run, "imperial", readSets(text), rec, same); s == nil || s.Repeats[0].Verdict != "on target" || rec.D[len(rec.D)-1] != counted {
+		t.Errorf("the recording: %+v", s)
+	}
+	for _, a := range []Activity{{Sport: "run", SubSport: "running", DistanceM: 5230}, {Sport: "run", SubSport: "treadmill_running"},
+		{Sport: "run", SubSport: "treadmill_running", DistanceM: 500}} {
+		if got := calibrated(laps, a); got[0].DistanceM != 1000.4 {
+			t.Errorf("%+v changed the laps", a)
+		}
+	}
+}
+
 func TestTheNoteCountsTheRepeats(t *testing.T) {
 	easy := lap(120, 640)
 	for _, c := range []struct {

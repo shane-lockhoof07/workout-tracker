@@ -182,6 +182,12 @@ func (p *plannedSets) search(rec Recording, byPower bool) []found {
 // with the target. nil means it does not show them. power fills in the watts
 // of a trainer ride.
 func compareRecording(a Activity, units string, p *plannedSets, rec Recording, power func(Lap) Lap) *setsView {
+	if f := calibration(a, rec.D[len(rec.D)-1]); f != 1 {
+		rec.D = slices.Clone(rec.D)
+		for i := range rec.D {
+			rec.D[i] *= f
+		}
+	}
 	p.road = isRoadRide(a)
 	by, slack := "pace", powerSlack
 	if a.Sport == "bike" {
