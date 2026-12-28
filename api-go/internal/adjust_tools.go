@@ -23,6 +23,11 @@ const (
 	// adjustWait is when to stop starting turns: somebody is waiting.
 	adjustWait = 3 * time.Minute
 	carryOn    = "Carry on: finish the changes, then reply."
+	// notDone is said once to a model that claims a change it didn't make.
+	// Only its next reply is heard, so it is asked for all of it.
+	notDone = "Nothing has changed: you said it had, but the draft has no changes. If I asked for a change, " +
+		"make it with the tools now. If it isn't clear which, ask. If it can't be made, say so. " +
+		"Then answer my whole message again, including anything you can't do."
 )
 
 // readChanges reads what a message asks for, by whichever way is set.
@@ -51,6 +56,7 @@ type weekDraft struct {
 func (d *weekDraft) read(turn func([]ToolMessage) (ToolMessage, float64, error)) (*WeekAdjust, error) {
 	var msgs []ToolMessage
 	cost, said, nudged, started := 0.0, "", false, time.Now()
+	claimed := "" // what it said it did, when it was told that it hadn't
 	for n := 0; n < adjustTurns && time.Since(started) < adjustWait; n++ {
 		m, usd, err := turn(msgs)
 		cost += usd
@@ -69,19 +75,33 @@ func (d *weekDraft) read(turn func([]ToolMessage) (ToolMessage, float64, error))
 		case d.adj.Question != "":
 		case len(m.ToolCalls) > 0:
 			continue
-		case said == "" && d.adj.Empty() && len(d.adj.Workouts) == 0 && !nudged:
+		case said == "" && d.untouched() && !nudged:
 			// Some models say their answer beside their last calls and then
 			// nothing. One that has neither said nor done anything is told once.
 			nudged = true
 			msgs = append(msgs, ToolMessage{Role: "user", Content: carryOn})
 			continue
+		case claimed == "" && d.untouched() && claimsDone(said) && n+1 < adjustTurns:
+			claimed, said = said, ""
+			msgs = append(msgs, ToolMessage{Role: "user", Content: notDone})
+			continue
+		}
+		if said == "" {
+			said = claimed // which honestReply won't let through
 		}
 		out := d.adj
 		out.CostUSD, out.Reply = cost, said
+		// Small models often ask in words instead of with the tool.
+		if out.Question == "" && d.untouched() && strings.HasSuffix(said, "?") && honestReply(&out) == said {
+			out.Question = said
+		}
 		return &out, nil
 	}
 	return nil, errors.New("the model did not finish")
 }
+
+// untouched is whether nothing is to change.
+func (d *weekDraft) untouched() bool { return d.adj.Empty() && len(d.adj.Workouts) == 0 }
 
 type toolArgs map[string]any
 

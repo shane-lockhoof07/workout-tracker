@@ -221,6 +221,14 @@ with the change shown in 8.7 s and 12.2 s (median). With the first wording of
 that rule, `chat.json`, `chat-2.json` and `chat-3.json` stayed at 20, 20 and 8
 right: it asked about no message that said what it wanted.
 
+`chat-6.json` is ten messages that could mean different changes ("Move my swim
+to Friday", in a week with three swims), whose right answer is a question, and
+six plain ones that sound like them. It is where reading with tools may help:
+on model-bench's messages of this kind (2026-12-25, a simplified copy of the
+rules), `gemma4:26b` got 8 of 13 in one call and 13 with tools. No model has
+run this file yet. Eight of the ten are also in model-bench, word for word or
+nearly.
+
 Runs on 2026-12-11 (RTX 2070 8 GB, 48 GB DDR4). `chat-2.json` was written
 before any model saw it; `chat.json` was used while building.
 

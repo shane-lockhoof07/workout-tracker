@@ -196,6 +196,61 @@ func TestASilentModelIsToldOnceToCarryOn(t *testing.T) {
 	}
 }
 
+func TestAFalseClaimIsSentBackOnce(t *testing.T) {
+	const bluff = "I removed all your swims."
+	for _, x := range []struct {
+		name   string
+		second internal.ToolMessage
+		swims  bool   // left out in the end
+		text   string // what the athlete is told, when nothing changes
+		turns  int
+	}{
+		{"put right", use("leave_out_sport", `{"sport":"swim"}`), true, "", 3},
+		{"owns up", say("Your week has no swims to take out."), false, "Your week has no swims to take out.", 2},
+		{"asks", use("ask", `{"question":"Which swim?"}`), false, "Which swim?", 2},
+		{"insists", say(bluff), false, "I didn't find a change", 2},
+	} {
+		turns, told := 0, ""
+		a, _ := toolApp(t, func(n int, heard string, msgs []internal.ToolMessage) internal.ToolMessage {
+			turns = n
+			switch n {
+			case 1:
+				return say(bluff)
+			case 2:
+				told = heard
+				if len(msgs) != 2 || msgs[0].Content != bluff {
+					t.Errorf("%s: it can't see what it said: %+v", x.name, msgs)
+				}
+				return x.second
+			}
+			return say("The swims are out.")
+		})
+		res := ask(t, a, "my shoulder is sore")
+		if !strings.HasPrefix(told, "Nothing has changed") || turns != x.turns {
+			t.Errorf("%s: %d turns, told %q", x.name, turns, told)
+		}
+		if got := res.Adjust != nil && len(res.Adjust.AvoidSports) == 1; got != x.swims {
+			t.Errorf("%s: %+v", x.name, res)
+		}
+		if !x.swims && (res.Adjust != nil || !strings.HasPrefix(res.Reply.Text, x.text)) {
+			t.Errorf("%s: %q", x.name, res.Reply.Text)
+		}
+	}
+}
+
+func TestATrueClaimIsNotSentBack(t *testing.T) {
+	turns := 0
+	a, _ := toolApp(t, func(n int, _ string, _ []internal.ToolMessage) internal.ToolMessage {
+		if turns = n; n == 1 {
+			return use("leave_out_sport", `{"sport":"swim"}`)
+		}
+		return say("I removed all your swims.")
+	})
+	if res := ask(t, a, "my shoulder is sore"); res.Adjust == nil || turns != 2 {
+		t.Errorf("%d turns: %+v", turns, res)
+	}
+}
+
 func TestWhenToolsFailTheMessageIsReadInOneCall(t *testing.T) {
 	endless := func(int, string, []internal.ToolMessage) internal.ToolMessage { return use("make_easy", `{}`) }
 	for name, turn := range map[string]func(int, string, []internal.ToolMessage) internal.ToolMessage{"no such model": nil, "never finishes": endless} {
