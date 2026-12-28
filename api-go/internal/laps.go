@@ -1,13 +1,16 @@
 package internal
 
 import (
+	"errors"
 	"fmt"
+	"log"
 	"math"
 	"net/http"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Laps: what the watch recorded in each, and how they compare with the sets
@@ -339,16 +342,17 @@ func (p *plannedSets) match(sport string, laps []Lap) []lapSpan {
 		}
 		return 1000 + p.effort(sport, l)/hardest
 	}
-	mostly := autoLaps(laps) != ""
+	every := autoLaps(laps)
 	// placed is the best score with repeat i from lap j, how many repeats that
 	// lap then holds, and the repeat's last lap. holds is 0 if it cannot be.
 	placed := func(i, j int) (top float64, holds, last int) {
 		if p.timed {
-			joinable := j == 0 || autoLap(laps[j-1], autoLapExact) == "" || notWork(laps[j-1].Kind)
+			// A warm-up of a kilometre is no piece of the miles after it.
+			joinable := j == 0 || autoLap(laps[j-1], autoLapExact) != autoLap(laps[j], autoLapExact) || notWork(laps[j-1].Kind)
 			for e := j; e < m && !notWork(laps[e].Kind); e++ {
 				l, own := joinLaps(laps[j:e+1]), autoLap(laps[e], autoLapExact)
 				// Among mile laps, one on its own is a piece of something.
-				piece := e == j && mostly && autoLap(l, autoLapNear) != ""
+				piece := e == j && every != "" && autoLap(l, autoLapNear) == every
 				if !piece && usable(l) && p.is(l, p.reps[i]) {
 					s := score(l, p.reps[i]) + best[i+1][e+1]
 					// Ending on the watch's own lap, it probably went on into the
@@ -472,6 +476,7 @@ type setsView struct {
 	// Repeats are listed when they are not simply a lap each.
 	Repeats []repeatView `json:"repeats,omitempty"`
 	found   int
+	note    string // the summary for the session's card
 }
 
 // repeatView is one repeat, put together from laps or found in the recording.
@@ -547,7 +552,7 @@ func compareLaps(sport, units, description string, laps []Lap, road bool) ([]lap
 	out := &setsView{Planned: p.text}
 	every := autoLaps(laps)
 	// The last lap is what was left at the end, pressed or not.
-	pressed := slices.ContainsFunc(laps[:len(laps)-1], func(l Lap) bool { return autoLap(l, autoLapNear) == "" })
+	pressed := slices.ContainsFunc(laps[:len(laps)-1], func(l Lap) bool { return every == "" || autoLap(l, autoLapNear) != every })
 	if p.steady && !pressed {
 		return views, nil // an easy run needs no telling to press lap
 	}
@@ -592,6 +597,7 @@ func compareLaps(sport, units, description string, laps []Lap, road bool) ([]lap
 		out.Repeats = append(out.Repeats, repeatView{Lap: laps[j], Rep: first + 1, Laps: strconv.Itoa(j + 1),
 			Pace: views[j].Pace, Verdict: views[j].Verdict})
 	}
+	out.note = p.note(out.Repeats, count, found)
 	if out.found = found; !joined {
 		out.Repeats = nil // the laps already say it
 	}
@@ -635,6 +641,52 @@ func (p *plannedSets) tally(count map[string]int, found int) string {
 	return out
 }
 
+// targetRe is the range to hold, as the session writes it.
+var targetRe = regexp.MustCompile(paceRe.String() + `|` + wattsRe.String())
+
+// note is how the set went, in a line for the session's card. It is a remark:
+// nothing decides anything by it. "" if no repeat was found.
+func (p *plannedSets) note(reps []repeatView, count map[string]int, found int) string {
+	if found == 0 || len(reps) == 0 {
+		return ""
+	}
+	if len(p.reps) == 1 {
+		name, r := "Main set", reps[0]
+		if p.steady {
+			name = "Steady part"
+		}
+		got := r.Pace
+		if p.target.unit == "W" {
+			got = fmt.Sprintf("%d W", r.AvgPower)
+			if r.Estimated {
+				got = "about " + got
+			}
+		}
+		switch r.Verdict {
+		case "":
+			return name + " done."
+		case "on target":
+			return fmt.Sprintf("%s on target: %s.", name, got)
+		case "above", "below":
+			return fmt.Sprintf("%s %s the planned power: %s, planned %s.", name, r.Verdict, got, targetRe.FindString(p.text))
+		}
+		return fmt.Sprintf("%s %s than planned: %s, planned %s.", name, r.Verdict, got, targetRe.FindString(p.text))
+	}
+	out := fmt.Sprintf("%d of %d repeats on target", count["on target"], len(p.reps))
+	if count[""] == found {
+		out = fmt.Sprintf("%d of %d repeats done", found, len(p.reps))
+	}
+	for _, v := range []string{"faster", "slower", "above", "below"} {
+		if count[v] > 0 {
+			out += fmt.Sprintf(", %d %s", count[v], v)
+		}
+	}
+	if n := len(p.reps) - found; n > 0 && count[""] != found {
+		out += fmt.Sprintf(", %d not found", n)
+	}
+	return out + "."
+}
+
 // Laps asks Garmin for one activity's laps.
 func (g *GarminClient) Laps(userID int, garminID int64) ([]Lap, error) {
 	var out struct {
@@ -665,21 +717,6 @@ func (a *API) activityLaps(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
 		return
 	}
-	laps, err := a.S.Laps(uid, id)
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "The laps could not be read"})
-		return
-	}
-	if len(laps) == 0 && act.GarminActivityID != 0 && a.Garmin != nil {
-		if laps, err = a.Garmin.Laps(uid, act.GarminActivityID); err != nil {
-			writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
-			return
-		}
-		// Finding none is not kept, in case Garmin has them later.
-		if len(laps) > 0 {
-			a.S.SaveLaps(uid, id, laps)
-		}
-	}
 	description := ""
 	for _, s := range a.S.Sessions(uid) {
 		linked := act.PlannedSessionID != nil && *act.PlannedSessionID == s.ID ||
@@ -688,16 +725,93 @@ func (a *API) activityLaps(w http.ResponseWriter, r *http.Request) {
 			description = s.Description
 		}
 	}
-	setup, edit, units := a.S.BikeSetup(uid), a.S.RideEdits(uid)[id], a.userByID(uid).Units
-	laps = lapsWithPower(laps, *act, setup, edit)
-	views, sets := compareLaps(act.Sport, units, description, laps, isRoadRide(*act))
-	if p := readSets(description); p != nil && p.searchable(*act) && len(laps) > 0 && (sets == nil || sets.found == 0) {
-		if rec := a.recording(uid, *act); rec != nil {
-			power := func(l Lap) Lap { return lapsWithPower([]Lap{l}, *act, setup, edit)[0] }
-			if seen := compareRecording(*act, units, p, *rec, power); seen != nil {
+	views, sets, err := a.compareActivity(uid, *act, description, true)
+	if errors.Is(err, errLapsUnread) {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	} else if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"laps": views, "sets": sets})
+}
+
+var errLapsUnread = errors.New("The laps could not be read")
+
+// compareActivity lays an activity beside its session's description. ask reads
+// from Garmin what is not stored yet.
+func (a *API) compareActivity(uid int, act Activity, description string, ask bool) ([]lapView, *setsView, error) {
+	laps, err := a.S.Laps(uid, act.ID)
+	if err != nil {
+		return nil, nil, errLapsUnread
+	}
+	if len(laps) == 0 && act.GarminActivityID != 0 && a.Garmin != nil && ask {
+		if laps, err = a.Garmin.Laps(uid, act.GarminActivityID); err != nil {
+			return nil, nil, err
+		}
+		// Finding none is not kept, in case Garmin has them later.
+		if len(laps) > 0 {
+			a.S.SaveLaps(uid, act.ID, laps)
+		}
+	}
+	setup, edit, units := a.S.BikeSetup(uid), a.S.RideEdits(uid)[act.ID], a.userByID(uid).Units
+	laps = lapsWithPower(laps, act, setup, edit)
+	views, sets := compareLaps(act.Sport, units, description, laps, isRoadRide(act))
+	if p := readSets(description); p != nil && p.searchable(act) && len(laps) > 0 && (sets == nil || sets.found == 0) {
+		if rec := a.recording(uid, act, ask); rec != nil {
+			power := func(l Lap) Lap { return lapsWithPower([]Lap{l}, act, setup, edit)[0] }
+			if seen := compareRecording(act, units, p, *rec, power); seen != nil {
 				sets = seen
 			}
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"laps": views, "sets": sets})
+	return views, sets, nil
+}
+
+// lapsForNotes is how far back a sync reads laps nobody has asked for. Older
+// activities get theirs when someone opens them.
+const lapsForNotes = 48 * time.Hour
+
+// readNewLaps reads what the notes on just-synced sessions need. One Garmin
+// does not give is tried again by the next sync.
+func (a *API) readNewLaps(uid int) {
+	sessions, since := map[int]PlannedSession{}, a.S.Now().Add(-lapsForNotes)
+	for _, s := range a.sessionsLive(uid) {
+		sessions[s.ID] = s
+	}
+	for _, act := range a.activitiesLive(uid) {
+		if act.StartTime.Before(since) || act.PlannedSessionID == nil || act.GarminActivityID == 0 {
+			continue
+		}
+		s, ok := sessions[*act.PlannedSessionID]
+		if !ok || s.Sport != act.Sport || readSets(s.Description) == nil {
+			continue
+		}
+		if _, _, err := a.compareActivity(uid, act, s.Description, true); err != nil {
+			log.Printf("laps: activity %d after a sync: %v", act.ID, err)
+		}
+	}
+}
+
+// withSetNotes gives the sessions from a date on their remark on how the sets
+// went. Worked out when shown and never stored, so it cannot outlive an edited
+// session, another link or a changed trainer level.
+func (a *API) withSetNotes(uid int, sessions []PlannedSession, from string) []PlannedSession {
+	out, acts := slices.Clone(sessions), map[int]Activity{}
+	for _, act := range a.S.Activities(uid) {
+		acts[act.ID] = act
+	}
+	for i, s := range out {
+		if s.LinkedActivity == nil || s.Date < from || readSets(s.Description) == nil {
+			continue
+		}
+		act, ok := acts[*s.LinkedActivity]
+		if !ok || act.Sport != s.Sport {
+			continue
+		}
+		if _, sets, err := a.compareActivity(uid, act, s.Description, false); err == nil && sets != nil {
+			out[i].SetsNote = sets.note
+		}
+	}
+	return out
 }

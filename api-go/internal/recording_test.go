@@ -9,6 +9,45 @@ import (
 
 const easyRun = "- settle in, 5 min: very easy. Relax.\n- steady part, 30 min: easy, 9:30–10:30 /mi, on grass. Hold back.\n- finish, 5 min: ease off to the end"
 
+// The shape of a real treadmill run and trainer ride. The run's warm-up came to
+// just a kilometre, which a watch set to miles does not lap at.
+func TestAWarmUpOfAKilometreIsNotTheWatchsLap(t *testing.T) {
+	run := "- settle in, 5 min: very easy.\n- steady part, 20 min: easy, 8:25–9:16 /mi, on grass.\n- finish, 5 min: ease off."
+	laps := []Lap{{DurationS: 301, DistanceM: 1000.4}, mile(472), mile(484), {DurationS: 250, DistanceM: 832}, {DurationS: 295, DistanceM: 893}}
+	_, s := CompareLaps("run", "imperial", run, laps)
+	if repeats(s) != "1: laps 2–4, 1206 s faster" || s.note != "Steady part faster than planned: 7:59 /mi, planned 8:25–9:16 /mi." {
+		t.Errorf("%+v", s)
+	}
+	ride := "- settle in, 10 min: very easy.\n- steady part, 45 min: easy, 128–171 W. Smooth.\n- finish, 5 min: easy to the end."
+	five := func(s float64) Lap {
+		return Lap{DurationS: s, DistanceM: 5 * metresPerMile, AvgPower: 160, Estimated: true}
+	}
+	laps = []Lap{{DurationS: 602, DistanceM: 3460, AvgPower: 130}, five(1246), five(1255), {DurationS: 198, DistanceM: 1262, AvgPower: 160, Estimated: true}, {DurationS: 299, DistanceM: 1770, AvgPower: 120}}
+	_, s = CompareLaps("bike", "imperial", ride, laps)
+	if repeats(s) != "1: laps 2–4, 2699 s on target" || s.note != "Steady part on target: about 160 W." {
+		t.Errorf("%+v", s)
+	}
+}
+
+func TestTheNoteCountsTheRepeats(t *testing.T) {
+	easy := lap(120, 640)
+	for _, c := range []struct {
+		set  string
+		laps []Lap
+		want string
+	}{
+		{"4 × 5 min at threshold (7:04–7:17 /mi), 2 min easy after each",
+			[]Lap{lap(600, 600), lap(300, 430), easy, lap(300, 460), easy, lap(300, 430), lap(300, 640)}, "2 of 4 repeats on target, 1 slower, 1 not found."},
+		{"3 × 5 min at threshold (effort 7 to 8 out of 10), 2 min easy after each",
+			[]Lap{lap(600, 600), lap(300, 430), easy, lap(300, 430), lap(300, 640)}, "2 of 3 repeats done."},
+		{"3 × 5 min at threshold (7:04–7:17 /mi), 2 min easy after each", []Lap{lap(2400, 600)}, ""},
+	} {
+		if _, s := CompareLaps("run", "imperial", mainSet(20, c.set), c.laps); s == nil || s.note != c.want {
+			t.Errorf("%s: %+v", c.set, s)
+		}
+	}
+}
+
 func mile(perMile float64) Lap { return lap(perMile, perMile) }
 
 func repeats(s *setsView) string {

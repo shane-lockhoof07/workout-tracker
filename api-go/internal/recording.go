@@ -226,6 +226,11 @@ func compareRecording(a Activity, units string, p *plannedSets, rec Recording, p
 		out.Summary = fmt.Sprintf("No laps marked the repeats, but the %s shows %d of %d", by, len(at), len(p.reps))
 	}
 	out.Summary += p.tally(count, len(at))
+	if out.note = p.note(out.Repeats, count, len(at)); p.steady {
+		out.note += " No lap marked it, so this is by the clock."
+	} else {
+		out.note += " Found without laps."
+	}
 	return out
 }
 
@@ -236,11 +241,12 @@ func (g *GarminClient) Recording(userID int, garminID int64) (Recording, error) 
 	return out, err
 }
 
-// recording is an activity's, read from Garmin the first time it is needed.
+// recording is an activity's, read from Garmin the first time it is needed, if
+// ask allows it.
 // nil if there is none: the laps are still worth showing without it.
-func (a *API) recording(uid int, act Activity) *Recording {
+func (a *API) recording(uid int, act Activity, ask bool) *Recording {
 	rec, err := a.S.Recording(uid, act.ID)
-	if err == nil && rec == nil && a.Garmin != nil {
+	if err == nil && rec == nil && a.Garmin != nil && ask {
 		var got Recording
 		if got, err = a.Garmin.Recording(uid, act.GarminActivityID); err == nil && got.valid() {
 			a.S.SaveRecording(uid, act.ID, got)

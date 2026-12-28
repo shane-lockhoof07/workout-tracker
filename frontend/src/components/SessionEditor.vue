@@ -213,6 +213,14 @@ const sportOptions = Object.keys(SPORTS)
           {{ session.link_note }}
         </v-alert>
 
+        <v-alert
+          v-if="session?.sets_note"
+          variant="tonal" density="compact" class="mb-3 text-caption"
+          icon="mdi-timer-outline"
+        >
+          {{ session.sets_note }}
+        </v-alert>
+
         <!-- What was actually recorded, beside what was asked for.
              The card shows a condensed version; this is the place someone
              opens to ask "modified how?", so it answers with the numbers

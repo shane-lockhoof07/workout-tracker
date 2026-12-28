@@ -235,6 +235,10 @@ type PlannedSession struct {
 	// one is a measurement the app made and can recompute; overwriting a
 	// person's words with it on the next reconcile would be wrong.
 	LinkNote string `json:"link_note,omitempty"`
+	// SetsNote is how the planned sets went, by the laps. Filled in only when
+	// a session is shown (withSetNotes): it is not stored, and neither the
+	// status nor the planner goes by it.
+	SetsNote string `json:"sets_note,omitempty"`
 	// Archived keeps a planned session on record but out of every decision:
 	// it is not counted in compliance, not read as last week, not linked to,
 	// and not replaced when its week is regenerated.

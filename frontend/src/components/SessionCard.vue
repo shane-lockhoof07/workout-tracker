@@ -111,6 +111,12 @@ const desc = computed(() => {
       <span class="text-caption text-disabled">{{ session.link_note }}</span>
     </div>
 
+    <!-- How the planned sets went, by the laps. A remark, not a status. -->
+    <div v-if="session.sets_note" class="d-flex align-start ga-1 mt-1">
+      <v-icon icon="mdi-timer-outline" size="10" class="text-disabled mt-1" />
+      <span class="text-caption text-disabled">{{ session.sets_note }}</span>
+    </div>
+
     <!-- What was actually done, when an activity is linked.
          The planned session is the heading; the recorded numbers sit under it
          so one piece of training reads as one entry rather than two. -->

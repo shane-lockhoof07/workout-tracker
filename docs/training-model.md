@@ -778,6 +778,10 @@ run has no such edge, so its steady part is taken by the clock from the planned
 minutes, and the page says so. Climbs, swims, and road rides without a power
 meter are not searched. These margins are judgement too.
 
+The session's card says how it went in a line, such as "3 of 5 repeats on
+target, 2 slower". It is a remark: the session's status, compliance and the
+planner do not go by it.
+
 ### Linking activities to planned sessions
 
 This is what makes evaluation meaningful — without it, "compliance" is just a
