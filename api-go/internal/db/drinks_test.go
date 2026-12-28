@@ -75,3 +75,41 @@ func TestAPhoneLogsDrinksWithItsTokenAlone(t *testing.T) {
 		t.Errorf("the total before sending was not kept: %+v", p[0])
 	}
 }
+
+func TestADeletedDrinkCannotBeLoggedAgain(t *testing.T) {
+	_, s := accessFixture(t)
+	drink := func(uid int, session string) internal.FluidIntake {
+		return internal.FluidIntake{UserID: uid, SessionID: session, Kind: "water", Source: "manual",
+			VolumeML: 250, EndedAt: "2026-12-01T20:00:00Z", LocalDate: "2026-12-01", ClockSynced: true}
+	}
+	f, ok := s.SaveFluidIntake(drink(1, "one"))
+	if !ok {
+		t.Fatal("not saved")
+	}
+	if err := s.DeleteDrink(2, f.ID, 250); err != internal.ErrNotFound {
+		t.Errorf("someone else's drink: %v", err)
+	}
+	if err := s.DeleteDrink(1, f.ID, 250); err != nil {
+		t.Fatal(err)
+	}
+	if _, again := s.SaveFluidIntake(drink(1, "one")); again || !s.DrinkDeleted(1, "one") {
+		t.Error("a deleted drink came back")
+	}
+	if len(s.FluidIntake(1, "2026-12-01")) != 0 || len(s.PendingGarminPush(1)) != 0 {
+		t.Error("a deleted drink still counts")
+	}
+	if err := s.SetRemovalBefore(1, "one", 900); err != nil {
+		t.Fatal(err)
+	}
+	r := s.DrinkRemovals(1, "2026-12-01")
+	if len(r) != 1 || r[0].VolumeML != 250 || r[0].RemovedAt != "" || r[0].BeforeML == nil || *r[0].BeforeML != 900 {
+		t.Fatalf("removals: %+v", r)
+	}
+	s.MarkRemoved(1, "one", "2026-12-01T21:00:00Z")
+	if r = s.DrinkRemovals(1, "2026-12-01"); r[0].RemovedAt == "" {
+		t.Error("not marked as removed")
+	}
+	if len(s.DrinkRemovals(2, "2026-12-01")) != 0 {
+		t.Error("someone else sees the removal")
+	}
+}

@@ -412,6 +412,10 @@ Water goes both ways with Garmin (`internal/fluid_push.go`): ours is sent every 
 minutes, and Garmin's daily totals are read with each sync, so water logged on the
 watch counts too. Caffeine stays here.
 
+A deleted drink moves to `deleted_drinks`: a phone that sends it again must not bring
+it back, and water already in Garmin is taken out by the same push, retried until
+Garmin confirms.
+
 ## Connected apps
 
 Another app of the athlete's, such as a morning newspaper, can read

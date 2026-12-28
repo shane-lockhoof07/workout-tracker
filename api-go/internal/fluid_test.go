@@ -20,11 +20,16 @@ import (
 // fluidStore is the smallest store the intake handler needs.
 func (f *fluidStore) Users() []User { return []User{{ID: 1, Username: "jordan"}} }
 
+// unusedStore puts the rest of Store one level down, so that what fluidStore
+// embeds beside it wins.
+type unusedStore struct{ Store }
+
 type fluidStore struct {
-	Store
+	unusedStore
 	now    time.Time
 	saved  []FluidIntake
 	garmin map[string]GarminHydrationDay
+	MemDeletedDrinks
 }
 
 func (f *fluidStore) Now() time.Time { return f.now }
@@ -34,6 +39,9 @@ func (f *fluidStore) SaveFluidIntake(in FluidIntake) (FluidIntake, bool) {
 		if e.SessionID == in.SessionID {
 			return e, false
 		}
+	}
+	if f.DrinkDeleted(in.UserID, in.SessionID) {
+		return in, false
 	}
 	in.ID = int64(len(f.saved) + 1)
 	f.saved = append(f.saved, in)
@@ -67,6 +75,17 @@ func (f *fluidStore) MarkGarminPushed(id int64, at string) {
 			f.saved[i].GarminPushedAt = at
 		}
 	}
+}
+
+func (f *fluidStore) DeleteDrink(uid int, id int64, garminML float64) error {
+	for i, e := range f.saved {
+		if e.UserID == uid && e.ID == id {
+			f.Remember(e, garminML)
+			f.saved = append(f.saved[:i:i], f.saved[i+1:]...)
+			return nil
+		}
+	}
+	return ErrNotFound
 }
 
 func (f *fluidStore) SetGarminBefore(id int64, ml float64) error {

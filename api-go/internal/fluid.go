@@ -214,6 +214,7 @@ func (a *API) fluidIntake(w http.ResponseWriter, r *http.Request) {
 	// include the coaster's pushes and anything logged by hand in the Garmin
 	// app. Our coaster rows stay the audit trail and the push queue.
 	garmin := a.S.GarminHydration(uid, since)
+	removals := a.S.DrinkRemovals(uid, since)
 
 	// Bucket by day. Unsynced rows are recorded but left out of the totals:
 	// their date is arrival time, not drinking time, and quietly attributing
@@ -255,7 +256,7 @@ func (a *API) fluidIntake(w http.ResponseWriter, r *http.Request) {
 		// reached it yet. Our own figure stays in CoasterWaterML so the page
 		// can say which one it is showing.
 		g, ok := garmin[d]
-		day.setWater(waterOf(dayRows[d], g, ok))
+		day.setWater(waterOf(dayRows[d], removalsOn(removals, d), g, ok))
 		series = append(series, day)
 	}
 
@@ -264,7 +265,7 @@ func (a *API) fluidIntake(w http.ResponseWriter, r *http.Request) {
 		todayTotals = *got
 	}
 	g, ok := garmin[today]
-	todayTotals.setWater(waterOf(dayRows[today], g, ok))
+	todayTotals.setWater(waterOf(dayRows[today], removalsOn(removals, today), g, ok))
 	if todayTotals.WaterFromGarmin {
 		todayTotals.GarminSyncedAt = g.SyncedAt
 	}

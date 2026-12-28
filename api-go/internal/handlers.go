@@ -117,6 +117,19 @@ type Store interface {
 	// SetGarminBefore records Garmin's total for the day just before a drink
 	// is sent, so a retry can tell whether the write landed.
 	SetGarminBefore(id int64, totalML float64) error
+	// DeleteDrink takes a drink out of every total and remembers its session
+	// id, so it cannot be logged again. garminML is how much of it Garmin
+	// holds. ErrNotFound if this user has no such drink.
+	DeleteDrink(userID int, id int64, garminML float64) error
+	// DrinkDeleted says whether a session id belongs to a deleted drink.
+	DrinkDeleted(userID int, sessionID string) bool
+	// DrinkRemovals returns deleted drinks that Garmin holds or held, on or
+	// after `since`, oldest first.
+	DrinkRemovals(userID int, since string) []DrinkRemoval
+	// SetRemovalBefore and MarkRemoved are SetGarminBefore and
+	// MarkGarminPushed for taking a drink out again.
+	SetRemovalBefore(userID int, sessionID string, totalML float64) error
+	MarkRemoved(userID int, sessionID, at string)
 	// SaveGarminHydration stores one day's total as Garmin holds it.
 	SaveGarminHydration(userID int, date string, totalML float64, at string)
 	// GarminHydration returns snapshots on or after `since`, by date.
