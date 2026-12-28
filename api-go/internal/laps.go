@@ -1,13 +1,16 @@
 package internal
 
 import (
+	"errors"
 	"fmt"
+	"log"
 	"math"
 	"net/http"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Laps: what the watch recorded in each, and how they compare with the sets
@@ -46,6 +49,13 @@ const (
 	// autoLapShare is how many of the laps are the same round distance when
 	// the watch, not the athlete, made them.
 	autoLapShare = 0.7
+	// A lap this close to such a distance may have been the watch's own, and
+	// one within autoLapExact was: the watch is that exact and a thumb is not.
+	autoLapNear  = 0.01
+	autoLapExact = 0.0025
+	// How far the steady part of an easy session may be from its length. It
+	// lies between a warm-up and a cool-down, so nothing else passes for it.
+	steadySlack = 0.25
 	// Several swum repeats in one lap have to come this close to a whole
 	// number of them, in repeats: ten 100s are not nine.
 	blendSlack = 0.4
@@ -70,6 +80,10 @@ type plannedSets struct {
 	climb  bool
 	target setTarget
 	road   bool // ridden outdoors, among lights and traffic
+	// steady is the middle of an easy session: one long piece, no harder than
+	// what is around it. before is the seconds planned ahead of it.
+	steady bool
+	before float64
 
 	// For a swim: seconds of rest after each repeat, and the metres of the
 	// warm-up and cool-down either side.
@@ -78,16 +92,18 @@ type plannedSets struct {
 }
 
 var (
-	mainSetRe   = regexp.MustCompile(`(?m)^\s*- main set, (\d+) min: (.+)$`)
-	swimSetRe   = regexp.MustCompile(`^(?:(\d+) × )?(\d+) × (\d+) (yd|m) at [^(]+\([^)]*\)`)
-	repeatSetRe = regexp.MustCompile(`^(\d+) × (\d+) min at [^(]+\([^)]*\)`)
-	ladderSetRe = regexp.MustCompile(`^(\d+(?:-\d+)+) min ladder at [^(]+\([^)]*\)`)
-	restRe      = regexp.MustCompile(`, (?:(\d+) min ?)?(?:(\d+) s )?(rest between reps|between sets)`)
-	swimEasyRe  = regexp.MustCompile(`(?m)^\s*- (warm-up|cool-down), \d+ min: (\d+) (yd|m) easy`)
-	oneSetRe    = regexp.MustCompile(`^(\d+) min at [^(]+\([^)]*\)`)
-	steadySetRe = regexp.MustCompile(`^steady at tempo, [^.]*`)
-	paceRe      = regexp.MustCompile(`(\d+):(\d\d)–(\d+):(\d\d) (/mi|/km|/100yd|/100m)`)
-	wattsRe     = regexp.MustCompile(`(\d+)–(\d+) W`)
+	mainSetRe    = regexp.MustCompile(`(?m)^\s*- main set, (\d+) min: (.+)$`)
+	swimSetRe    = regexp.MustCompile(`^(?:(\d+) × )?(\d+) × (\d+) (yd|m) at [^(]+\([^)]*\)`)
+	repeatSetRe  = regexp.MustCompile(`^(\d+) × (\d+) min at [^(]+\([^)]*\)`)
+	ladderSetRe  = regexp.MustCompile(`^(\d+(?:-\d+)+) min ladder at [^(]+\([^)]*\)`)
+	restRe       = regexp.MustCompile(`, (?:(\d+) min ?)?(?:(\d+) s )?(rest between reps|between sets)`)
+	swimEasyRe   = regexp.MustCompile(`(?m)^\s*- (warm-up|cool-down), \d+ min: (\d+) (yd|m) easy`)
+	oneSetRe     = regexp.MustCompile(`^(\d+) min at [^(]+\([^)]*\)`)
+	steadySetRe  = regexp.MustCompile(`^steady at tempo, [^.]*`)
+	steadyPartRe = regexp.MustCompile(`(?m)^\s*- steady part, (\d+) min: ((easy, (?:\d+:\d\d–\d+:\d\d /(?:mi|km)\b|\d+–\d+ W)).*)$`)
+	settleInRe   = regexp.MustCompile(`(?m)^\s*- settle in, (\d+) min:`)
+	paceRe       = regexp.MustCompile(`(\d+):(\d\d)–(\d+):(\d\d) (/mi|/km|/100yd|/100m)`)
+	wattsRe      = regexp.MustCompile(`(\d+)–(\d+) W`)
 )
 
 var paceMetres = map[string]float64{"/mi": metresPerMile, "/km": 1000, "/100yd": 100 * metresPerYard, "/100m": 100}
@@ -97,7 +113,7 @@ var paceMetres = map[string]float64{"/mi": metresPerMile, "/km": 1000, "/100yd":
 func readSets(description string) *plannedSets {
 	line := mainSetRe.FindStringSubmatch(description)
 	if line == nil {
-		return nil
+		return readSteady(description)
 	}
 	num := func(s string) int { n, _ := strconv.Atoi(s); return n }
 	p := &plannedSets{timed: true}
@@ -150,18 +166,50 @@ func readSets(description string) *plannedSets {
 		return nil
 	}
 	p.climb = strings.Contains(p.text, zoneWords["climb"])
+	p.readTarget()
+	return p
+}
+
+// readSteady is the middle of an easy session, or nil if it has none with a
+// pace or power to hold.
+func readSteady(description string) *plannedSets {
+	m := steadyPartRe.FindStringSubmatch(description)
+	if m == nil {
+		return nil
+	}
+	mins, _ := strconv.Atoi(m[1])
+	if mins <= 0 {
+		return nil
+	}
+	p := &plannedSets{timed: true, steady: true, text: m[1] + " min " + m[3], reps: []float64{float64(mins * 60)}}
+	if w := settleInRe.FindStringSubmatch(description); w != nil {
+		before, _ := strconv.Atoi(w[1])
+		p.before = float64(before * 60)
+	}
+	// Over hills the session itself says to leave the pace alone.
+	if !strings.Contains(m[2], "not the pace") {
+		p.readTarget()
+	}
+	return p
+}
+
+// readTarget takes the range to hold from the set's own words.
+func (p *plannedSets) readTarget() {
+	num := func(s string) int { n, _ := strconv.Atoi(s); return n }
 	if m := paceRe.FindStringSubmatch(p.text); m != nil {
 		p.target = setTarget{float64(num(m[1])*60 + num(m[2])), float64(num(m[3])*60 + num(m[4])), paceMetres[m[5]], m[5]}
 	} else if m := wattsRe.FindStringSubmatch(p.text); m != nil {
 		p.target = setTarget{float64(num(m[1])), float64(num(m[2])), 0, "W"}
 	}
-	return p
 }
 
 // is reports whether a lap is as long as a repeat.
 func (p *plannedSets) is(l Lap, rep float64) bool {
 	if !p.timed {
 		return math.Abs(l.DistanceM-rep) <= rep*repDistance
+	}
+	if p.steady {
+		return math.Abs(l.DurationS-rep) <= rep*steadySlack
 	}
 	if p.road {
 		return math.Abs(l.DurationS-rep) <= max(roadRepSlackS, rep*roadRepSlack)
@@ -221,14 +269,47 @@ func notWork(kind string) bool {
 	return false
 }
 
-// match finds the laps that are the planned repeats: for each repeat, the
-// lap's index, or -1.
+// lapSpan is the laps a repeat was, first to last. first is -1 for none.
+type lapSpan struct{ first, last int }
+
+// joinLaps is laps in a row as one.
+func joinLaps(laps []Lap) Lap {
+	if len(laps) == 1 {
+		return laps[0]
+	}
+	out := Lap{Kind: laps[0].Kind}
+	var hr, hrS, w, wS float64
+	for _, l := range laps {
+		out.DurationS += l.DurationS
+		out.DistanceM += l.DistanceM
+		if l.AvgHR > 0 {
+			hr, hrS = hr+float64(l.AvgHR)*l.DurationS, hrS+l.DurationS
+		}
+		if l.AvgPower > 0 {
+			w, wS = w+float64(l.AvgPower)*l.DurationS, wS+l.DurationS
+		}
+		out.Estimated = out.Estimated || l.Estimated
+	}
+	if hrS > 0 {
+		out.AvgHR = int(math.Round(hr / hrS))
+	}
+	if wS > 0 {
+		out.AvgPower = int(math.Round(w / wS))
+	}
+	return out
+}
+
+// match finds the laps that are the planned repeats, for each repeat.
+//
+// The watch may lap by itself every mile inside a repeat, and pressing lap
+// then ends only what was left. So a timed repeat can also be such laps in a
+// row and the one after them, from where the button was last pressed.
 //
 // The repeats were done in order, so it is the most repeats that can be
 // placed in order on laps of their length, and of those the hardest laps.
 // Swum repeats may share a lap, where laps of their own do not account for as
 // many.
-func (p *plannedSets) match(sport string, laps []Lap) []int {
+func (p *plannedSets) match(sport string, laps []Lap) []lapSpan {
 	guided := false // by a workout on the watch, which says which laps are work
 	var total, secs, hardest float64
 	for _, l := range laps {
@@ -243,7 +324,7 @@ func (p *plannedSets) match(sport string, laps []Lap) []int {
 		}
 		// A 2 min recovery is as long as a 2 min repeat, and a cool-down can
 		// be too. Work is harder than the activity was on average.
-		return !p.timed || guided || p.effort(sport, l)*secs >= total*0.999
+		return !p.timed || p.steady || guided || p.effort(sport, l)*secs >= total*0.999
 	}
 	n, m := len(p.reps), len(laps)
 	// best[i][j] is the score of repeats i on from laps j on. A repeat placed
@@ -252,41 +333,72 @@ func (p *plannedSets) match(sport string, laps []Lap) []int {
 	for i := range best {
 		best[i] = make([]float64, m+1)
 	}
-	score := func(l Lap) float64 {
+	score := func(l Lap, rep float64) float64 {
+		if p.steady {
+			return 1000 - math.Abs(l.DurationS-rep)/rep
+		}
 		if hardest <= 0 {
 			return 1000
 		}
 		return 1000 + p.effort(sport, l)/hardest
 	}
-	// placed is the best score with repeat i on lap j, and how many repeats
-	// the lap then holds. 0 if it cannot be.
-	placed := func(i, j int) (top float64, holds int) {
+	every := autoLaps(laps)
+	// placed is the best score with repeat i from lap j, how many repeats that
+	// lap then holds, and the repeat's last lap. holds is 0 if it cannot be.
+	placed := func(i, j int) (top float64, holds, last int) {
+		if p.timed {
+			// A warm-up of a kilometre is no piece of the miles after it.
+			joinable := j == 0 || autoLap(laps[j-1], autoLapExact) != autoLap(laps[j], autoLapExact) || notWork(laps[j-1].Kind)
+			for e := j; e < m && !notWork(laps[e].Kind); e++ {
+				l, own := joinLaps(laps[j:e+1]), autoLap(laps[e], autoLapExact)
+				// Among mile laps, one on its own is a piece of something.
+				piece := e == j && every != "" && autoLap(l, autoLapNear) == every
+				if !piece && usable(l) && p.is(l, p.reps[i]) {
+					s := score(l, p.reps[i]) + best[i+1][e+1]
+					// Ending on the watch's own lap, it probably went on into the
+					// next. A steady part may still have ended there, if the
+					// next would take it well past its length.
+					if own != "" && p.steady {
+						s -= 0.12
+					} else if own != "" {
+						s -= 10
+					}
+					if s > top {
+						top, holds, last = s, 1, e
+					}
+				}
+				if own == "" || !joinable || own != autoLap(laps[j], autoLapExact) {
+					break
+				}
+			}
+			return top, holds, last
+		}
 		if !usable(laps[j]) {
-			return 0, 0
+			return 0, 0, j
 		}
 		if p.is(laps[j], p.reps[i]) {
-			top, holds = score(laps[j])+best[i+1][j+1], 1
+			top, holds = score(laps[j], p.reps[i])+best[i+1][j+1], 1
 		}
-		for k := 2; !p.timed && i+k <= n; k++ {
+		for k := 2; i+k <= n; k++ {
 			if !p.blended(laps, j, i, k) {
 				continue
 			}
 			// Each extra repeat counts for a little less than one with a lap.
-			if s := score(laps[j]) + float64(k-1)*900 + best[i+k][j+1]; s > top {
+			if s := score(laps[j], p.reps[i]) + float64(k-1)*900 + best[i+k][j+1]; s > top {
 				top, holds = s, k
 			}
 		}
-		return top, holds
+		return top, holds, j
 	}
 	for i := n - 1; i >= 0; i-- {
 		for j := m - 1; j >= 0; j-- {
-			here, _ := placed(i, j)
+			here, _, _ := placed(i, j)
 			best[i][j] = max(best[i+1][j], best[i][j+1], here)
 		}
 	}
-	at := make([]int, n)
+	at := make([]lapSpan, n)
 	for i := range at {
-		at[i] = -1
+		at[i] = lapSpan{-1, -1}
 	}
 	for i, j := 0, 0; i < n; i++ {
 		for j < m && best[i][j] == best[i][j+1] {
@@ -296,15 +408,31 @@ func (p *plannedSets) match(sport string, laps []Lap) []int {
 		if j == m {
 			break
 		}
-		if here, holds := placed(i, j); holds > 0 && here == best[i][j] {
+		if here, holds, last := placed(i, j); holds > 0 && here == best[i][j] {
 			for k := range holds {
-				at[i+k] = j
+				at[i+k] = lapSpan{j, last}
 			}
 			i += holds - 1
-			j++
+			j = last + 1
 		}
 	}
 	return at
+}
+
+// autoDistances are those a watch is set to lap at.
+var autoDistances = []struct {
+	metres float64
+	name   string
+}{{metresPerMile, "mile"}, {1000, "km"}, {5 * metresPerMile, "5 miles"}, {5000, "5 km"}}
+
+// autoLap names the distance a lap is within slack of, or is "".
+func autoLap(l Lap, slack float64) string {
+	for _, d := range autoDistances {
+		if math.Abs(l.DistanceM-d.metres) <= d.metres*slack {
+			return d.name
+		}
+	}
+	return ""
 }
 
 // autoLaps names the distance the watch made laps at by itself, or is "".
@@ -314,13 +442,10 @@ func autoLaps(laps []Lap) string {
 		return ""
 	}
 	whole := laps[:len(laps)-1] // the last is whatever was left
-	for _, d := range []struct {
-		metres float64
-		name   string
-	}{{metresPerMile, "mile"}, {1000, "km"}, {5 * metresPerMile, "5 miles"}, {5000, "5 km"}} {
+	for _, d := range autoDistances {
 		n := 0
 		for _, l := range whole {
-			if math.Abs(l.DistanceM-d.metres) <= d.metres*0.01 {
+			if autoLap(l, autoLapNear) == d.name {
 				n++
 			}
 		}
@@ -348,6 +473,20 @@ type lapView struct {
 type setsView struct {
 	Planned string `json:"planned"`
 	Summary string `json:"summary"`
+	// Repeats are listed when they are not simply a lap each.
+	Repeats []repeatView `json:"repeats,omitempty"`
+	found   int
+	note    string // the summary for the session's card
+}
+
+// repeatView is one repeat, put together from laps or found in the recording.
+type repeatView struct {
+	Lap
+	Rep     int     `json:"rep"`
+	Laps    string  `json:"laps,omitempty"`    // "2–5"
+	StartS  float64 `json:"start_s,omitempty"` // into the activity
+	Pace    string  `json:"pace,omitempty"`
+	Verdict string  `json:"verdict,omitempty"`
 }
 
 func lapPace(l Lap, sport, units string) string {
@@ -411,20 +550,41 @@ func compareLaps(sport, units, description string, laps []Lap, road bool) ([]lap
 		slack = roadPowerSlack
 	}
 	out := &setsView{Planned: p.text}
-	if every := autoLaps(laps); p.timed && every != "" {
+	every := autoLaps(laps)
+	// The last lap is what was left at the end, pressed or not.
+	pressed := slices.ContainsFunc(laps[:len(laps)-1], func(l Lap) bool { return every == "" || autoLap(l, autoLapNear) != every })
+	if p.steady && !pressed {
+		return views, nil // an easy run needs no telling to press lap
+	}
+	unmarked := func() ([]lapView, *setsView) {
 		out.Summary = fmt.Sprintf("These laps are every %s, so they don't show the repeats. "+
 			"Press lap at the start and end of each one to compare them.", every)
 		return views, out
 	}
-	found, together, count := 0, 0, map[string]int{}
+	if p.timed && every != "" && !pressed {
+		return unmarked()
+	}
+	found, together, joined, count := 0, 0, false, map[string]int{}
 	at := p.match(sport, laps)
 	for i := 0; i < len(at); i++ {
-		j, first := at[i], i
+		j, last, first := at[i].first, at[i].last, i
 		if j < 0 {
 			continue
 		}
-		for i+1 < len(at) && at[i+1] == j {
+		for i+1 < len(at) && at[i+1].first == j {
 			i++
+		}
+		if last > j {
+			l := joinLaps(laps[j : last+1])
+			r := repeatView{Lap: l, Rep: first + 1, Laps: fmt.Sprintf("%d–%d", j+1, last+1),
+				Pace: lapPace(l, sport, units), Verdict: p.target.verdict(l, 0, slack)}
+			for k := j; k <= last; k++ {
+				views[k].Rep = r.Rep // judged as a whole, not by piece
+			}
+			out.Repeats, joined = append(out.Repeats, r), true
+			count[r.Verdict]++
+			found++
+			continue
 		}
 		holds := i - first + 1
 		found += holds
@@ -434,8 +594,19 @@ func compareLaps(sport, units, description string, laps []Lap, road bool) ([]lap
 			together += holds
 		}
 		count[views[j].Verdict] += holds
+		out.Repeats = append(out.Repeats, repeatView{Lap: laps[j], Rep: first + 1, Laps: strconv.Itoa(j + 1),
+			Pace: views[j].Pace, Verdict: views[j].Verdict})
 	}
-	if found == 0 {
+	out.note = p.note(out.Repeats, count, found)
+	if out.found = found; !joined {
+		out.Repeats = nil // the laps already say it
+	}
+	switch {
+	case found == 0 && p.steady:
+		return views, nil
+	case found == 0 && p.timed && every != "":
+		return unmarked()
+	case found == 0:
 		out.Summary = "No lap is the length of a planned repeat. Press lap at the start and end of each one to compare them."
 		return views, out
 	}
@@ -446,22 +617,74 @@ func compareLaps(sport, units, description string, laps []Lap, road bool) ([]lap
 	if together > 0 {
 		out.Summary += fmt.Sprintf(" (%d ran together)", together)
 	}
+	out.Summary += p.tally(count, found)
+	return views, out
+}
+
+// tally says how many repeats were on target, and ends the sentence.
+func (p *plannedSets) tally(count map[string]int, found int) string {
 	var parts []string
 	for _, v := range []string{"on target", "faster", "slower", "above", "below"} {
 		if count[v] > 0 {
 			parts = append(parts, fmt.Sprintf("%d %s", count[v], v))
 		}
 	}
+	out := "."
 	if len(parts) > 0 && len(p.reps) == 1 {
-		out.Summary += ": " + strings.TrimPrefix(parts[0], "1 ")
+		out = ": " + strings.TrimPrefix(parts[0], "1 ") + "."
 	} else if len(parts) > 0 {
-		out.Summary += ": " + strings.Join(parts, ", ")
+		out = ": " + strings.Join(parts, ", ") + "."
 	}
-	out.Summary += "."
-	if road && p.target.unit == "W" && count[""] == found {
-		out.Summary += " Not judged on watts, as nothing measured them."
+	if p.road && p.target.unit == "W" && count[""] == found {
+		out += " Not judged on watts, as nothing measured them."
 	}
-	return views, out
+	return out
+}
+
+// targetRe is the range to hold, as the session writes it.
+var targetRe = regexp.MustCompile(paceRe.String() + `|` + wattsRe.String())
+
+// note is how the set went, in a line for the session's card. It is a remark:
+// nothing decides anything by it. "" if no repeat was found.
+func (p *plannedSets) note(reps []repeatView, count map[string]int, found int) string {
+	if found == 0 || len(reps) == 0 {
+		return ""
+	}
+	if len(p.reps) == 1 {
+		name, r := "Main set", reps[0]
+		if p.steady {
+			name = "Steady part"
+		}
+		got := r.Pace
+		if p.target.unit == "W" {
+			got = fmt.Sprintf("%d W", r.AvgPower)
+			if r.Estimated {
+				got = "about " + got
+			}
+		}
+		switch r.Verdict {
+		case "":
+			return name + " done."
+		case "on target":
+			return fmt.Sprintf("%s on target: %s.", name, got)
+		case "above", "below":
+			return fmt.Sprintf("%s %s the planned power: %s, planned %s.", name, r.Verdict, got, targetRe.FindString(p.text))
+		}
+		return fmt.Sprintf("%s %s than planned: %s, planned %s.", name, r.Verdict, got, targetRe.FindString(p.text))
+	}
+	out := fmt.Sprintf("%d of %d repeats on target", count["on target"], len(p.reps))
+	if count[""] == found {
+		out = fmt.Sprintf("%d of %d repeats done", found, len(p.reps))
+	}
+	for _, v := range []string{"faster", "slower", "above", "below"} {
+		if count[v] > 0 {
+			out += fmt.Sprintf(", %d %s", count[v], v)
+		}
+	}
+	if n := len(p.reps) - found; n > 0 && count[""] != found {
+		out += fmt.Sprintf(", %d not found", n)
+	}
+	return out + "."
 }
 
 // Laps asks Garmin for one activity's laps.
@@ -494,21 +717,6 @@ func (a *API) activityLaps(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
 		return
 	}
-	laps, err := a.S.Laps(uid, id)
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "The laps could not be read"})
-		return
-	}
-	if len(laps) == 0 && act.GarminActivityID != 0 && a.Garmin != nil {
-		if laps, err = a.Garmin.Laps(uid, act.GarminActivityID); err != nil {
-			writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
-			return
-		}
-		// Finding none is not kept, in case Garmin has them later.
-		if len(laps) > 0 {
-			a.S.SaveLaps(uid, id, laps)
-		}
-	}
 	description := ""
 	for _, s := range a.S.Sessions(uid) {
 		linked := act.PlannedSessionID != nil && *act.PlannedSessionID == s.ID ||
@@ -517,7 +725,93 @@ func (a *API) activityLaps(w http.ResponseWriter, r *http.Request) {
 			description = s.Description
 		}
 	}
-	laps = lapsWithPower(laps, *act, a.S.BikeSetup(uid), a.S.RideEdits(uid)[id])
-	views, sets := compareLaps(act.Sport, a.userByID(uid).Units, description, laps, isRoadRide(*act))
+	views, sets, err := a.compareActivity(uid, *act, description, true)
+	if errors.Is(err, errLapsUnread) {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	} else if err != nil {
+		writeJSON(w, http.StatusBadGateway, map[string]string{"error": err.Error()})
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"laps": views, "sets": sets})
+}
+
+var errLapsUnread = errors.New("The laps could not be read")
+
+// compareActivity lays an activity beside its session's description. ask reads
+// from Garmin what is not stored yet.
+func (a *API) compareActivity(uid int, act Activity, description string, ask bool) ([]lapView, *setsView, error) {
+	laps, err := a.S.Laps(uid, act.ID)
+	if err != nil {
+		return nil, nil, errLapsUnread
+	}
+	if len(laps) == 0 && act.GarminActivityID != 0 && a.Garmin != nil && ask {
+		if laps, err = a.Garmin.Laps(uid, act.GarminActivityID); err != nil {
+			return nil, nil, err
+		}
+		// Finding none is not kept, in case Garmin has them later.
+		if len(laps) > 0 {
+			a.S.SaveLaps(uid, act.ID, laps)
+		}
+	}
+	setup, edit, units := a.S.BikeSetup(uid), a.S.RideEdits(uid)[act.ID], a.userByID(uid).Units
+	laps = lapsWithPower(laps, act, setup, edit)
+	views, sets := compareLaps(act.Sport, units, description, laps, isRoadRide(act))
+	if p := readSets(description); p != nil && p.searchable(act) && len(laps) > 0 && (sets == nil || sets.found == 0) {
+		if rec := a.recording(uid, act, ask); rec != nil {
+			power := func(l Lap) Lap { return lapsWithPower([]Lap{l}, act, setup, edit)[0] }
+			if seen := compareRecording(act, units, p, *rec, power); seen != nil {
+				sets = seen
+			}
+		}
+	}
+	return views, sets, nil
+}
+
+// lapsForNotes is how far back a sync reads laps nobody has asked for. Older
+// activities get theirs when someone opens them.
+const lapsForNotes = 48 * time.Hour
+
+// readNewLaps reads what the notes on just-synced sessions need. One Garmin
+// does not give is tried again by the next sync.
+func (a *API) readNewLaps(uid int) {
+	sessions, since := map[int]PlannedSession{}, a.S.Now().Add(-lapsForNotes)
+	for _, s := range a.sessionsLive(uid) {
+		sessions[s.ID] = s
+	}
+	for _, act := range a.activitiesLive(uid) {
+		if act.StartTime.Before(since) || act.PlannedSessionID == nil || act.GarminActivityID == 0 {
+			continue
+		}
+		s, ok := sessions[*act.PlannedSessionID]
+		if !ok || s.Sport != act.Sport || readSets(s.Description) == nil {
+			continue
+		}
+		if _, _, err := a.compareActivity(uid, act, s.Description, true); err != nil {
+			log.Printf("laps: activity %d after a sync: %v", act.ID, err)
+		}
+	}
+}
+
+// withSetNotes gives the sessions from a date on their remark on how the sets
+// went. Worked out when shown and never stored, so it cannot outlive an edited
+// session, another link or a changed trainer level.
+func (a *API) withSetNotes(uid int, sessions []PlannedSession, from string) []PlannedSession {
+	out, acts := slices.Clone(sessions), map[int]Activity{}
+	for _, act := range a.S.Activities(uid) {
+		acts[act.ID] = act
+	}
+	for i, s := range out {
+		if s.LinkedActivity == nil || s.Date < from || readSets(s.Description) == nil {
+			continue
+		}
+		act, ok := acts[*s.LinkedActivity]
+		if !ok || act.Sport != s.Sport {
+			continue
+		}
+		if _, sets, err := a.compareActivity(uid, act, s.Description, false); err == nil && sets != nil {
+			out[i].SetsNote = sets.note
+		}
+	}
+	return out
 }

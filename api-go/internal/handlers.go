@@ -80,6 +80,10 @@ type Store interface {
 	Laps(userID, activityID int) ([]Lap, error)
 	// SaveLaps keeps laps read from Garmin. Best-effort: they can be read again.
 	SaveLaps(userID, activityID int, laps []Lap)
+	// Recording is an activity from moment to moment, or nil if it has not
+	// been read yet. SaveRecording is best-effort, as for laps.
+	Recording(userID, activityID int) (*Recording, error)
+	SaveRecording(userID, activityID int, rec Recording)
 	// BikeSetup is the athlete's trainer, and RideEdits what they said about
 	// single rides' power, by activity.
 	BikeSetup(userID int) BikeSetup
@@ -253,7 +257,7 @@ func (a *API) dashboard(w http.ResponseWriter, r *http.Request) {
 		"week":            week,
 		"trend":           trend,
 		"load":            pushing,
-		"days":            dashboardDays(sessions, acts, today, 6),
+		"days":            dashboardDays(a.withSetNotes(uid, sessions, today), acts, today, 6),
 		"plan":            dashboardPlan(block, a.liveEvents(uid), acts, trend, now),
 		"gauges":          dashboardGauges(ComputeLoadSeries(acts, now.AddDate(0, 0, -300), now), pushing, metrics, now),
 		"goal_notes":      goalNotes(readiness, sessions, acts, a.goalPaths(uid, acts, a.objectives(uid, readiness), block, now), known, today),
@@ -509,7 +513,7 @@ func (a *API) schedule(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 200, map[string]any{
 		"from": fromS, "to": toS,
-		"sessions": sessions, "activities": acts,
+		"sessions": a.withSetNotes(uid, sessions, fromS), "activities": acts,
 		"shifts": shifts, "blocks": blocks,
 		"plans":         plans,
 		"quality_score": score, "warnings": warnings,
@@ -2043,7 +2047,8 @@ func (a *API) syncGarmin(uid, days int) (added, updated, metrics, linked int, er
 
 	// Reconcile immediately: newly ingested activities should resolve their
 	// planned sessions without waiting for anything else.
-	defer a.trainingLock(uid)()
+	unlock = a.trainingLock(uid)
+	defer unlock()
 	existing = a.S.Activities(uid) // a workout may have been finished meanwhile
 	now := a.S.Now()
 	sessions := a.S.Sessions(uid)
@@ -2064,6 +2069,8 @@ func (a *API) syncGarmin(uid, days int) (added, updated, metrics, linked int, er
 	existing, sessions = ApplyReconcile(rec, existing, sessions)
 	a.S.SetActivities(uid, existing)
 	a.S.SetSessions(uid, sessions)
+	unlock() // laps wait on Garmin too
+	a.readNewLaps(uid)
 
 	return added, updated, metrics, len(rec.Linked), nil
 }
