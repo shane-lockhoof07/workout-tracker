@@ -16,6 +16,7 @@ from datetime import date, datetime, timedelta
 from typing import Any, Iterator
 
 from garminconnect import Garmin
+from garminconnect.activity_details import parse_activity_detail_metrics
 
 log = logging.getLogger(__name__)
 
@@ -456,6 +457,27 @@ class GarminClient:
                 "retired": retired,
                 "activities": used,
             })
+        return out
+
+    def recording(self, activity_id: int) -> dict[str, list[float]]:
+        """The activity from moment to moment: seconds on the timer, metres so
+        far, heart rate and watts, 0 where the watch had none. Garmin thins it
+        to 2000 points, so an hour has one about every 2 s."""
+        raw = self._call(self.api.get_activity_details, activity_id) or {}
+        out: dict[str, list[float]] = {"t": [], "d": [], "hr": [], "w": []}
+        metres = 0.0
+        for p in parse_activity_detail_metrics(raw):
+            t = p.get("sumDuration")
+            if t is None or (out["t"] and round(float(t), 1) <= out["t"][-1]):
+                continue  # the timer was stopped
+            # The distance has gaps where the signal was lost.
+            metres = max(metres, float(p.get("sumDistance") or 0))
+            out["t"].append(round(float(t), 1))
+            out["d"].append(round(metres, 1))
+            out["hr"].append(round(p.get("directHeartRate") or 0))
+            out["w"].append(round(p.get("directPower") or 0))
+        if not out["t"]:
+            log.warning("activity %s has no recording: the answer has %s", activity_id, sorted(raw))
         return out
 
     def add_legs(self, activity: dict[str, Any]) -> dict[str, Any]:

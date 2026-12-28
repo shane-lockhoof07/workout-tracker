@@ -763,8 +763,26 @@ run together, so a lap as long as several counts as that many, unless it is the
 planned warm-up or cool-down or more than 8% slower than the target. It is on
 target if it is with or without the planned rest in its time, since the lap
 does not say whether the rest was taken. These margins are judgement, not
-measured. Laps the watch made every mile or kilometre show nothing about timed
-repeats, and the page says so instead of guessing.
+measured.
+
+The watch may also lap by itself every mile or kilometre inside a repeat. Those
+laps are exact to a few metres, so such laps in a row and the one after them
+count as one, judged as a whole: three miles and the rest of a 30 min run are
+one 30 min lap. The steady part of an easy session is compared the same way,
+within 25% of its length.
+
+When no lap shows a repeat, the activity's recording is searched instead
+(`internal/recording.go`), for runs, rucks, hikes and rides. A repeat is a
+stretch within 10% of its length whose pace (or power, or a trainer's speed) is
+at least 8% above both the easy time beside it and the easy part of the whole
+activity. Heart rate is shown and not searched, as it trails the effort. An easy
+run has no such edge, so its steady part is taken by the clock from the planned
+minutes, and the page says so. Climbs, swims, and road rides without a power
+meter are not searched. These margins are judgement too.
+
+The session's card says how it went in a line, such as "3 of 5 repeats on
+target, 2 slower". It is a remark: the session's status, compliance and the
+planner do not go by it.
 
 ### Linking activities to planned sessions
 

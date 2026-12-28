@@ -277,3 +277,30 @@ ON CONFLICT (user_id, activity_id) DO UPDATE SET laps=EXCLUDED.laps, read_at=now
 		log.Printf("db: SaveLaps(%d,%d): %v", uid, activityID, err)
 	}
 }
+
+// Recording is an activity from moment to moment, or nil if it has not been
+// read yet.
+func (s *Store) Recording(uid, activityID int) (*internal.Recording, error) {
+	var raw []byte
+	err := s.conn.QueryRow(`SELECT recording FROM activity_recordings WHERE user_id=$1 AND activity_id=$2`,
+		uid, activityID).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var rec internal.Recording
+	return &rec, json.Unmarshal(raw, &rec)
+}
+
+// SaveRecording keeps a recording read from Garmin. It can be read again, so a
+// failure is only logged.
+func (s *Store) SaveRecording(uid, activityID int, rec internal.Recording) {
+	if _, err := s.conn.Exec(`
+INSERT INTO activity_recordings (user_id, activity_id, recording) VALUES ($1,$2,$3)
+ON CONFLICT (user_id, activity_id) DO UPDATE SET recording=EXCLUDED.recording, read_at=now()`,
+		uid, activityID, jsonb(rec)); err != nil {
+		log.Printf("db: SaveRecording(%d,%d): %v", uid, activityID, err)
+	}
+}

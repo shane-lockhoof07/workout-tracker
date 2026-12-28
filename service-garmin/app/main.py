@@ -281,6 +281,17 @@ def gear(user_id: int) -> dict[str, Any]:
         raise HTTPException(502, "Garmin did not give the gear. Try again later.") from e
 
 
+@app.get("/recording")
+def recording(user_id: int, activity_id: int) -> dict[str, Any]:
+    try:
+        return authed(user_id).recording(activity_id)
+    except HTTPException:
+        raise
+    except Exception as e:  # noqa: BLE001
+        log.warning("could not read the recording of activity %s: %s", activity_id, e)
+        raise HTTPException(502, "Garmin did not give this activity's recording. Try again later.") from e
+
+
 @app.get("/daily")
 def daily(user_id: int, days: int = 30) -> dict[str, Any]:
     client = authed(user_id)

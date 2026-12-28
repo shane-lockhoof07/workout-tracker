@@ -307,10 +307,15 @@ legs (`add_legs`), each is stored as a swim, ride or run of its own, and the who
 is archived so its hours are not counted twice. Transitions are left out.
 
 **Laps.** An activity's laps are read from Garmin the first time someone opens
-it, then kept in `activity_laps`: they are one request each, and most are never
-looked at. Go finds which laps were the planned repeats and how each compares
+it, or by the sync if it is linked to a session with sets to compare and less
+than two days old, then kept in `activity_laps`: they are one request each, and
+most are never looked at. Go finds which laps were the planned repeats and how each compares
 with its target (`internal/laps.go`), reading the sets back from the session's
-description. Nothing else uses them: not load, matching or plans.
+description. If the laps do not show them, it reads the activity's recording
+(pace, heart rate and power over time) and looks there; that is one more
+request, kept in `activity_recordings`. The remark on the session's card is worked out
+from them whenever it is shown, and not stored. Nothing else uses them: not
+load, matching or plans.
 
 **Withings.** `service-garmin` also reads body weight from Withings scales
 (`app/withings.py`), since it is the service with internet access and the token

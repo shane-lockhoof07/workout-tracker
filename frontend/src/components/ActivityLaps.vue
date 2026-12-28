@@ -41,6 +41,25 @@ const effort = (l) => l.pace || (l.avg_power ? `${l.estimated ? '≈ ' : ''}${l.
       <template v-if="data.sets">
         <div class="text-caption text-medium-emphasis">Planned: {{ data.sets.planned }}</div>
         <div class="text-body-2">{{ data.sets.summary }}</div>
+        <table v-if="data.sets.repeats" class="text-caption mt-1">
+          <thead>
+            <tr class="text-medium-emphasis">
+              <th></th><th>Time</th><th>Distance</th><th>{{ data.sets.repeats.some(r => r.pace) ? 'Pace' : 'Power' }}</th><th>HR</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr v-for="r in data.sets.repeats" :key="r.rep">
+              <td>
+                <span class="font-weight-medium">{{ data.sets.repeats.length > 1 || r.rep > 1 ? `Rep ${r.rep}` : 'Main set' }}</span>
+                <div class="text-medium-emphasis">{{ r.laps ? `${r.laps.includes('–') ? 'laps' : 'lap'} ${r.laps}` : `from ${duration(Math.round(r.start_s || 0))}` }}</div>
+              </td>
+              <td class="mono">{{ duration(Math.round(r.duration_s)) }}</td>
+              <td class="mono">{{ distance(r.distance_m, activity.sport) }}</td>
+              <td class="mono">{{ effort(r) }}<div v-if="r.verdict" :class="COLORS[r.verdict]">{{ r.verdict }}</div></td>
+              <td class="mono">{{ r.avg_hr || '' }}</td>
+            </tr>
+          </tbody>
+        </table>
       </template>
       <details v-if="laps.length">
         <summary class="text-body-2">{{ laps.length }} laps</summary>

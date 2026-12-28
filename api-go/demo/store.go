@@ -28,6 +28,7 @@ type MemStore struct {
 	garminHydration map[int]map[string]internal.GarminHydrationDay
 	// laps are by user and activity.
 	laps map[[2]int][]internal.Lap
+	recs map[[2]int]internal.Recording
 	bike map[int]internal.BikeSetup
 	ride map[int]map[int]internal.RideEdit
 	// reviews are the model's, by user and then event.
@@ -365,6 +366,24 @@ func (m *MemStore) SaveLaps(uid, activityID int, laps []internal.Lap) {
 		m.laps = map[[2]int][]internal.Lap{}
 	}
 	m.laps[[2]int{uid, activityID}] = laps
+}
+
+func (m *MemStore) Recording(uid, activityID int) (*internal.Recording, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if rec, ok := m.recs[[2]int{uid, activityID}]; ok {
+		return &rec, nil
+	}
+	return nil, nil
+}
+
+func (m *MemStore) SaveRecording(uid, activityID int, rec internal.Recording) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.recs == nil {
+		m.recs = map[[2]int]internal.Recording{}
+	}
+	m.recs[[2]int{uid, activityID}] = rec
 }
 
 func (m *MemStore) PredictionReviews(uid int) []internal.StoredReview {
