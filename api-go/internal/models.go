@@ -520,6 +520,16 @@ type FluidIntake struct {
 	CreatedAt      string   `json:"created_at,omitempty"`
 }
 
+// DrinkRemoval is a deleted drink's water, to be taken out of Garmin.
+type DrinkRemoval struct {
+	SessionID, LocalDate string
+	VolumeML             float64
+	// BeforeML is Garmin's total just before the last try; nil if none.
+	BeforeML *float64
+	// RemovedAt is empty until Garmin confirms.
+	RemovedAt string
+}
+
 // FluidDay is one calendar day's totals, which is what the page charts.
 //
 // WaterML is Garmin's figure when we have one, since that includes water

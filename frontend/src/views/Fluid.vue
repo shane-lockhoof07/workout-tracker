@@ -113,6 +113,24 @@ async function send(body, what) {
   }
 }
 
+const deleting = ref(0)
+async function remove(d) {
+  const name = d.label || `${Math.round(d.volume_ml)} ml of ${d.kind}`
+  if (!confirm(`Delete ${name} from ${timeOf(d.ended_at)}?`)) return
+  deleting.value = d.id
+  try {
+    const res = await api.deleteDrink(d.id)
+    snack.value = res.garmin_waiting
+      ? { show: true, color: 'warning', text: 'Deleted here. It leaves Garmin once Garmin can be reached.' }
+      : { show: true, color: 'success', text: `Deleted ${name}.` }
+    await load()
+  } catch (e) {
+    snack.value = { show: true, color: 'error', text: e.response?.data?.error || 'Could not delete that.' }
+  } finally {
+    deleting.value = 0
+  }
+}
+
 // --- caffeine per drink --------------------------------------------------
 const strengths = ref({ drip_mg_per_cup: null, espresso_mg_per_shot: null })
 const savingStrengths = ref(false)
@@ -371,8 +389,9 @@ const RANGES = [
         <v-table v-else density="compact" :class="{ narrow: mobile }">
           <thead>
             <tr>
-              <th>Time</th><th>Kind</th><th class="text-right">Volume</th>
+              <th>Time</th><th>Kind</th><th v-if="!mobile" class="text-right">Volume</th>
               <th class="text-right">Caffeine</th><th v-if="!mobile" class="text-right">Sips</th>
+              <th><span class="d-sr-only">Delete</span></th>
             </tr>
           </thead>
           <tbody>
@@ -383,12 +402,17 @@ const RANGES = [
                   size="x-small" variant="tonal"
                   :color="d.kind === 'water' ? 'info' : 'warning'"
                 >{{ d.label || d.kind }}</v-chip>
+                <div v-if="mobile" class="text-caption text-medium-emphasis">{{ Math.round(d.volume_ml) }} ml</div>
               </td>
-              <td class="text-right">{{ Math.round(d.volume_ml) }} ml</td>
+              <td v-if="!mobile" class="text-right">{{ Math.round(d.volume_ml) }} ml</td>
               <td class="text-right">
                 {{ d.caffeine_mg ? Math.round(d.caffeine_mg) + ' mg' : '—' }}
               </td>
               <td v-if="!mobile" class="text-right text-medium-emphasis">{{ d.sips || '—' }}</td>
+              <td class="text-right">
+                <v-btn icon="mdi-delete-outline" variant="text" size="44" :loading="deleting === d.id"
+                  :disabled="!!deleting" :aria-label="`Delete ${d.label || d.kind}`" @click="remove(d)" />
+              </td>
             </tr>
           </tbody>
         </v-table>
@@ -411,7 +435,7 @@ const RANGES = [
   display: inline-block; width: 9px; height: 9px;
   border-radius: 2px; margin-right: 5px;
 }
-/* Time, name, volume and caffeine side by side at 360px. */
+/* Time, name, caffeine and delete side by side at 360px. */
 .narrow :deep(th), .narrow :deep(td) { padding: 0 4px !important; white-space: nowrap; }
 .key.water { background: #4f9cf9; }
 .key.caffeine { background: #f5a623; }

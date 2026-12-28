@@ -2,9 +2,9 @@ package internal
 
 // Drinks by name, and logging them from a phone's home screen.
 //
-// A phone widget (an Apple Shortcut, see docs/phone-widget.md) keeps its
-// drinks in a file and posts the whole file, deleting it only when the answer
-// contains "Logged". So everything here must be safe to receive twice, and no
+// A phone widget (see docs/phone-widget.md) keeps its drinks until they are
+// known to have arrived: it posts all of them, and forgets them only when the
+// answer contains "Logged". So everything here must be safe to receive twice, and no
 // failure may answer with that word.
 //
 // The route is on the main port, as a phone reaches the app through the
@@ -277,7 +277,7 @@ func (a *API) phoneDrinks(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	snap, have := a.S.GarminHydration(uid, today)[today]
-	water := waterOf(rows, snap, have)
+	water := waterOf(rows, removalsOn(a.S.DrinkRemovals(uid, today), today), snap, have)
 	caffeine := 0.0
 	for _, f := range rows {
 		if f.ClockSynced {
@@ -291,13 +291,89 @@ func (a *API) phoneDrinks(w http.ResponseWriter, r *http.Request) {
 	say(w, http.StatusOK, msg)
 }
 
+// hasDrink says whether a drink is known, deleted ones included.
 func (a *API) hasDrink(f FluidIntake) bool {
+	if a.S.DrinkDeleted(f.UserID, f.SessionID) {
+		return true
+	}
 	for _, x := range a.S.FluidIntake(f.UserID, f.LocalDate) {
 		if x.SessionID == f.SessionID {
 			return true
 		}
 	}
 	return false
+}
+
+// deleteDrink removes a drink logged by mistake, from Garmin too.
+func (a *API) deleteDrink(w http.ResponseWriter, r *http.Request) {
+	uid := userID(r)
+	id, err := strconv.ParseInt(r.PathValue("id"), 10, 64)
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "No such drink"})
+		return
+	}
+	inGarmin, d := a.dropDrink(uid, id)
+	if d != nil {
+		writeJSON(w, d.status, map[string]string{"error": d.msg})
+		return
+	}
+	waiting := false
+	if inGarmin {
+		// Now rather than with the next tick, so the page can say how it went.
+		a.PushHydration(uid, false)
+		for _, x := range a.S.DrinkRemovals(uid, "1970-01-01") {
+			waiting = waiting || x.RemovedAt == ""
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "garmin_waiting": waiting})
+}
+
+// dropDrink deletes one drink and says whether Garmin holds it. It waits for a
+// push under way, which could otherwise send the drink just after.
+func (a *API) dropDrink(uid int, id int64) (inGarmin bool, d *Denial) {
+	a.hydrationMu.Lock()
+	defer a.hydrationMu.Unlock()
+	var f *FluidIntake
+	for _, x := range a.S.FluidIntake(uid, "1970-01-01") {
+		if x.ID == id {
+			f = &x
+			break
+		}
+	}
+	if f == nil {
+		return false, &Denial{http.StatusNotFound, "No such drink"}
+	}
+	inGarmin = f.GarminPushedAt != ""
+	if !inGarmin && f.GarminBeforeML != nil && a.Garmin != nil {
+		// Sent, with no answer: only Garmin's total says whether it landed.
+		total, err := a.Garmin.Hydration(uid, f.LocalDate)
+		if err != nil {
+			return false, &Denial{http.StatusBadGateway, "Garmin can't be reached to check whether it has this drink. Try again in a while."}
+		}
+		inGarmin = total >= *f.GarminBeforeML+f.VolumeML-pushToleranceML
+	}
+	ml := 0.0
+	if inGarmin {
+		ml = f.VolumeML
+	}
+	if err := a.S.DeleteDrink(uid, id, ml); err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return false, &Denial{http.StatusNotFound, "No such drink"}
+		}
+		log.Printf("drinks: deleting %d: %v", id, err)
+		return false, &Denial{http.StatusInternalServerError, "Something went wrong"}
+	}
+	return inGarmin, nil
+}
+
+func removalsOn(list []DrinkRemoval, date string) []DrinkRemoval {
+	var out []DrinkRemoval
+	for _, r := range list {
+		if r.LocalDate == date {
+			out = append(out, r)
+		}
+	}
+	return out
 }
 
 // dayWater is one day's water from both sides.
@@ -311,8 +387,9 @@ type dayWater struct {
 
 // waterOf joins Garmin's total for a day with the drinks it does not include
 // yet. Garmin's total holds everything we sent, so only drinks sent after it
-// was read, or not at all, are added.
-func waterOf(rows []FluidIntake, g GarminHydrationDay, have bool) dayWater {
+// was read, or not at all, are added, and deleted ones it still held are taken
+// off.
+func waterOf(rows []FluidIntake, removals []DrinkRemoval, g GarminHydrationDay, have bool) dayWater {
 	var d dayWater
 	synced, syncErr := time.Parse(time.RFC3339, g.SyncedAt)
 	for _, f := range rows {
@@ -325,10 +402,17 @@ func waterOf(rows []FluidIntake, g GarminHydrationDay, have bool) dayWater {
 			d.WaitingML += f.VolumeML
 		}
 	}
+	total := g.TotalML + d.WaitingML
+	for _, r := range removals {
+		at, err := time.Parse(time.RFC3339, r.RemovedAt)
+		if r.RemovedAt == "" || (err == nil && syncErr == nil && at.After(synced)) {
+			total -= r.VolumeML
+		}
+	}
 	d.TotalML = d.OwnML
 	// Never below what we know was drunk, whatever Garmin says.
-	if have && g.TotalML+d.WaitingML >= d.OwnML {
-		d.TotalML, d.FromGarmin = g.TotalML+d.WaitingML, true
+	if have && total >= d.OwnML-0.01 {
+		d.TotalML, d.FromGarmin = max(total, d.OwnML), true
 	}
 	return d
 }

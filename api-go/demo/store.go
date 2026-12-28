@@ -24,6 +24,7 @@ type MemStore struct {
 	usage []internal.ModelUsage
 	// fluid is the coaster's intake log, kept in memory for the demo.
 	fluid []internal.FluidIntake
+	internal.MemDeletedDrinks
 	// garminHydration mirrors the daily snapshot table, per user per date.
 	garminHydration map[int]map[string]internal.GarminHydrationDay
 	// laps are by user and activity.
@@ -608,7 +609,14 @@ func (m *MemStore) SaveFluidIntake(f internal.FluidIntake) (internal.FluidIntake
 			return e, false
 		}
 	}
-	f.ID = int64(len(m.fluid) + 1)
+	if m.DrinkDeleted(f.UserID, f.SessionID) {
+		return f, false
+	}
+	// Past the highest, not the count: a deleted drink leaves a gap.
+	f.ID = 1
+	for _, e := range m.fluid {
+		f.ID = max(f.ID, e.ID+1)
+	}
 	if f.CreatedAt == "" {
 		f.CreatedAt = m.now.Format(time.RFC3339)
 	}
@@ -656,6 +664,20 @@ func (m *MemStore) MarkGarminPushed(id int64, at string) {
 			return
 		}
 	}
+}
+
+// DeleteDrink takes a drink out of the log and remembers it.
+func (m *MemStore) DeleteDrink(uid int, id int64, garminML float64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i, f := range m.fluid {
+		if f.UserID == uid && f.ID == id {
+			m.Remember(f, garminML)
+			m.fluid = append(m.fluid[:i], m.fluid[i+1:]...)
+			return nil
+		}
+	}
+	return internal.ErrNotFound
 }
 
 // SetGarminBefore records Garmin's total just before a drink is sent.

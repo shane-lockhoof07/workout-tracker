@@ -3,6 +3,7 @@ package internal
 import (
 	"fmt"
 	"log"
+	"sort"
 	"time"
 )
 
@@ -61,28 +62,40 @@ func (a *API) PushHydration(uid int, dryRun bool) PushResult {
 
 	pending := a.S.PendingGarminPush(uid)
 	res.Pending = len(pending)
-	if len(pending) == 0 {
+	var removals []DrinkRemoval
+	for _, r := range a.S.DrinkRemovals(uid, "1970-01-01") {
+		if r.RemovedAt == "" {
+			removals = append(removals, r)
+		}
+	}
+	if len(pending)+len(removals) == 0 {
 		return res
 	}
 
-	now := a.S.Now()
-
 	// Group by the day each drink belongs to. Reconciliation is per day
 	// because that is the only granularity Garmin reports back.
-	byDate := map[string][]FluidIntake{}
+	days := map[string]*hydrationDay{}
 	var dates []string
-	for _, f := range pending {
-		if _, seen := byDate[f.LocalDate]; !seen {
-			dates = append(dates, f.LocalDate)
+	day := func(date string) *hydrationDay {
+		if days[date] == nil {
+			days[date] = &hydrationDay{uid: uid, date: date, dryRun: dryRun, res: &res}
+			dates = append(dates, date)
 		}
-		byDate[f.LocalDate] = append(byDate[f.LocalDate], f)
+		return days[date]
+	}
+	for _, f := range pending {
+		d := day(f.LocalDate)
+		d.rows = append(d.rows, f)
+	}
+	for _, r := range removals {
+		d := day(r.LocalDate)
+		d.removals = append(d.removals, r)
 	}
 
 	for _, date := range dates {
-		rows := byDate[date]
-
+		d := days[date]
 		// What Garmin holds for this day, from us and from everywhere else.
-		garminTotal, err := a.Garmin.Hydration(uid, date)
+		total, err := a.Garmin.Hydration(uid, date)
 		if err != nil {
 			// Without the read-back there is no safe way to write: pushing
 			// blind is how a lost response becomes a doubled day. Leave the
@@ -92,55 +105,22 @@ func (a *API) PushHydration(uid int, dryRun bool) PushResult {
 				uid, date, err)
 			continue
 		}
+		d.total = total
 
-		for i := range rows {
-			f := rows[i]
-
-			// A drink sent before whose total has since grown by at least its
-			// volume landed, and only the response was lost. Mark it rather
-			// than sending again. One never sent is always new, however much
-			// water Garmin holds from elsewhere.
-			if f.GarminBeforeML != nil && garminTotal >= *f.GarminBeforeML+f.VolumeML-pushToleranceML {
-				if !dryRun {
-					a.S.MarkGarminPushed(f.ID, now.Format(time.RFC3339))
-				}
-				res.Reconciled++
-				log.Printf("hydration push: user %d session %s already in Garmin "+
-					"(%.0f ml on %s) — marking without rewriting",
-					uid, f.SessionID, f.VolumeML, date)
-				continue
-			}
-
-			// ended_at is stored with a zone; Garmin wants a local wall-clock
-			// stamp and files the entry under that timestamp's own date.
-			ts := f.EndedAt
-			if t, perr := time.Parse(time.RFC3339, f.EndedAt); perr == nil {
-				ts = t.In(time.Local).Format("2006-01-02T15:04:05")
-			}
-
-			if !dryRun {
-				if err := a.S.SetGarminBefore(f.ID, garminTotal); err != nil {
-					// Without this a lost response could not be recognised.
-					res.Err = fmt.Sprintf("preparing %s: %v", f.SessionID, err)
-					log.Printf("hydration push: user %d %s", uid, res.Err)
-					break
-				}
-			}
-			if _, err := a.Garmin.AddHydration(uid, f.VolumeML, ts, dryRun); err != nil {
-				// Stop this day rather than press on: the next row's
-				// reconciliation compares against a total this failure has
-				// left uncertain.
-				res.Err = fmt.Sprintf("pushing %s: %v", f.SessionID, err)
-				log.Printf("hydration push: user %d session %s failed: %v",
-					uid, f.SessionID, err)
-				break
-			}
-			if !dryRun {
-				a.S.MarkGarminPushed(f.ID, now.Format(time.RFC3339))
-			}
-			garminTotal += f.VolumeML
-			res.Pushed++
-			res.TotalML += f.VolumeML
+		// A write whose answer was lost is recognised by the day's total, so
+		// it must be settled before anything else changes that total. Each
+		// step stops at its first failure and holds up the other, so a day
+		// never has more than one such write.
+		sort.SliceStable(d.rows, func(i, j int) bool {
+			return d.rows[i].GarminBeforeML != nil && d.rows[j].GarminBeforeML == nil
+		})
+		sort.SliceStable(d.removals, func(i, j int) bool {
+			return d.removals[i].BeforeML != nil && d.removals[j].BeforeML == nil
+		})
+		if len(d.removals) > 0 && d.removals[0].BeforeML != nil {
+			_ = a.takeOut(d) && a.putIn(d)
+		} else {
+			_ = a.putIn(d) && a.takeOut(d)
 		}
 
 		// Refresh the snapshot for the day we just changed, so the page shows
@@ -151,6 +131,95 @@ func (a *API) PushHydration(uid int, dryRun bool) PushResult {
 	}
 
 	return res
+}
+
+// hydrationDay is one day's work in a push.
+type hydrationDay struct {
+	uid      int
+	date     string
+	dryRun   bool
+	total    float64 // what Garmin holds, kept up as we write
+	rows     []FluidIntake
+	removals []DrinkRemoval
+	res      *PushResult
+}
+
+func (d *hydrationDay) fail(what, session string, err error) bool {
+	d.res.Err = fmt.Sprintf("%s %s: %v", what, session, err)
+	log.Printf("hydration push: user %d %s", d.uid, d.res.Err)
+	return false
+}
+
+// putIn sends a day's pending drinks. False if one failed: the next one's
+// reconciliation would compare against a total that failure left uncertain.
+func (a *API) putIn(d *hydrationDay) bool {
+	for _, f := range d.rows {
+		// A drink sent before whose total has since grown by at least its
+		// volume landed, and only the response was lost. Mark it rather
+		// than sending again. One never sent is always new, however much
+		// water Garmin holds from elsewhere.
+		if f.GarminBeforeML != nil && d.total >= *f.GarminBeforeML+f.VolumeML-pushToleranceML {
+			if !d.dryRun {
+				a.S.MarkGarminPushed(f.ID, a.S.Now().Format(time.RFC3339))
+			}
+			d.res.Reconciled++
+			log.Printf("hydration push: user %d session %s already in Garmin "+
+				"(%.0f ml on %s) — marking without rewriting",
+				d.uid, f.SessionID, f.VolumeML, d.date)
+			continue
+		}
+
+		// ended_at is stored with a zone; Garmin wants a local wall-clock
+		// stamp and files the entry under that timestamp's own date.
+		ts := f.EndedAt
+		if t, perr := time.Parse(time.RFC3339, f.EndedAt); perr == nil {
+			ts = t.In(time.Local).Format("2006-01-02T15:04:05")
+		}
+
+		if !d.dryRun {
+			if err := a.S.SetGarminBefore(f.ID, d.total); err != nil {
+				// Without this a lost response could not be recognised.
+				return d.fail("preparing", f.SessionID, err)
+			}
+		}
+		if _, err := a.Garmin.AddHydration(d.uid, f.VolumeML, ts, d.dryRun); err != nil {
+			return d.fail("pushing", f.SessionID, err)
+		}
+		if !d.dryRun {
+			a.S.MarkGarminPushed(f.ID, a.S.Now().Format(time.RFC3339))
+		}
+		d.total += f.VolumeML
+		d.res.Pushed++
+		d.res.TotalML += f.VolumeML
+	}
+	return true
+}
+
+// takeOut takes a day's deleted drinks out of Garmin, by adding the same
+// amount below zero: its log has no delete. False if one failed.
+func (a *API) takeOut(d *hydrationDay) bool {
+	if d.dryRun {
+		return true
+	}
+	for _, r := range d.removals {
+		// Never below nothing: the water may have been lowered in Garmin too.
+		ml := min(r.VolumeML, d.total)
+		landed := r.BeforeML != nil &&
+			d.total <= *r.BeforeML-min(r.VolumeML, *r.BeforeML)+pushToleranceML
+		if !landed && ml > 0 {
+			if err := a.S.SetRemovalBefore(d.uid, r.SessionID, d.total); err != nil {
+				return d.fail("preparing to remove", r.SessionID, err)
+			}
+			// Noon files it under the right day.
+			if _, err := a.Garmin.AddHydration(d.uid, -ml, d.date+"T12:00:00", false); err != nil {
+				return d.fail("removing", r.SessionID, err)
+			}
+			d.total -= ml
+			log.Printf("hydration push: user %d removed %.0f ml on %s", d.uid, ml, d.date)
+		}
+		a.S.MarkRemoved(d.uid, r.SessionID, a.S.Now().Format(time.RFC3339))
+	}
+	return true
 }
 
 // syncHydration reads Garmin's water for the last `fresh` days, and for any of
