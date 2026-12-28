@@ -248,8 +248,12 @@ let audio = null
 let beeps = []
 
 // iPhones only let a page make sound after a tap, so this runs from one.
+// Left alone, an iPhone stops the user's music as soon as the sound is opened;
+// "ambient" plays the beeps over it. It has to be set before the sound is opened.
+// The cost: the beeps follow the phone's silent switch.
 export function unlockSound() {
   try {
+    if (navigator.audioSession) navigator.audioSession.type = 'ambient'
     audio ||= new (window.AudioContext || window.webkitAudioContext)()
     if (audio.state !== 'running') audio.resume()
   } catch { audio = null }
