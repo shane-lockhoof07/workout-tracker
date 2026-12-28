@@ -114,6 +114,9 @@ type Store interface {
 	// Garmin confirms — a row left unmarked is retried, which is safe;
 	// marking one that never landed silently loses the drink.
 	MarkGarminPushed(id int64, at string)
+	// SetGarminBefore records Garmin's total for the day just before a drink
+	// is sent, so a retry can tell whether the write landed.
+	SetGarminBefore(id int64, totalML float64) error
 	// SaveGarminHydration stores one day's total as Garmin holds it.
 	SaveGarminHydration(userID int, date string, totalML float64, at string)
 	// GarminHydration returns snapshots on or after `since`, by date.
@@ -176,6 +179,10 @@ type API struct {
 	PRs PRStore
 	// Maintenance holds equipment jobs and Garmin gear. See maintenance.go.
 	Maintenance MaintenanceStore
+	// Drinks holds how strong each person's coffee is. See drinks.go.
+	Drinks DrinkStore
+	// hydrationMu keeps two pushes from sending the same drink twice.
+	hydrationMu sync.Mutex
 	// gearRead is when each user's gear was last read from Garmin.
 	gearRead sync.Map
 	// Notify sends phone notifications; nil without a database. See notify.go.
@@ -1927,6 +1934,7 @@ func (a *API) garminSync(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 502, map[string]string{"error": err.Error()})
 		return
 	}
+	a.syncHydration(uid, 2, 0)
 	writeJSON(w, 200, map[string]any{
 		"added": added, "updated": updated, "metrics": metrics,
 		"reconciled": map[string]int{"linked": linked},

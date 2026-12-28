@@ -296,6 +296,9 @@ const fmt = (d) => d ? new Date(d).toLocaleString() : 'never'
       <p class="text-body-2 text-medium-emphasis mb-3">
         A device such as the smart coaster logs drinks for you with its own token.
         The token is shown once; put it in the device's settings.
+        A phone can log drinks from its home screen the same way:
+        <a href="https://github.com/shane-lockhoof07/workout-tracker/blob/main/docs/phone-widget.md"
+          target="_blank" rel="noopener">set up the widget</a>.
       </p>
       <v-table v-if="devices.length" density="compact" class="mb-3">
         <thead><tr><th>Name</th><th>Added</th><th>Last seen</th><th /></tr></thead>

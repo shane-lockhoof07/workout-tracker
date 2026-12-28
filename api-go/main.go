@@ -165,6 +165,7 @@ func serve() {
 		Workouts:    workoutStore(store),
 		PRs:         prStore(store, live),
 		Maintenance: maintenanceStore(store, live),
+		Drinks:      drinkStore(store),
 		Calls:       callStore(store),
 	}
 	if pg, ok := store.(*db.Store); ok {
@@ -420,6 +421,14 @@ func prStore(store internal.Store, live map[int]bool) internal.PRStore {
 		return &db.PRs{DB: pg.Conn()}
 	}
 	return demo.NewPRs(store.Now(), live)
+}
+
+// drinkStore is where coffee strengths go, as for PRs.
+func drinkStore(store internal.Store) internal.DrinkStore {
+	if pg, ok := store.(*db.Store); ok {
+		return &db.Drinks{DB: pg.Conn()}
+	}
+	return &internal.MemDrinks{}
 }
 
 // maintenanceStore is where equipment jobs go, as for PRs.

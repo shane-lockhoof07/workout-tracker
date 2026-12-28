@@ -403,6 +403,15 @@ The smart water coaster (a load-cell coaster that logs drinks) posts to a
 separate intake port that the ingress never routes, with a per-device token
 created in the app. A device logs for its owner only.
 
+A phone widget logs drinks by name with the same kind of token
+([phone-widget.md](phone-widget.md)), to `POST /api/drinks` on the main port
+because a phone comes in through the ingress. It sends its whole queue each time
+and a repeated drink is recognised, so a lost answer loses nothing.
+
+Water goes both ways with Garmin (`internal/fluid_push.go`): ours is sent every 15
+minutes, and Garmin's daily totals are read with each sync, so water logged on the
+watch counts too. Caffeine stays here.
+
 ## Connected apps
 
 Another app of the athlete's, such as a morning newspaper, can read

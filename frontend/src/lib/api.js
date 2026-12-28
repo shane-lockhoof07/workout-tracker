@@ -336,6 +336,8 @@ export const api = {
   fluid: (days) => http.get('/fluid', { params: withUser({ days }) }).then(r => r.data),
   logIntake: (body) =>
     http.post('/fluid/manual', body, { params: withUser() }).then(r => r.data),
+  saveDrinkStrengths: (body) =>
+    http.put('/fluid/strengths', body, { params: withUser() }).then(r => r.data),
   pushHydration: (dryRun = false) =>
     http.post('/fluid/push', {}, { params: withUser({ dry_run: dryRun }) })
       .then(r => r.data),

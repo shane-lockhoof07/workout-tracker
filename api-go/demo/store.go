@@ -658,6 +658,18 @@ func (m *MemStore) MarkGarminPushed(id int64, at string) {
 	}
 }
 
+// SetGarminBefore records Garmin's total just before a drink is sent.
+func (m *MemStore) SetGarminBefore(id int64, totalML float64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range m.fluid {
+		if m.fluid[i].ID == id {
+			m.fluid[i].GarminBeforeML = &totalML
+		}
+	}
+	return nil
+}
+
 // SaveGarminHydration stores one day's total as Garmin holds it.
 func (m *MemStore) SaveGarminHydration(uid int, date string, totalML float64, at string) {
 	m.mu.Lock()

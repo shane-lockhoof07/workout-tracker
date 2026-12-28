@@ -15,8 +15,8 @@ import (
 //
 //   - a row is marked pushed only after Garmin confirms, so a crash retries
 //     rather than loses;
-//   - before writing, the day's total is read back and compared against what
-//     we believe we have already sent. A write whose response was lost is
+//   - before writing, the day's total is read and kept with the drink, and a
+//     retry compares against it. A write whose response was lost is
 //     otherwise indistinguishable from one that never happened, and guessing
 //     wrong either doubles a drink or drops it;
 //   - the push never runs from an HTTP handler. The coaster holds up to 20
@@ -56,6 +56,9 @@ func (a *API) PushHydration(uid int, dryRun bool) PushResult {
 		return res
 	}
 
+	a.hydrationMu.Lock()
+	defer a.hydrationMu.Unlock()
+
 	pending := a.S.PendingGarminPush(uid)
 	res.Pending = len(pending)
 	if len(pending) == 0 {
@@ -78,8 +81,7 @@ func (a *API) PushHydration(uid int, dryRun bool) PushResult {
 	for _, date := range dates {
 		rows := byDate[date]
 
-		// What Garmin holds for this day, and what we believe we have
-		// already contributed to it.
+		// What Garmin holds for this day, from us and from everywhere else.
 		garminTotal, err := a.Garmin.Hydration(uid, date)
 		if err != nil {
 			// Without the read-back there is no safe way to write: pushing
@@ -90,18 +92,18 @@ func (a *API) PushHydration(uid int, dryRun bool) PushResult {
 				uid, date, err)
 			continue
 		}
-		ourPushed := a.pushedTotalFor(uid, date)
 
 		for i := range rows {
 			f := rows[i]
 
-			// If Garmin already holds this drink, a previous write landed and
-			// only its response was lost. Mark it rather than sending again.
-			if garminTotal >= ourPushed+f.VolumeML-pushToleranceML {
+			// A drink sent before whose total has since grown by at least its
+			// volume landed, and only the response was lost. Mark it rather
+			// than sending again. One never sent is always new, however much
+			// water Garmin holds from elsewhere.
+			if f.GarminBeforeML != nil && garminTotal >= *f.GarminBeforeML+f.VolumeML-pushToleranceML {
 				if !dryRun {
 					a.S.MarkGarminPushed(f.ID, now.Format(time.RFC3339))
 				}
-				ourPushed += f.VolumeML
 				res.Reconciled++
 				log.Printf("hydration push: user %d session %s already in Garmin "+
 					"(%.0f ml on %s) — marking without rewriting",
@@ -116,6 +118,14 @@ func (a *API) PushHydration(uid int, dryRun bool) PushResult {
 				ts = t.In(time.Local).Format("2006-01-02T15:04:05")
 			}
 
+			if !dryRun {
+				if err := a.S.SetGarminBefore(f.ID, garminTotal); err != nil {
+					// Without this a lost response could not be recognised.
+					res.Err = fmt.Sprintf("preparing %s: %v", f.SessionID, err)
+					log.Printf("hydration push: user %d %s", uid, res.Err)
+					break
+				}
+			}
 			if _, err := a.Garmin.AddHydration(uid, f.VolumeML, ts, dryRun); err != nil {
 				// Stop this day rather than press on: the next row's
 				// reconciliation compares against a total this failure has
@@ -128,7 +138,7 @@ func (a *API) PushHydration(uid int, dryRun bool) PushResult {
 			if !dryRun {
 				a.S.MarkGarminPushed(f.ID, now.Format(time.RFC3339))
 			}
-			ourPushed += f.VolumeML
+			garminTotal += f.VolumeML
 			res.Pushed++
 			res.TotalML += f.VolumeML
 		}
@@ -143,33 +153,38 @@ func (a *API) PushHydration(uid int, dryRun bool) PushResult {
 	return res
 }
 
-// pushedTotalFor sums the water we have already marked as pushed for a day.
-//
-// This is what Garmin's total is compared against. It counts only rows we
-// know landed, so water logged by hand in the Garmin app is excluded — that
-// is what makes the comparison meaningful.
-func (a *API) pushedTotalFor(uid int, date string) float64 {
-	var total float64
-	for _, f := range a.S.FluidIntake(uid, date) {
-		if f.LocalDate == date && f.Kind == "water" && f.GarminPushedAt != "" {
-			total += f.VolumeML
+// syncHydration reads Garmin's water for the last `fresh` days, and for any of
+// the last `fill` days never read before. Water logged on the watch or in
+// Garmin Connect reaches the app only this way.
+func (a *API) syncHydration(uid, fresh, fill int) {
+	now := a.S.Now()
+	known := a.S.GarminHydration(uid, now.AddDate(0, 0, -max(fresh, fill)).Format("2006-01-02"))
+	for i := 0; i < max(fresh, fill); i++ {
+		date := now.AddDate(0, 0, -i).Format("2006-01-02")
+		if _, have := known[date]; have && i >= fresh {
+			continue
+		}
+		// One failure means Garmin is not answering: stop rather than ask
+		// for every other day too.
+		if !a.refreshHydrationSnapshot(uid, date) {
+			return
 		}
 	}
-	return total
 }
 
 // refreshHydrationSnapshot reads one day's total from Garmin and stores it.
 //
 // Best-effort: the snapshot is a display convenience, and failing to refresh
 // it must not fail the push that succeeded.
-func (a *API) refreshHydrationSnapshot(uid int, date string) {
+func (a *API) refreshHydrationSnapshot(uid int, date string) bool {
 	if a.Garmin == nil {
-		return
+		return false
 	}
 	total, err := a.Garmin.Hydration(uid, date)
 	if err != nil {
 		log.Printf("hydration snapshot: user %d %s: %v", uid, date, err)
-		return
+		return false
 	}
 	a.S.SaveGarminHydration(uid, date, total, a.S.Now().Format(time.RFC3339))
+	return true
 }

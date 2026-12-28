@@ -90,8 +90,11 @@ func TestPushWritesPendingWater(t *testing.T) {
 // an earlier write landed and only its response was lost. Writing again
 // would double the day, and Garmin would never tell us.
 func TestPushReconcilesAWriteWhoseResponseWasLost(t *testing.T) {
-	stub := &garminStub{total: 250} // Garmin already has it
-	a, st := pushAPI(t, stub, []FluidIntake{waterRow(1, 250, "")})
+	stub := &garminStub{total: 950} // 700 before it was sent, and it landed
+	row := waterRow(1, 250, "")
+	before := 700.0
+	row.GarminBeforeML = &before
+	a, st := pushAPI(t, stub, []FluidIntake{row})
 
 	res := a.PushHydration(1, false)
 	if res.Reconciled != 1 {
@@ -102,6 +105,44 @@ func TestPushReconcilesAWriteWhoseResponseWasLost(t *testing.T) {
 	}
 	if st.saved[0].GarminPushedAt == "" {
 		t.Error("the reconciled row must be marked, or it retries forever")
+	}
+}
+
+// Water logged in the Garmin app looks like a drink that already landed, if all
+// one has is the day's total. It must not swallow a drink never sent.
+func TestWaterLoggedInGarminDoesNotSwallowANewDrink(t *testing.T) {
+	stub := &garminStub{total: 1000}
+	a, st := pushAPI(t, stub, []FluidIntake{waterRow(1, 250, "")})
+	if res := a.PushHydration(1, false); res.Pushed != 1 || stub.total != 1250 {
+		t.Errorf("the drink was not sent: %+v, Garmin has %v", res, stub.total)
+	}
+	if st.saved[0].GarminPushedAt == "" {
+		t.Error("the drink should be marked as sent")
+	}
+}
+
+// A write that failed for real is sent again.
+func TestAFailedWriteIsSentAgain(t *testing.T) {
+	stub := &garminStub{total: 1000, failOn: 1}
+	a, _ := pushAPI(t, stub, []FluidIntake{waterRow(1, 250, "")})
+	a.PushHydration(1, false)
+	stub.failOn = 0
+	if res := a.PushHydration(1, false); res.Pushed != 1 || stub.total != 1250 {
+		t.Errorf("%+v, Garmin has %v", res, stub.total)
+	}
+}
+
+// Nothing of ours is pending, and Garmin's water still reaches the app.
+func TestWaterLoggedInGarminIsRead(t *testing.T) {
+	stub := &garminStub{total: 900}
+	a, st := pushAPI(t, stub, nil)
+	st.SaveGarminHydration(1, "2026-09-19", 111, "2026-09-19T20:00:00Z")
+	a.syncHydration(1, 2, 5)
+	if len(st.garmin) != 5 || st.garmin["2026-09-22"].TotalML != 900 {
+		t.Errorf("read %+v, want five days", st.garmin)
+	}
+	if st.garmin["2026-09-19"].TotalML != 111 {
+		t.Error("an older day already known was read again")
 	}
 }
 
