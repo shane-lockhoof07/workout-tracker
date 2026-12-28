@@ -6,6 +6,7 @@ import (
 	"log"
 	"math"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -200,6 +201,43 @@ type GoalFix struct {
 	// TestKind is the test to plan, and Targets the goal times to set.
 	TestKind TestKind `json:"test_kind,omitempty"`
 	Targets  []Target `json:"targets,omitempty"`
+	// Dismissed is set when the athlete doesn't want it. It is still sent, so
+	// that they can bring it back.
+	Dismissed bool `json:"dismissed,omitempty"`
+}
+
+// key names the suggestion. The times it offers move a little with every
+// session, and must not bring a dismissed one back.
+func (f GoalFix) key() string {
+	if f.Do == "test" {
+		return "test:" + string(f.TestKind)
+	}
+	return f.Do
+}
+
+// DismissedFix is a suggestion the athlete doesn't want for an event, as long
+// as Goal, what they set for that event, stays as it was.
+type DismissedFix struct {
+	EventID int
+	Fix     string // GoalFix.key
+	Goal    string // PredictionInputs.Goal
+}
+
+// markDismissed marks the suggestions the athlete has said no to.
+func markDismissed(notes []GoalNote, events []EventReadiness, dismissed []DismissedFix) {
+	no := map[DismissedFix]bool{}
+	for _, d := range dismissed {
+		no[d] = true
+	}
+	goals := map[int]string{}
+	for _, e := range events {
+		goals[e.Event.ID] = predictionInputs(e).Goal
+	}
+	for _, n := range notes {
+		for i, f := range n.Fixes {
+			n.Fixes[i].Dismissed = no[DismissedFix{EventID: n.EventID, Fix: f.key(), Goal: goals[n.EventID]}]
+		}
+	}
 }
 
 // outlook is what the tests and the training point to on the day.
@@ -364,6 +402,49 @@ func (a *API) setEventGoal(w http.ResponseWriter, r *http.Request) {
 	}
 	a.S.SaveTargets(uid, id, activeTargets(body.Targets))
 	writeJSON(w, http.StatusOK, a.eventWithTargets(uid, *e))
+}
+
+// dismissFix serves PUT /api/events/{id}/fixes {"do", "test_kind",
+// "dismissed"}: it puts one suggestion away, or brings it back.
+func (a *API) dismissFix(w http.ResponseWriter, r *http.Request) {
+	uid := userID(r)
+	id, _ := strconv.Atoi(r.PathValue("id"))
+	var body struct {
+		Do        string   `json:"do"`
+		TestKind  TestKind `json:"test_kind"`
+		Dismissed bool     `json:"dismissed"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "could not read the request: " + err.Error()})
+		return
+	}
+	if body.Do != "goal" && body.Do != "test" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "do: must be goal or test"})
+		return
+	}
+	if body.Do == "test" && benchmarkSport[body.TestKind] == "" {
+		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "test_kind: not a test a plan can hold"})
+		return
+	}
+	events := a.readinessFor(uid)
+	at := slices.IndexFunc(events, func(e EventReadiness) bool { return e.Event.ID == id })
+	if at < 0 {
+		writeJSON(w, http.StatusNotFound, map[string]string{"error": "id: no such upcoming event"})
+		return
+	}
+	fix := GoalFix{Do: body.Do, TestKind: body.TestKind}.key()
+	var err error
+	if body.Dismissed {
+		err = a.S.DismissFix(uid, DismissedFix{EventID: id, Fix: fix, Goal: predictionInputs(events[at]).Goal})
+	} else {
+		err = a.S.RestoreFix(uid, id, fix)
+	}
+	if err != nil {
+		log.Printf("events: dismissing a suggestion: %v", err)
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Something went wrong"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"dismissed": body.Dismissed})
 }
 
 // planGoalTest serves POST /api/plan/tests {"event_id", "test_kind"}: it puts

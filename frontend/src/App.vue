@@ -29,6 +29,7 @@ const baseNav = [
   { to: '/wrapped', icon: 'mdi-party-popper', label: 'Wrapped' },
   { to: '/shifts', icon: 'mdi-briefcase-clock-outline', label: 'Shifts' },
   { to: '/fluid', icon: 'mdi-cup-water', label: 'Fluid intake' },
+  { to: '/maintenance', icon: 'mdi-wrench-outline', label: 'Maintenance' },
 ]
 
 // Setup appears only while it is unfinished, or while you are on it. Once

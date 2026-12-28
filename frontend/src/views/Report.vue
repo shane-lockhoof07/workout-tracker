@@ -101,7 +101,8 @@ const off = () => act('off', async () => {
     <v-card v-if="notify?.available && currentUser === me?.id" class="pa-4" color="surface" border flat>
       <h2 class="text-subtitle-1">Notification</h2>
       <p class="text-body-2 text-medium-emphasis mb-3">
-        The ntfy app on your phone can tell you when your report is ready, on Sundays at 9 AM.
+        The ntfy app on your phone can tell you when your report is ready, on Sundays at 9 AM,
+        and when maintenance is due.
       </p>
       <v-alert v-if="topic" type="info" variant="tonal" density="compact" class="mb-3">
         In the ntfy app, subscribe to this topic on {{ topic.server }}. It is shown only now, and

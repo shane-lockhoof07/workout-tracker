@@ -78,6 +78,7 @@ type AuthConfig struct {
 	ForwardedHops int
 	LoginByIP     *auth.Window // all attempts per client address
 	LoginByUser   *auth.Window // failed attempts per username
+	DrinksByIP    *auth.Window // drinks posted from a phone, per client address
 	Now           func() time.Time
 }
 
@@ -89,6 +90,7 @@ func DefaultAuthConfig(store AuthStore) *AuthConfig {
 		ForwardedHops: 2,
 		LoginByIP:     &auth.Window{Limit: 20, Span: 15 * time.Minute},
 		LoginByUser:   &auth.Window{Limit: 5, Span: 15 * time.Minute},
+		DrinksByIP:    &auth.Window{Limit: 60, Span: time.Minute},
 	}
 }
 
@@ -119,6 +121,8 @@ func (a *API) routeTable() []Route {
 	return []Route{
 		{"GET", "/api/health", Public, a.health},
 		{"POST", "/api/auth/login", Public, a.login},
+		// Public to the guard only: it checks a device token (drinks.go).
+		{"POST", "/api/drinks", Public, a.phoneDrinks},
 		{"POST", "/api/auth/logout", AnyUser, a.logout},
 		{"GET", "/api/auth/me", AnyUser, a.me},
 		{"POST", "/api/auth/password", AnyUser, a.changePassword},
@@ -229,6 +233,7 @@ func (a *API) routeTable() []Route {
 		{"", "/api/fluid", Data, a.fluidIntake},
 		{"", "/api/fluid/manual", Data, a.manualIntake},
 		{"", "/api/fluid/push", Data, a.pushHydration},
+		{"PUT", "/api/fluid/strengths", Data, a.saveDrinkStrengths},
 		{"", "/api/spend", Data, a.spend},
 		{"GET", "/api/scheduler/status", AnyUser, a.schedulerStatus},
 		{"POST", "/api/scheduler/run", Admin, a.schedulerRun},
@@ -249,6 +254,12 @@ func (a *API) routeTable() []Route {
 		{"POST", "/api/prs/trackers", Data, a.prTrackerSave},
 		{"PUT", "/api/prs/trackers/{id}", Data, a.prTrackerSave},
 		{"DELETE", "/api/prs/trackers/{id}", Data, a.prTrackerDelete},
+		{"GET", "/api/maintenance", Data, a.maintenanceList},
+		{"POST", "/api/maintenance", Data, a.maintenanceSave},
+		{"PUT", "/api/maintenance/{id}", Data, a.maintenanceSave},
+		{"DELETE", "/api/maintenance/{id}", Data, a.maintenanceDelete},
+		{"POST", "/api/maintenance/{id}/done", Data, a.maintenanceDone},
+		{"DELETE", "/api/maintenance/{id}/done", Data, a.maintenanceUndo},
 		{"GET", "/api/wrapped", Data, a.wrapped},
 		{"", "/api/venues", Data, a.venues},
 		{"", "/api/reconcile", Data, a.reconcile},
@@ -268,6 +279,7 @@ func (a *API) routeTable() []Route {
 		{"", "/api/events/", Data, a.eventDetail},
 		{"PUT", "/api/events/{id}/review", Data, a.eventReview},
 		{"PUT", "/api/events/{id}/goal", Data, a.setEventGoal},
+		{"PUT", "/api/events/{id}/fixes", Data, a.dismissFix},
 		{"POST", "/api/plan/tests", Data, a.planGoalTest},
 		{"", "/api/goals", Data, a.goals},
 		{"", "/api/goals/", Data, a.goalDetail},

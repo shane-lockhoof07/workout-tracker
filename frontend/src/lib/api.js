@@ -336,6 +336,8 @@ export const api = {
   fluid: (days) => http.get('/fluid', { params: withUser({ days }) }).then(r => r.data),
   logIntake: (body) =>
     http.post('/fluid/manual', body, { params: withUser() }).then(r => r.data),
+  saveDrinkStrengths: (body) =>
+    http.put('/fluid/strengths', body, { params: withUser() }).then(r => r.data),
   pushHydration: (dryRun = false) =>
     http.post('/fluid/push', {}, { params: withUser({ dry_run: dryRun }) })
       .then(r => r.data),
@@ -351,6 +353,15 @@ export const api = {
   deleteTest: (id) => http.delete(`/tests/${id}`, { params: withUser() }).then(r => r.data),
   fitnessProfile: () => http.get('/fitness-profile', { params: withUser() }).then(r => r.data),
   wrapped: (year) => http.get('/wrapped', { params: withUser({ year }) }).then(r => r.data),
+  // Equipment jobs. Every change answers with the whole list, worked out again.
+  maintenance: () => http.get('/maintenance', { params: withUser() }).then(r => r.data),
+  saveMaintenance: (m, id) => (id
+    ? http.put(`/maintenance/${id}`, m, { params: withUser() })
+    : http.post('/maintenance', m, { params: withUser() })).then(r => r.data),
+  deleteMaintenance: (id) => http.delete(`/maintenance/${id}`, { params: withUser() }).then(r => r.data),
+  maintenanceDone: (id, date = '') =>
+    http.post(`/maintenance/${id}/done`, { date }, { params: withUser() }).then(r => r.data),
+  undoMaintenance: (id) => http.delete(`/maintenance/${id}/done`, { params: withUser() }).then(r => r.data),
   prs: () => http.get('/prs', { params: withUser() }).then(r => r.data),
   hidePR: (key, hidden) => http.post('/prs/hide', { key, hidden }, { params: withUser() }).then(r => r.data),
   savePRResult: (r) => http.post('/prs/results', r, { params: withUser() }).then(res => res.data),
@@ -445,6 +456,9 @@ export const api = {
   // How an event went. Empty means there is nothing to say.
   setEventGoal: (id, targets) =>
     http.put(`/events/${id}/goal`, { targets }, { params: withUser() }).then(r => r.data),
+  // Puts one of a goal's suggestions away, or brings it back.
+  dismissFix: (id, { do: what, test_kind }, dismissed) =>
+    http.put(`/events/${id}/fixes`, { do: what, test_kind, dismissed }, { params: withUser() }).then(r => r.data),
   planGoalTest: (event_id, test_kind) =>
     http.post('/plan/tests', { event_id, test_kind }, { params: withUser() }).then(r => r.data),
   saveEventReview: (id, review) =>

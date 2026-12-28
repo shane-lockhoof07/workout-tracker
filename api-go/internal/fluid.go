@@ -220,6 +220,7 @@ func (a *API) fluidIntake(w http.ResponseWriter, r *http.Request) {
 	// a late-evening coffee to the wrong day is exactly the error that makes
 	// a caffeine-versus-sleep comparison useless.
 	byDay := map[string]*FluidDay{}
+	dayRows := map[string][]FluidIntake{}
 	unsynced := 0
 	for _, f := range rows {
 		if !f.ClockSynced {
@@ -231,11 +232,10 @@ func (a *API) fluidIntake(w http.ResponseWriter, r *http.Request) {
 			d = &FluidDay{Date: f.LocalDate}
 			byDay[f.LocalDate] = d
 		}
+		dayRows[f.LocalDate] = append(dayRows[f.LocalDate], f)
 		d.Drinks++
 		d.CaffeineMG += f.CaffeineMG
-		if f.Kind == "water" {
-			d.WaterML += f.VolumeML
-		} else {
+		if f.Kind != "water" {
 			d.CoffeeML += f.VolumeML
 		}
 	}
@@ -248,23 +248,14 @@ func (a *API) fluidIntake(w http.ResponseWriter, r *http.Request) {
 		day := FluidDay{Date: d}
 		if got := byDay[d]; got != nil {
 			day = *got
-			day.WaterML = round1(day.WaterML)
 			day.CoffeeML = round1(day.CoffeeML)
 			day.CaffeineMG = round1(day.CaffeineMG)
 		}
-		// Water comes from Garmin when we have a snapshot. The coaster's own
-		// figure stays in CoasterWaterML so the page can fall back to it, and
-		// say which one it is showing, when Garmin is unreachable.
-		day.CoasterWaterML = day.WaterML
-		if g, ok := garmin[d]; ok {
-			day.WaterML = round1(g.TotalML)
-			day.WaterFromGarmin = true
-			// A stale snapshot would make the chart contradict the headline.
-			if day.CoasterWaterML > day.WaterML {
-				day.WaterML = day.CoasterWaterML
-				day.WaterFromGarmin = false
-			}
-		}
+		// Water comes from Garmin when we have a snapshot, plus what has not
+		// reached it yet. Our own figure stays in CoasterWaterML so the page
+		// can say which one it is showing.
+		g, ok := garmin[d]
+		day.setWater(waterOf(dayRows[d], g, ok))
 		series = append(series, day)
 	}
 
@@ -272,22 +263,10 @@ func (a *API) fluidIntake(w http.ResponseWriter, r *http.Request) {
 	if got := byDay[today]; got != nil {
 		todayTotals = *got
 	}
-	todayTotals.CoasterWaterML = round1(todayTotals.WaterML)
-	if g, ok := garmin[today]; ok {
-		todayTotals.WaterML = round1(g.TotalML)
-		todayTotals.WaterFromGarmin = true
+	g, ok := garmin[today]
+	todayTotals.setWater(waterOf(dayRows[today], g, ok))
+	if todayTotals.WaterFromGarmin {
 		todayTotals.GarminSyncedAt = g.SyncedAt
-	}
-	// A snapshot that predates water we have since measured is stale — Garmin
-	// has been unreachable, and showing its old number would report less
-	// water than we know about. Fall back to our own figure and let the page
-	// say so, which is more useful than a confidently wrong smaller number.
-	//
-	// Only ever upward: if Garmin's total is the larger one it includes
-	// drinks logged in the Garmin app, and that is exactly what we want.
-	if todayTotals.WaterFromGarmin && todayTotals.CoasterWaterML > todayTotals.WaterML {
-		todayTotals.WaterML = todayTotals.CoasterWaterML
-		todayTotals.WaterFromGarmin = false
 	}
 
 	// Newest first, and only today's drinks: the page lists them so a
@@ -306,6 +285,11 @@ func (a *API) fluidIntake(w http.ResponseWriter, r *http.Request) {
 	// push button rather than leaving a stuck queue invisible.
 	pending := len(a.S.PendingGarminPush(uid))
 
+	strengths, err := a.drinkStrengths(uid)
+	if err != nil {
+		log.Printf("drinks: %v", err)
+	}
+
 	writeJSON(w, 200, map[string]any{
 		"today":          todayTotals,
 		"series":         series,
@@ -314,7 +298,15 @@ func (a *API) fluidIntake(w http.ResponseWriter, r *http.Request) {
 		"unsynced":       unsynced,
 		"pending_push":   pending,
 		"garmin_enabled": a.Garmin != nil,
+		"strengths":      strengths,
 	})
+}
+
+func (d *FluidDay) setWater(w dayWater) {
+	d.WaterML = round1(w.TotalML)
+	d.CoasterWaterML = round1(w.OwnML)
+	d.WaterWaitingML = round1(w.WaitingML)
+	d.WaterFromGarmin = w.FromGarmin
 }
 
 // manualIntake logs a drink entered by hand on the fluid page.
@@ -334,7 +326,10 @@ func (a *API) manualIntake(w http.ResponseWriter, r *http.Request) {
 	uid := userID(r)
 
 	var body struct {
-		Kind string `json:"kind"`
+		// Drink names one instead ("Drip coffee 1.5 cups", see parseDrink),
+		// and sets the kind, volume and caffeine.
+		Drink string `json:"drink"`
+		Kind  string `json:"kind"`
 		// Millilitres. For caffeine this is the volume of coffee; the
 		// milligrams are computed from it unless given explicitly.
 		VolumeML   float64  `json:"volume_ml"`
@@ -345,6 +340,21 @@ func (a *API) manualIntake(w http.ResponseWriter, r *http.Request) {
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		writeJSON(w, 400, map[string]string{"error": "malformed request"})
 		return
+	}
+
+	if body.Drink != "" {
+		strengths, err := a.drinkStrengths(uid)
+		if err != nil {
+			log.Printf("drinks: %v", err)
+			writeJSON(w, 500, map[string]string{"error": "Something went wrong"})
+			return
+		}
+		d, err := parseDrink(body.Drink, strengths)
+		if err != nil {
+			writeJSON(w, 400, map[string]string{"error": err.Error()})
+			return
+		}
+		body.Drink, body.Kind, body.VolumeML, body.CaffeineMG = d.Label, d.Kind, d.VolumeML, &d.CaffeineMG
 	}
 
 	kind := body.Kind
@@ -394,6 +404,7 @@ func (a *API) manualIntake(w http.ResponseWriter, r *http.Request) {
 		SessionID:   fmt.Sprintf("manual-%d-%s", uid, randomToken(10)),
 		Kind:        kind,
 		Source:      "manual",
+		Label:       body.Drink,
 		VolumeML:    round1(body.VolumeML),
 		CaffeineMG:  round1(caffeine),
 		EndedAt:     at.Format(time.RFC3339),
@@ -449,7 +460,12 @@ func (a *API) pushHydration(w http.ResponseWriter, r *http.Request) {
 	}
 	uid := userID(r)
 	dry := r.URL.Query().Get("dry_run") == "true"
-	writeJSON(w, 200, a.PushHydration(uid, dry))
+	res := a.PushHydration(uid, dry)
+	if !dry {
+		// Both ways: what was logged in Garmin comes back too.
+		a.syncHydration(uid, 2, 0)
+	}
+	writeJSON(w, 200, res)
 }
 
 // randomToken returns a short random hex string for a manual entry's id.

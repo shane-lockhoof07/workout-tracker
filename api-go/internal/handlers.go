@@ -47,6 +47,11 @@ type Store interface {
 	// makes another.
 	PredictionReviews(userID int) []StoredReview
 	SavePredictionReview(userID int, r StoredReview)
+	// DismissedFixes are the suggestions the athlete doesn't want. Dismissing one
+	// again replaces it, and RestoreFix brings it back.
+	DismissedFixes(userID int) ([]DismissedFix, error)
+	DismissFix(userID int, d DismissedFix) error
+	RestoreFix(userID, eventID int, fix string) error
 	SetActivities(userID int, a []Activity)
 	SetMetrics(userID int, m []DailyMetric)
 	NextID() int
@@ -109,6 +114,9 @@ type Store interface {
 	// Garmin confirms — a row left unmarked is retried, which is safe;
 	// marking one that never landed silently loses the drink.
 	MarkGarminPushed(id int64, at string)
+	// SetGarminBefore records Garmin's total for the day just before a drink
+	// is sent, so a retry can tell whether the write landed.
+	SetGarminBefore(id int64, totalML float64) error
 	// SaveGarminHydration stores one day's total as Garmin holds it.
 	SaveGarminHydration(userID int, date string, totalML float64, at string)
 	// GarminHydration returns snapshots on or after `since`, by date.
@@ -169,6 +177,14 @@ type API struct {
 	Workouts WorkoutStore
 	// PRs holds personal-record results and the athlete's own PRs. See prs.go.
 	PRs PRStore
+	// Maintenance holds equipment jobs and Garmin gear. See maintenance.go.
+	Maintenance MaintenanceStore
+	// Drinks holds how strong each person's coffee is. See drinks.go.
+	Drinks DrinkStore
+	// hydrationMu keeps two pushes from sending the same drink twice.
+	hydrationMu sync.Mutex
+	// gearRead is when each user's gear was last read from Garmin.
+	gearRead sync.Map
 	// Notify sends phone notifications; nil without a database. See notify.go.
 	Notify   *Notifier
 	training sync.Map // user id -> *sync.Mutex; see trainingLock
@@ -253,6 +269,13 @@ func (a *API) dashboard(w http.ResponseWriter, r *http.Request) {
 	trend := dashboardTrend(a.complianceFor(uid, trendWeeks), acts, week, now)
 	pushing := dashboardLoad(LatestLoad(load), easyWeek)
 	known := a.testRecordFor(uid)
+	notes := goalNotes(readiness, sessions, acts, a.goalPaths(uid, acts, a.objectives(uid, readiness), block, now), known, today)
+	if dismissed, err := a.S.DismissedFixes(uid); err != nil {
+		// Suggestions the athlete has seen before are better than no dashboard.
+		log.Printf("dashboard: %v", err)
+	} else {
+		markDismissed(notes, readiness, dismissed)
+	}
 	writeJSON(w, 200, map[string]any{
 		"week":            week,
 		"trend":           trend,
@@ -260,7 +283,7 @@ func (a *API) dashboard(w http.ResponseWriter, r *http.Request) {
 		"days":            dashboardDays(a.withSetNotes(uid, sessions, today), acts, today, 6),
 		"plan":            dashboardPlan(block, a.liveEvents(uid), acts, trend, now),
 		"gauges":          dashboardGauges(ComputeLoadSeries(acts, now.AddDate(0, 0, -300), now), pushing, metrics, now),
-		"goal_notes":      goalNotes(readiness, sessions, acts, a.goalPaths(uid, acts, a.objectives(uid, readiness), block, now), known, today),
+		"goal_notes":      notes,
 		"recovery":        recoveryNote(metrics, todaySessions(sessions, today), today),
 		"latest_load":     LatestLoad(load),
 		"latest_fitness":  LatestFitness(fit),
@@ -1911,6 +1934,7 @@ func (a *API) garminSync(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 502, map[string]string{"error": err.Error()})
 		return
 	}
+	a.syncHydration(uid, 2, 0)
 	writeJSON(w, 200, map[string]any{
 		"added": added, "updated": updated, "metrics": metrics,
 		"reconciled": map[string]int{"linked": linked},
@@ -2043,6 +2067,9 @@ func (a *API) syncGarmin(uid, days int) (added, updated, metrics, linked int, er
 
 	if daily, derr := a.Garmin.Daily(uid, days); derr == nil {
 		metrics = a.mergeDaily(uid, daily)
+	}
+	if gerr := a.syncGear(uid, added > 0); gerr != nil {
+		log.Printf("garmin: reading user %d's gear: %v", uid, gerr) // the last read stands
 	}
 
 	// Reconcile immediately: newly ingested activities should resolve their

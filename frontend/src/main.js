@@ -19,6 +19,7 @@ import Prs from './views/Prs.vue'
 import Wrapped from './views/Wrapped.vue'
 import Onboarding from './views/Onboarding.vue'
 import Shifts from './views/Shifts.vue'
+import Maintenance from './views/Maintenance.vue'
 import Fluid from './views/Fluid.vue'
 import Login from './views/Login.vue'
 import Account from './views/Account.vue'
@@ -64,6 +65,7 @@ const router = createRouter({
     { path: '/prs', component: Prs, name: 'PRs' },
     { path: '/wrapped', component: Wrapped, name: 'Wrapped' },
     { path: '/shifts', component: Shifts, name: 'Shifts' },
+    { path: '/maintenance', component: Maintenance, name: 'Maintenance' },
     { path: '/fluid', component: Fluid, name: 'Fluid' },
     { path: '/login', component: Login, name: 'Login', meta: { public: true } },
     { path: '/account', component: Account, name: 'Account' },

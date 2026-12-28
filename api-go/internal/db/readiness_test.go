@@ -58,3 +58,34 @@ func TestAPredictionReviewIsKeptForItsOwnerUntilTheEventGoes(t *testing.T) {
 		t.Errorf("left behind: %+v", left)
 	}
 }
+
+func TestADismissedSuggestionIsKeptForItsOwnerUntilTheEventGoes(t *testing.T) {
+	s := testStore(t)
+	mine := s.SaveEvent(1, internal.Event{Name: "Race", Kind: "run", Date: "2027-04-01"})
+	theirs := mine
+	theirs.UserID = 2
+	s.SaveEvent(2, theirs)
+	check := func(uid int, want ...internal.DismissedFix) {
+		t.Helper()
+		if got, err := s.DismissedFixes(uid); err != nil || !slices.Equal(got, want) {
+			t.Errorf("user %d: %+v, %v", uid, got, err)
+		}
+	}
+	dismiss := func(goal string) internal.DismissedFix {
+		d := internal.DismissedFix{EventID: mine.ID, Fix: "goal", Goal: goal}
+		if err := s.DismissFix(1, d); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	dismiss("first")
+	check(1, dismiss("second"))
+	check(2)
+	if err := s.RestoreFix(1, mine.ID, "goal"); err != nil {
+		t.Fatal(err)
+	}
+	check(1)
+	dismiss("third")
+	s.DeleteEvent(1, mine.ID)
+	check(1)
+}

@@ -95,6 +95,8 @@ class GarminClient:
         # Races already split into legs: activity id -> legs. The sync reads the
         # same recent activities every hour, and a race does not change.
         self._legs: dict[int, list[dict[str, Any]]] = {}
+        # The number Garmin files gear under, which never changes.
+        self._profile_number: int | None = None
         # A login paused waiting for an MFA code: (api, client_state).
         self._pending: tuple[Garmin, Any] | None = None
 
@@ -422,6 +424,39 @@ class GarminClient:
             })
         if not out:
             log.warning("activity %s has no laps: the answer has %s", activity_id, sorted(raw))
+        return out
+
+    def gear(self) -> list[dict[str, Any]]:
+        """The bikes, shoes and other gear in the account, each with the ids of
+        the activities it was used on: a request per piece, where asking each
+        activity for its gear would be a request per activity. Retired gear is
+        listed without them (None), as they no longer change."""
+        if self._profile_number is None:
+            try:
+                device = self._call(self.api.get_device_last_used) or {}
+            except Exception as e:  # noqa: BLE001 — an account without a device
+                log.info("user %d: no last used device: %s", self.user_id, e)
+                device = {}
+            number = device.get("userProfileNumber") or (self._call(self.api.get_user_profile) or {}).get("id")
+            if not number:
+                raise RuntimeError("Garmin gave no profile number")
+            self._profile_number = int(number)
+        out = []
+        for g in self._call(self.api.get_gear, self._profile_number) or []:
+            if not (uuid := g.get("uuid")):
+                continue
+            retired = str(g.get("gearStatusName") or "").lower() == "retired"
+            used = None
+            if not retired:
+                acts = self._call(self.api.get_gear_activities, uuid) or []
+                used = [i for i in (self._activity_id(a) for a in acts) if i]
+            out.append({
+                "id": uuid,
+                "name": g.get("displayName") or g.get("customMakeModel") or g.get("gearTypeName") or "Gear",
+                "kind": g.get("gearTypeName") or "",
+                "retired": retired,
+                "activities": used,
+            })
         return out
 
     def recording(self, activity_id: int) -> dict[str, list[float]]:

@@ -33,6 +33,8 @@ type MemStore struct {
 	ride map[int]map[int]internal.RideEdit
 	// reviews are the model's, by user and then event.
 	reviews map[int]map[int]internal.StoredReview
+	// dismissed are the suggestions each user doesn't want.
+	dismissed map[int][]internal.DismissedFix
 }
 
 // NewStore builds the in-memory store. liveUsers names accounts whose data
@@ -402,6 +404,39 @@ func (m *MemStore) SavePredictionReview(uid int, r internal.StoredReview) {
 	m.reviews[uid][r.EventID] = r
 }
 
+func (m *MemStore) DismissedFixes(uid int) ([]internal.DismissedFix, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return slices.Clone(m.dismissed[uid]), nil
+}
+
+func (m *MemStore) DismissFix(uid int, d internal.DismissedFix) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.restoreFix(uid, d.EventID, d.Fix)
+	if m.dismissed == nil {
+		m.dismissed = map[int][]internal.DismissedFix{}
+	}
+	m.dismissed[uid] = append(m.dismissed[uid], d)
+	return nil
+}
+
+func (m *MemStore) RestoreFix(uid, eventID int, fix string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.restoreFix(uid, eventID, fix)
+	return nil
+}
+
+// restoreFix needs the lock held.
+func (m *MemStore) restoreFix(uid, eventID int, fix string) {
+	if m.dismissed != nil {
+		m.dismissed[uid] = slices.DeleteFunc(m.dismissed[uid], func(d internal.DismissedFix) bool {
+			return d.EventID == eventID && d.Fix == fix
+		})
+	}
+}
+
 func (m *MemStore) SaveEvent(uid int, e internal.Event) internal.Event {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -621,6 +656,18 @@ func (m *MemStore) MarkGarminPushed(id int64, at string) {
 			return
 		}
 	}
+}
+
+// SetGarminBefore records Garmin's total just before a drink is sent.
+func (m *MemStore) SetGarminBefore(id int64, totalML float64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range m.fluid {
+		if m.fluid[i].ID == id {
+			m.fluid[i].GarminBeforeML = &totalML
+		}
+	}
+	return nil
 }
 
 // SaveGarminHydration stores one day's total as Garmin holds it.
