@@ -33,6 +33,9 @@ type Lap struct {
 	// Kind is what a workout followed on the watch says the lap was: warmup,
 	// interval, recovery, rest, cooldown. Laps pressed by hand are "active".
 	Kind string `json:"kind,omitempty"`
+	// counted is the metres the watch counted, where DistanceM has been put
+	// right since. It is what the watch laps by.
+	counted float64
 }
 
 const (
@@ -427,8 +430,12 @@ var autoDistances = []struct {
 
 // autoLap names the distance a lap is within slack of, or is "".
 func autoLap(l Lap, slack float64) string {
+	metres := l.DistanceM
+	if l.counted > 0 {
+		metres = l.counted
+	}
 	for _, d := range autoDistances {
-		if math.Abs(l.DistanceM-d.metres) <= d.metres*slack {
+		if math.Abs(metres-d.metres) <= d.metres*slack {
 			return d.name
 		}
 	}
@@ -736,6 +743,38 @@ func (a *API) activityLaps(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"laps": views, "sets": sets})
 }
 
+// calibration is what to multiply a treadmill run's distances by. "Calibrate
+// and save" on the watch corrects the activity's distance and leaves its laps
+// and recording at what the watch counted from the arm. 1 if nothing was
+// corrected, or by so much that the two are not the same run.
+func calibration(a Activity, counted float64) float64 {
+	if a.Sport != "run" || !strings.Contains(a.SubSport, "treadmill") || a.DistanceM <= 0 || counted <= 0 {
+		return 1
+	}
+	if f := a.DistanceM / counted; f > 0.5 && f < 2 {
+		return f
+	}
+	return 1
+}
+
+// calibrated is the laps with their distances put right.
+func calibrated(laps []Lap, a Activity) []Lap {
+	sum := 0.0
+	for _, l := range laps {
+		sum += l.DistanceM
+	}
+	f := calibration(a, sum)
+	if f == 1 {
+		return laps
+	}
+	out := slices.Clone(laps)
+	for i := range out {
+		out[i].counted = out[i].DistanceM
+		out[i].DistanceM *= f
+	}
+	return out
+}
+
 var errLapsUnread = errors.New("The laps could not be read")
 
 // compareActivity lays an activity beside its session's description. ask reads
@@ -755,7 +794,7 @@ func (a *API) compareActivity(uid int, act Activity, description string, ask boo
 		}
 	}
 	setup, edit, units := a.S.BikeSetup(uid), a.S.RideEdits(uid)[act.ID], a.userByID(uid).Units
-	laps = lapsWithPower(laps, act, setup, edit)
+	laps = lapsWithPower(calibrated(laps, act), act, setup, edit)
 	views, sets := compareLaps(act.Sport, units, description, laps, isRoadRide(act))
 	if p := readSets(description); p != nil && p.searchable(act) && len(laps) > 0 && (sets == nil || sets.found == 0) {
 		if rec := a.recording(uid, act, ask); rec != nil {

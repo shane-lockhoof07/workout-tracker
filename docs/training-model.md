@@ -778,6 +778,10 @@ run has no such edge, so its steady part is taken by the clock from the planned
 minutes, and the page says so. Climbs, swims, and road rides without a power
 meter are not searched. These margins are judgement too.
 
+"Calibrate and save" after a treadmill run corrects the run's distance but not
+its laps or recording, so those are scaled by the same amount before their pace
+is judged. This takes the watch to have been out by as much all the way through.
+
 The session's card says how it went in a line, such as "3 of 5 repeats on
 target, 2 slower". It is a remark: the session's status, compliance and the
 planner do not go by it.
