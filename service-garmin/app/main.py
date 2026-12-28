@@ -270,6 +270,17 @@ def laps(user_id: int, activity_id: int) -> dict[str, Any]:
         raise HTTPException(502, "Garmin did not give this activity's laps. Try again later.") from e
 
 
+@app.get("/gear")
+def gear(user_id: int) -> dict[str, Any]:
+    try:
+        return {"gear": authed(user_id).gear()}
+    except HTTPException:
+        raise
+    except Exception as e:  # noqa: BLE001
+        log.warning("could not read the gear of user %d: %s", user_id, e)
+        raise HTTPException(502, "Garmin did not give the gear. Try again later.") from e
+
+
 @app.get("/daily")
 def daily(user_id: int, days: int = 30) -> dict[str, Any]:
     client = authed(user_id)

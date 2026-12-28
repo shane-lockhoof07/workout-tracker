@@ -170,6 +170,10 @@ type API struct {
 	Workouts WorkoutStore
 	// PRs holds personal-record results and the athlete's own PRs. See prs.go.
 	PRs PRStore
+	// Maintenance holds equipment jobs and Garmin gear. See maintenance.go.
+	Maintenance MaintenanceStore
+	// gearRead is when each user's gear was last read from Garmin.
+	gearRead sync.Map
 	// Notify sends phone notifications; nil without a database. See notify.go.
 	Notify   *Notifier
 	training sync.Map // user id -> *sync.Mutex; see trainingLock
@@ -2051,6 +2055,9 @@ func (a *API) syncGarmin(uid, days int) (added, updated, metrics, linked int, er
 
 	if daily, derr := a.Garmin.Daily(uid, days); derr == nil {
 		metrics = a.mergeDaily(uid, daily)
+	}
+	if gerr := a.syncGear(uid, added > 0); gerr != nil {
+		log.Printf("garmin: reading user %d's gear: %v", uid, gerr) // the last read stands
 	}
 
 	// Reconcile immediately: newly ingested activities should resolve their

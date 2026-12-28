@@ -155,16 +155,17 @@ func serve() {
 	redact := os.Getenv("REDACT_PII") != "false"
 	api := &internal.API{
 		S: store, RedactPII: redact,
-		Persistent: db.DSN() != "",
-		Fills:      internal.NewFillTracker(),
-		Revisions:  internal.NewRevisionStore(),
-		Jobs:       internal.NewJobRunner(store),
-		Auth:       authConfig(authStore),
-		AI:         aiStore(store),
-		Library:    libraryStore(store),
-		Workouts:   workoutStore(store),
-		PRs:        prStore(store, live),
-		Calls:      callStore(store),
+		Persistent:  db.DSN() != "",
+		Fills:       internal.NewFillTracker(),
+		Revisions:   internal.NewRevisionStore(),
+		Jobs:        internal.NewJobRunner(store),
+		Auth:        authConfig(authStore),
+		AI:          aiStore(store),
+		Library:     libraryStore(store),
+		Workouts:    workoutStore(store),
+		PRs:         prStore(store, live),
+		Maintenance: maintenanceStore(store, live),
+		Calls:       callStore(store),
 	}
 	if pg, ok := store.(*db.Store); ok {
 		// Phone notifications go through ntfy.sh, or the server NTFY_URL names.
@@ -419,6 +420,14 @@ func prStore(store internal.Store, live map[int]bool) internal.PRStore {
 		return &db.PRs{DB: pg.Conn()}
 	}
 	return demo.NewPRs(store.Now(), live)
+}
+
+// maintenanceStore is where equipment jobs go, as for PRs.
+func maintenanceStore(store internal.Store, live map[int]bool) internal.MaintenanceStore {
+	if pg, ok := store.(*db.Store); ok {
+		return &db.Maintenance{DB: pg.Conn()}
+	}
+	return demo.NewMaintenance(store.Now(), live)
 }
 
 // callStore is where model calls are logged: only in Postgres.

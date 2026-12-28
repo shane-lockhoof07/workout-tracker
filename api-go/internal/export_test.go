@@ -24,7 +24,12 @@ func (a *API) UndoSwap(w http.ResponseWriter, r *http.Request)     { a.undoSwap(
 func (a *API) WorkoutFeedback(w http.ResponseWriter, r *http.Request) {
 	a.workoutFeedback(w, r)
 }
-func (a *API) RefreshWeights(uid int) { a.refreshWeights(uid) }
+func (a *API) MaintenanceList(w http.ResponseWriter, r *http.Request)   { a.maintenanceList(w, r) }
+func (a *API) MaintenanceSave(w http.ResponseWriter, r *http.Request)   { a.maintenanceSave(w, r) }
+func (a *API) MaintenanceDelete(w http.ResponseWriter, r *http.Request) { a.maintenanceDelete(w, r) }
+func (a *API) MaintenanceDone(w http.ResponseWriter, r *http.Request)   { a.maintenanceDone(w, r) }
+func (a *API) MaintenanceUndo(w http.ResponseWriter, r *http.Request)   { a.maintenanceUndo(w, r) }
+func (a *API) RefreshWeights(uid int)                                   { a.refreshWeights(uid) }
 func (a *API) SyncGarmin(uid, days int) (int, int, int, int, error) {
 	return a.syncGarmin(uid, days)
 }

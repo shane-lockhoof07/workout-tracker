@@ -154,11 +154,12 @@ func (a *API) SendReport(u User, now time.Time) (bool, error) {
 // reportLoop wakes on the quarter hour, apart from the main loop: that one
 // ticks from whenever the server started and can spend minutes in a sync.
 func (s *Scheduler) reportLoop() {
-	failed := map[int]string{}
+	failed, unreminded := map[int]string{}, map[int]string{}
 	for {
 		time.Sleep(time.Until(time.Now().Truncate(15 * time.Minute).Add(15 * time.Minute)))
 		for _, u := range s.api.S.Users() {
 			failed[u.ID] = s.runReport(u, time.Now(), failed[u.ID])
+			unreminded[u.ID] = s.runReminder(u, time.Now(), unreminded[u.ID])
 		}
 	}
 }
@@ -166,7 +167,16 @@ func (s *Scheduler) reportLoop() {
 // runReport returns what went wrong. The same failure as last time is not
 // recorded again: a day of retries would push everything else out of the history.
 func (s *Scheduler) runReport(u User, now time.Time, last string) (failure string) {
-	run, sent := JobRun{Job: "weekly_report", UserID: u.ID, StartedAt: now, Detail: "notification"}, false
+	return s.runNotification("weekly_report", s.api.SendReport, u, now, last)
+}
+
+// runReminder is the same for maintenance that has come due.
+func (s *Scheduler) runReminder(u User, now time.Time, last string) (failure string) {
+	return s.runNotification("maintenance_reminder", s.api.RemindMaintenance, u, now, last)
+}
+
+func (s *Scheduler) runNotification(job string, send func(User, time.Time) (bool, error), u User, now time.Time, last string) (failure string) {
+	run, sent := JobRun{Job: job, UserID: u.ID, StartedAt: now, Detail: "notification"}, false
 	defer func() {
 		if rec := recover(); rec != nil {
 			run.Err = fmt.Sprintf("panic: %v", rec)
@@ -176,7 +186,7 @@ func (s *Scheduler) runReport(u User, now time.Time, last string) (failure strin
 		}
 		failure = run.Err
 	}()
-	sent, err := s.api.SendReport(u, run.StartedAt)
+	sent, err := send(u, run.StartedAt)
 	if err != nil {
 		run.Err = err.Error()
 	}

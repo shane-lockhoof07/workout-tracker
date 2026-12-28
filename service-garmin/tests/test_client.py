@@ -109,6 +109,31 @@ def test_laps_keep_what_a_set_is_compared_on(client):
     assert client.laps(1) == []
 
 
+def test_gear_comes_with_the_activities_it_was_used_on(client):
+    # Not captured from a live answer: the names are those Garmin Connect's own
+    # gear page and the library's demo use.
+    client.api.get_device_last_used.return_value = {"userProfileNumber": 77}
+    client.api.get_gear.return_value = [
+        {"uuid": "b1", "displayName": "Road bike", "gearTypeName": "Bike", "gearStatusName": "active"},
+        {"uuid": "s1", "displayName": None, "customMakeModel": "Old shoes", "gearTypeName": "Shoes", "gearStatusName": "retired"},
+        {"displayName": "no id"},
+    ]
+    client.api.get_gear_activities.return_value = [{"activityId": 5}, {"activityId": 6}, {}]
+    assert client.gear() == [
+        {"id": "b1", "name": "Road bike", "kind": "Bike", "retired": False, "activities": [5, 6]},
+        {"id": "s1", "name": "Old shoes", "kind": "Shoes", "retired": True, "activities": None}]
+    client.api.get_gear.assert_called_with(77)
+    client.api.get_gear_activities.assert_called_once_with("b1")
+
+
+def test_gear_without_a_device_uses_the_profile(client):
+    client.api.get_device_last_used.side_effect = ValueError("none")
+    client.api.get_user_profile.return_value = {"id": 88}
+    client.api.get_gear.return_value = None
+    assert client.gear() == []
+    client.api.get_gear.assert_called_with(88)
+
+
 # These fixtures are the SHAPE GARMIN ACTUALLY RETURNS, captured from live
 # responses. The previous version of these tests used invented field names and
 # passed happily while the real sync returned zeros for everything — which is

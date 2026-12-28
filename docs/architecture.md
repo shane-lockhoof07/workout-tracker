@@ -374,6 +374,17 @@ through the link (`allTests`, `prEntries`), so it can only be deleted where it
 was logged and unlinking loses nothing. A race logged on a PR feeds race
 predictions only if the athlete says so when logging it.
 
+## Maintenance
+
+Jobs on equipment that come due by distance, sessions, hours or days
+(`internal/maintenance.go`), such as greasing a chain or defogging goggles. How
+much has been used is added up when read, from the activities that started after
+the job was last done, so there is no counter for a late sync or an undo to
+leave wrong. A job counts a sport or one piece of Garmin gear. The sync reads
+gear when an activity is new, and otherwise every six hours: a request for the
+list and one for each piece in use. A job coming due shows on the dashboard and,
+between 8:00 and 21:00, goes to the phone once, without saying which job.
+
 ## Wrapped
 
 A calendar year on a page (`internal/wrapped.go`), worked out when read and

@@ -3,6 +3,7 @@ import { ref, watch, computed } from 'vue'
 import { api, currentUser, users } from '../lib/api'
 import { sport, mins, dateLabel, GOAL_KINDS } from '../lib/format'
 import MissedCheck from '../components/MissedCheck.vue'
+import MaintenanceCheck from '../components/MaintenanceCheck.vue'
 import EventCheck from '../components/EventCheck.vue'
 import InfoTip from '../components/InfoTip.vue'
 import DayStrip from '../components/DayStrip.vue'
@@ -113,6 +114,7 @@ const setupNext = computed(() => {
 
     <EventCheck />
     <MissedCheck />
+    <MaintenanceCheck />
 
     <v-card flat color="surface" border class="mb-3">
       <v-card-text class="pa-3">
