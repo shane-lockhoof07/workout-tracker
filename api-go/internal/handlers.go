@@ -47,6 +47,11 @@ type Store interface {
 	// makes another.
 	PredictionReviews(userID int) []StoredReview
 	SavePredictionReview(userID int, r StoredReview)
+	// DismissedFixes are the suggestions the athlete doesn't want. Dismissing one
+	// again replaces it, and RestoreFix brings it back.
+	DismissedFixes(userID int) ([]DismissedFix, error)
+	DismissFix(userID int, d DismissedFix) error
+	RestoreFix(userID, eventID int, fix string) error
 	SetActivities(userID int, a []Activity)
 	SetMetrics(userID int, m []DailyMetric)
 	NextID() int
@@ -249,6 +254,13 @@ func (a *API) dashboard(w http.ResponseWriter, r *http.Request) {
 	trend := dashboardTrend(a.complianceFor(uid, trendWeeks), acts, week, now)
 	pushing := dashboardLoad(LatestLoad(load), easyWeek)
 	known := a.testRecordFor(uid)
+	notes := goalNotes(readiness, sessions, acts, a.goalPaths(uid, acts, a.objectives(uid, readiness), block, now), known, today)
+	if dismissed, err := a.S.DismissedFixes(uid); err != nil {
+		// Suggestions the athlete has seen before are better than no dashboard.
+		log.Printf("dashboard: %v", err)
+	} else {
+		markDismissed(notes, readiness, dismissed)
+	}
 	writeJSON(w, 200, map[string]any{
 		"week":            week,
 		"trend":           trend,
@@ -256,7 +268,7 @@ func (a *API) dashboard(w http.ResponseWriter, r *http.Request) {
 		"days":            dashboardDays(sessions, acts, today, 6),
 		"plan":            dashboardPlan(block, a.liveEvents(uid), acts, trend, now),
 		"gauges":          dashboardGauges(ComputeLoadSeries(acts, now.AddDate(0, 0, -300), now), pushing, metrics, now),
-		"goal_notes":      goalNotes(readiness, sessions, acts, a.goalPaths(uid, acts, a.objectives(uid, readiness), block, now), known, today),
+		"goal_notes":      notes,
 		"recovery":        recoveryNote(metrics, todaySessions(sessions, today), today),
 		"latest_load":     LatestLoad(load),
 		"latest_fitness":  LatestFitness(fit),

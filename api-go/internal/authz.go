@@ -268,6 +268,7 @@ func (a *API) routeTable() []Route {
 		{"", "/api/events/", Data, a.eventDetail},
 		{"PUT", "/api/events/{id}/review", Data, a.eventReview},
 		{"PUT", "/api/events/{id}/goal", Data, a.setEventGoal},
+		{"PUT", "/api/events/{id}/fixes", Data, a.dismissFix},
 		{"POST", "/api/plan/tests", Data, a.planGoalTest},
 		{"", "/api/goals", Data, a.goals},
 		{"", "/api/goals/", Data, a.goalDetail},

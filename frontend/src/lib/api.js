@@ -445,6 +445,9 @@ export const api = {
   // How an event went. Empty means there is nothing to say.
   setEventGoal: (id, targets) =>
     http.put(`/events/${id}/goal`, { targets }, { params: withUser() }).then(r => r.data),
+  // Puts one of a goal's suggestions away, or brings it back.
+  dismissFix: (id, { do: what, test_kind }, dismissed) =>
+    http.put(`/events/${id}/fixes`, { do: what, test_kind, dismissed }, { params: withUser() }).then(r => r.data),
   planGoalTest: (event_id, test_kind) =>
     http.post('/plan/tests', { event_id, test_kind }, { params: withUser() }).then(r => r.data),
   saveEventReview: (id, review) =>

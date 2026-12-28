@@ -409,6 +409,8 @@ The cut-offs are judgement, not measurements:
 - **What you can do** (`goal_plan.go`) offers tests in the unwritten weeks of the
   current plan, and goal times that match that finish: the same total shared out
   by what each sport can do when that is enough, and a later one when it isn't.
+  One the athlete dismisses stays away, even as the time it offers moves, until
+  they change the event's goal times, date or course.
 - **For a goal with a leg untested** (`dashboard_goals.go`), the finish time carries fitness per sport on
   to the day twice: with the training
   of the last 6 weeks kept up, and with the plan's weekly hours split by sport
