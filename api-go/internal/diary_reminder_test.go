@@ -16,7 +16,8 @@ func (oneDinner) PlannedMeals(_ context.Context, date string) ([]internal.Planne
 }
 
 func TestTheEveningReminderComesOnceAndOnlyWhenSomethingIsMissing(t *testing.T) {
-	a, _, calls := notifyAPI(t)
+	status := 200
+	a, _, calls := notifier(t, time.Now(), &status)
 	call(a.NotifyCreate, `{"timezone":"Asia/Tokyo"}`)
 	food := internal.NewMemNutrition()
 	a.Nutrition, a.Meals = food, oneDinner{}
@@ -58,6 +59,9 @@ func TestTheEveningReminderComesOnceAndOnlyWhenSomethingIsMissing(t *testing.T) 
 	log("entry-0003", "dinner", "quick")
 	if !send(evening) || len(*calls) != 1 {
 		t.Fatalf("not sent for the planned dinner: %v", *calls)
+	}
+	if m := (*calls)[0]["message"]; m != "Something is left to fill in for today." {
+		t.Errorf("the message says too much: %q", m)
 	}
 	if send(evening.Add(10 * time.Minute)) {
 		t.Error("sent twice in an evening")
