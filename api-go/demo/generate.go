@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"workout-tracker/internal"
+	"workout-tracker/internal/nutrition"
 )
 
 // Demo data generator.
@@ -129,6 +130,7 @@ func Generate(now time.Time, liveUsers map[int]bool) *Store {
 	// independently of the plan made linking look broken when it was the data
 	// that was unrealistic.
 	s.realisePastSessions(rng, now)
+	s.burnCalories(now)
 	s.generateTrainingBlocks(now)
 
 	return s
@@ -428,6 +430,38 @@ func (s *Store) generateMetrics(rng *rand.Rand, u internal.User, from, to time.T
 		})
 	}
 	s.Metrics[u.ID] = out
+}
+
+// burnCalories gives the last weeks what a watch would have counted: resting,
+// moving about, and the training that was done. From the day itself rather than
+// the generator's random numbers, so the rest of the demo stays as it was.
+func (s *Store) burnCalories(now time.Time) {
+	today := now.Format("2006-01-02")
+	for _, u := range s.Users {
+		if s.live[u.ID] {
+			continue
+		}
+		kg := s.Refs[u.ID].WeightKg
+		trained := map[string]float64{}
+		for _, x := range s.Activities[u.ID] {
+			trained[internal.LocalDate(x.StartTime)] += nutrition.TrainingKcal(kg,
+				[]nutrition.Work{{Sport: x.Sport, Intensity: x.Intensity, Minutes: float64(x.DurationS) / 60}})
+		}
+		for i := range s.Metrics[u.ID] {
+			m := &s.Metrics[u.ID][i]
+			d, err := time.Parse("2006-01-02", m.Date)
+			if err != nil || now.Sub(d) > 60*24*time.Hour {
+				continue
+			}
+			resting, moving := 22.5*kg, kg*(6+float64(d.YearDay()*37%50)/10)
+			if m.Date == today {
+				part := float64(now.Hour()*60+now.Minute()) / (24 * 60)
+				resting, moving = resting*part, moving*part
+			}
+			m.ActiveKcal = math.Round(moving + trained[m.Date])
+			m.TotalKcal = math.Round(resting) + m.ActiveKcal
+		}
+	}
 }
 
 // generateShifts builds a realistic 12-hour rotation: blocks of 3 shifts,

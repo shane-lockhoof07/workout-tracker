@@ -2154,6 +2154,12 @@ func (a *API) mergeDaily(uid int, rows []GarminDaily) int {
 		if r.BodyFatPct != nil && *r.BodyFatPct > 0 {
 			m.BodyFatPct = *r.BodyFatPct
 		}
+		if r.TotalKcal != nil && *r.TotalKcal > 0 {
+			m.TotalKcal, m.ActiveKcal = *r.TotalKcal, 0
+			if r.ActiveKcal != nil {
+				m.ActiveKcal = *r.ActiveKcal
+			}
+		}
 		if r.StressAvg != nil {
 			m.StressAvg = *r.StressAvg
 		}

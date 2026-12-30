@@ -477,9 +477,21 @@ so, until 2 weeks before the race, in each sport that is short. The 4%, 60% and
 
 `internal/nutrition/targets.go`, worked out for each day when it is read.
 
-- **Energy** = resting (Mifflin-St Jeor) × 1.3 for a day of sitting, 1.45 on the
-  feet, 1.65 for physical work, + the day's training, + the weight goal. The
-  latest weigh-in is used when there is one.
+- **Energy** = what the day burns + the weight goal. How the first is known
+  (`internal/energy.go`), best first:
+  1. A finished day: Garmin's total for it. Not if the watch counted nothing
+     active, or gave less than 85% of a day's resting energy, which is a day not
+     worn or not synced to its end.
+  2. Today: what days usually burn apart from training, + today's training. Usual
+     is the median of Garmin's measured days in the last 14, less their training,
+     and takes at least 4 of them. Once a full day's rest + what Garmin has counted
+     as active so far + training still planned comes to more, that is used, so the
+     target rises on an active day and doesn't fall.
+  3. Without those: resting (Mifflin-St Jeor) × 1.3 for a day of sitting, 1.45 on
+     the feet, 1.65 for physical work, + the day's training.
+
+  The latest weigh-in is used when there is one. A watch's figure is itself an
+  estimate, and often some hundred kcal off; the scale has the last word.
 - **Training** is what was recorded, plus what is still planned, at a cost per kg
   and hour by sport and effort (from the Compendium of Physical Activities,
   rounded). Planned and done use the same figures, so doing the plan does not
@@ -496,7 +508,8 @@ so, until 2 weeks before the race, in each sport that is short. The 4%, 60% and
 
 The protein and carbohydrate ranges follow the 2016 joint position of the Academy
 of Nutrition and Dietetics, Dietitians of Canada and the ACSM. The daily-life
-multipliers, the 1.25 and 1.5, and the four hours are judgement.
+multipliers, the 1.25 and 1.5, the four hours, the 85% and the 4 of 14 days are
+judgement.
 
 ---
 

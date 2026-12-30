@@ -391,6 +391,12 @@ targets are worked out is in [training-model.md](training-model.md#nutrition-tar
   athlete confirms it, with their servings. Ingredients are counted raw, as
   recipes list them.
 - **Drinks** are read from the fluid log and added to the day's water and caffeine.
+- **Calories burned** come with Garmin's daily summary, which the sync reads anyway
+  (`daily_metrics.total_kcal`, `active_kcal`). The targets follow them.
+- **Weeks and months** (`GET /api/nutrition/trend`) hold each day against its goal
+  and what was burned. Days without food are gaps, and today is left out of the
+  average. The chart is in kcal throughout, so it has one scale. The home page
+  shows it too, unless the diary is private or empty.
 - **Saving** is phone first, as for a workout (`lib/diary.js`): the phone picks an
   entry's id and counts its changes. Recent foods are kept on the phone, so they
   can be logged without signal. Only the server adds up a day.

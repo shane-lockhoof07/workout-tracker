@@ -370,3 +370,42 @@ func TestADeletedDrinkLeavesTheDiaryToo(t *testing.T) {
 		t.Errorf("water after deleting 250 of 750 ml: %v", w)
 	}
 }
+
+func TestTheTrendHoldsWhatWasEatenAgainstTheGoalAndWhatWasBurned(t *testing.T) {
+	do, s := diaryFixture(t)
+	do("tok-member", "PUT", "/api/nutrition/profile", strings.ReplaceAll(profile, "%SHARED", "false"))
+	if w := do("tok-member", "PUT", "/api/nutrition/diary/entry-0001",
+		`{"rev":1,"date":"2026-10-05","meal":"lunch","food":"quick","name":"Soup","amount":1,"grams":100,"per_100g":{"energy":1500,"protein":50,"fat":20}}`); w.Code != 200 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	s.SetMetrics(2, []internal.DailyMetric{{UserID: 2, Date: day, TotalKcal: 2100, ActiveKcal: 700}})
+	if m := s.Metrics(2); len(m) != 1 || m[0].TotalKcal != 2100 || m[0].ActiveKcal != 700 {
+		t.Fatalf("stored: %+v", m)
+	}
+	w := do("tok-member", "GET", "/api/nutrition/trend?days=7&date=2026-10-07", "")
+	var got struct {
+		From    string
+		Days    []internal.IntakeDay
+		Counted int
+		Average internal.IntakeDay
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &got); err != nil || w.Code != 200 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	if got.From != "2026-10-01" || len(got.Days) != 7 {
+		t.Fatalf("%s, %d days", got.From, len(got.Days))
+	}
+	if d := got.Days[4]; !d.Logged || d.BurnedFrom != "garmin" || *d.Burned.Diff != -600 || d.Macros[0].Kcal.Eaten != 200 || d.Macros[2].Kcal.Eaten != 180 {
+		t.Errorf("%+v", d)
+	}
+	// Days nobody logged are not days of eating nothing.
+	if got.Days[3].Logged || got.Counted != 1 || got.Average.Energy.Eaten != 1500 {
+		t.Errorf("counted %d, average %+v", got.Counted, got.Average)
+	}
+	if w := do("tok-admin", "GET", "/api/nutrition/trend?days=7&date=2026-10-07&user=2", ""); w.Code != 403 {
+		t.Errorf("an admin read a private trend: %d", w.Code)
+	}
+	if w := do("tok-member", "GET", "/api/nutrition/trend?days=9&date=2026-10-07", ""); w.Code != 400 {
+		t.Errorf("9 days: %d", w.Code)
+	}
+}

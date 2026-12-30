@@ -91,8 +91,8 @@ async function save() {
             <v-col cols="3"><v-text-field v-model="f.inches" suffix="in" type="number" inputmode="numeric" aria-label="Inches" variant="outlined" density="comfortable" /></v-col>
             <v-col cols="6"><v-text-field v-model="f.pounds" label="Weight" suffix="lb" type="number" inputmode="decimal" variant="outlined" density="comfortable" hint="Your scale's readings replace this" persistent-hint /></v-col>
           </v-row>
-          <v-select v-model="f.daily" :items="DAILY" label="A day apart from training" variant="outlined" density="comfortable" class="mt-3" />
-          <v-select v-model="f.weekly_kg" :items="paces" label="Weight" variant="outlined" density="comfortable" />
+          <v-select v-model="f.daily" :items="DAILY" label="A day apart from training" variant="outlined" density="comfortable" class="mt-3" hint="Once Garmin has measured a few of your days, those are used instead" persistent-hint />
+          <v-select v-model="f.weekly_kg" :items="paces" label="Weight" variant="outlined" density="comfortable" class="mt-3" />
 
           <div class="text-subtitle-2 mt-2">Your own targets</div>
           <div class="text-caption text-medium-emphasis mb-2">Empty ones follow your body and the day's training.</div>

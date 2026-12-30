@@ -3,12 +3,14 @@ package internal
 import (
 	"context"
 	"fmt"
+	"math"
 	"time"
 
 	"workout-tracker/internal/nutrition"
 )
 
-// The demo's food diary: a week for the first athlete, today still open.
+// The demo's food diary: five weeks for the first athlete with a few days left
+// out, today still open.
 
 // NewDemoNutrition is a diary with something in it.
 func NewDemoNutrition(now time.Time) *MemNutrition {
@@ -18,7 +20,10 @@ func NewDemoNutrition(now time.Time) *MemNutrition {
 		return m
 	}
 	_ = m.SaveNutritionProfile(1, NutritionProfile{Sex: "male", BirthDay: "1990-05-14", HeightCm: 180, WeightKg: 79, Daily: "sitting", WeeklyKg: -0.25})
-	for back := range 7 {
+	for back := range 35 {
+		if back == 5 || back == 12 || back == 13 || back == 24 {
+			continue // nobody logs every day
+		}
 		for i, x := range []struct {
 			meal, food string
 			amount     float64
@@ -34,7 +39,12 @@ func NewDemoNutrition(now time.Time) *MemNutrition {
 			{"dinner", "rice brown long-grain cooked", 1, 0},
 			{"dinner", "broccoli cooked boiled", 1, 0},
 			{"snack", "nuts almonds", 30, -1},
+			{"snack", "bananas raw", 1, 0},
+			{"dinner", "oil olive salad or cooking", 14, -1},
+			{"dinner", "pasta cooked enriched without added salt", 150, -1},
 		} {
+			// More on some days than on others.
+			x.amount = math.Round(x.amount*(0.85+0.12*float64(back%5)+0.1*float64((back+i)%4))*10) / 10
 			hits := foods.Search(x.food, 1)
 			if back == 0 && x.meal != "breakfast" || len(hits) == 0 {
 				continue

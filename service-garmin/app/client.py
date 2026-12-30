@@ -692,6 +692,10 @@ class GarminClient:
                 st = self._call(self.api.get_stats, d) or {}
                 if (v := st.get("averageStressLevel")) is not None and v >= 0:
                     row(d)["stress_avg"] = int(v)
+                # What the day burned. Today's is what it has come to so far.
+                if total := st.get("totalKilocalories"):
+                    row(d)["total_kcal"] = round(float(total))
+                    row(d)["active_kcal"] = round(float(st.get("activeKilocalories") or 0))
                 # These fill any remaining gaps from the bulk calls.
                 if "body_battery_high" not in row(d):
                     if bb := st.get("bodyBatteryHighestValue"):

@@ -240,6 +240,7 @@ func (a *API) routeTable() []Route {
 		{"PUT", "/api/fluid/strengths", Data, a.saveDrinkStrengths},
 		{"GET", "/api/nutrition/diary", Private, a.diaryDay},
 		{"GET", "/api/nutrition/week", Private, a.diaryWeek},
+		{"GET", "/api/nutrition/trend", Private, a.diaryTrend},
 		{"PUT", "/api/nutrition/diary/{id}", Private, a.saveDiaryEntry},
 		{"GET", "/api/nutrition/profile", Self, a.nutritionProfile},
 		{"PUT", "/api/nutrition/profile", Self, a.saveNutritionProfile},

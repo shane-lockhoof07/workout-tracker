@@ -250,6 +250,9 @@ type DiaryLine struct {
 type NutritionTarget struct {
 	nutrition.Day
 	WeightKg float64 `json:"weight_kg"`
+	// Burned is what the day burns, and BurnedFrom how that is known (energy.go).
+	Burned     float64 `json:"burned"`
+	BurnedFrom string  `json:"burned_from"`
 	// Own names the targets the athlete set themselves.
 	Own        []string                       `json:"own"`
 	References map[string]nutrition.Reference `json:"references"`
@@ -284,7 +287,7 @@ func (a *API) diaryDay(w http.ResponseWriter, r *http.Request) {
 	drinks := a.dayDrinks(uid, date, date)[date]
 	out := map[string]any{"date": date, "entries": lines, "total": dayTotal(entries, drinks), "drinks": drinks, "nutrients": nutrition.Nutrients}
 	if p != nil {
-		out["target"] = a.nutritionTarget(uid, *p, date)
+		out["target"] = a.energyLog(uid).target(*p, date)
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -377,70 +380,6 @@ func (a *API) diaryWeek(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"from": from, "to": to, "days": len(byDay), "total": average})
-}
-
-func (a *API) nutritionTarget(uid int, p NutritionProfile, date string) NutritionTarget {
-	day, _ := time.Parse("2006-01-02", date)
-	born, _ := time.Parse("2006-01-02", p.BirthDay)
-	b := nutrition.Body{Sex: p.Sex, Age: ageOn(born, day), HeightCm: p.HeightCm, WeightKg: p.WeightKg, Daily: p.Daily, WeeklyKg: p.WeeklyKg}
-	// The scale's last reading up to that day.
-	last := ""
-	for _, m := range a.S.Metrics(uid) {
-		if m.WeightKg > 0 && m.Date <= date && m.Date > last {
-			last, b.WeightKg = m.Date, m.WeightKg
-		}
-	}
-	t := NutritionTarget{Day: nutrition.Targets(b, a.dayWork(uid, date)), WeightKg: b.WeightKg, Own: []string{},
-		References: nutrition.References(p.Sex, b.Age)}
-	for k, v := range p.Own {
-		t.Own = append(t.Own, k)
-		switch k {
-		case "energy":
-			t.Energy = v
-		case "protein":
-			t.Protein = v
-		case "carbs":
-			t.Carbs = v
-		case "fat":
-			t.Fat = v
-		default:
-			ref := t.References[k]
-			ref.Need = v
-			t.References[k] = ref
-		}
-	}
-	sort.Strings(t.Own)
-	// Carbohydrate takes up what the athlete's own figures leave, so the parts
-	// still add up to the energy.
-	if _, set := p.Own["carbs"]; !set && slices.ContainsFunc(t.Own, func(k string) bool { return k == "energy" || k == "protein" || k == "fat" }) {
-		t.Carbs = math.Round(max(0, t.Energy-4*t.Protein-9*t.Fat) / 4)
-	}
-	return t
-}
-
-// dayWork is a day's training: what was done, and what is still planned. A
-// session with its recording counts once, by the recording.
-func (a *API) dayWork(uid int, date string) []nutrition.Work {
-	var out []nutrition.Work
-	done := map[int]bool{}
-	for _, x := range a.S.Activities(uid) {
-		if x.Archived || LocalDate(x.StartTime) != date {
-			continue
-		}
-		if x.PlannedSessionID != nil {
-			done[*x.PlannedSessionID] = true
-		}
-		out = append(out, nutrition.Work{Sport: x.Sport, Intensity: x.Intensity, Minutes: float64(x.DurationS) / 60})
-	}
-	past := date < a.S.Now().Format("2006-01-02")
-	for _, s := range a.S.Sessions(uid) {
-		if s.Date != date || s.Archived || s.LinkedActivity != nil || done[s.ID] || s.Status == "missed" ||
-			past && s.Status == "planned" { // nothing says it happened
-			continue
-		}
-		out = append(out, nutrition.Work{Sport: s.Sport, Intensity: s.Intensity, Minutes: float64(s.DurationMin)})
-	}
-	return out
 }
 
 // saveDiaryEntry takes an entry from the phone. Sent again, or after a newer

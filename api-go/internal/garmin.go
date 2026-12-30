@@ -61,6 +61,9 @@ type GarminDaily struct {
 	// figure quietly skews both.
 	WeightKg   *float64 `json:"weight_kg"`
 	BodyFatPct *float64 `json:"body_fat_pct"`
+	// What the day burned, resting included, and the part above resting.
+	TotalKcal  *float64 `json:"total_kcal"`
+	ActiveKcal *float64 `json:"active_kcal"`
 }
 
 type GarminClient struct {

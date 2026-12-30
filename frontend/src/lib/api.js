@@ -447,6 +447,7 @@ export const api = {
   // --- the food diary. Yours is private unless you share it.
   diary: (date) => http.get('/nutrition/diary', { params: withUser({ date }) }).then(r => r.data),
   diaryWeek: (date) => http.get('/nutrition/week', { params: withUser({ date }) }).then(r => r.data),
+  diaryTrend: (date, days) => http.get('/nutrition/trend', { params: withUser({ date, days }) }).then(r => r.data),
   saveDiaryEntry: (user, e) => http.put(`/nutrition/diary/${e.id}`, e, { params: { user } }).then(r => r.data),
   plannedMeals: (user, date) => http.get('/nutrition/planned', { params: { user, date } }).then(r => r.data),
   // Without a question: the foods you ate lately.

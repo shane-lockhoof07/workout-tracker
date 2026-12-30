@@ -18,6 +18,8 @@
     { "name": "shifts", "route": "/shifts", "view": "Shifts.vue" },
     { "name": "maintenance", "route": "/maintenance", "view": "Maintenance.vue" },
     { "name": "nutrition", "route": "/nutrition", "view": "Nutrition.vue", "wide": true },
+    { "name": "nutrition-week", "route": "/nutrition", "view": "Nutrition.vue", "click": "Week" },
+    { "name": "nutrition-month", "route": "/nutrition", "view": "Nutrition.vue", "click": "Month", "wide": true },
     { "name": "nutrition-add", "route": "/nutrition", "view": "Nutrition.vue", "click": "Add to lunch" },
     { "name": "nutrition-nutrients", "route": "/nutrition", "view": "Nutrition.vue", "click": "All nutrients" },
     { "name": "fluid", "route": "/fluid", "view": "Fluid.vue" },

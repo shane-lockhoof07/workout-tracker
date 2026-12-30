@@ -2,12 +2,18 @@
 import { computed, ref, watch } from 'vue'
 import { api, currentUser, errorText, me } from '../lib/api'
 import { MEALS, amount, forget, load as loadWaiting, offline, remove, save, scaled, sent, shift, today, waiting } from '../lib/diary'
+import IntakeTrend from '../components/IntakeTrend.vue'
 import FoodPicker from '../components/FoodPicker.vue'
 import NutrientTable from '../components/NutrientTable.vue'
 import NutritionSetup from '../components/NutritionSetup.vue'
 import PlannedMeals from '../components/PlannedMeals.vue'
 
-// The food diary: a day's meals against its targets.
+// The food diary: a day's meals against its targets, and its weeks and months.
+
+const view = ref('day')
+const DAYS = { day: 1, week: 7, month: 30 }
+const move = (by) => { date.value = shift(date.value, by * DAYS[view.value]); if (view.value !== 'day' && date.value > today()) date.value = today() }
+function show(v) { view.value = v; if (v !== 'day' && date.value > today()) date.value = today() }
 
 const date = ref(today())
 const data = ref(null)
@@ -38,6 +44,10 @@ async function load() {
 watch([date, currentUser], () => { data.value = null; load() }, { immediate: true })
 watch(sent, load)
 
+const spanLabel = computed(() => {
+  const say = (d) => new Date(`${d}T12:00:00`).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })
+  return `${say(shift(date.value, 1 - DAYS[view.value]))} – ${say(date.value)}`
+})
 const dateLabel = computed(() => {
   if (date.value === today()) return 'Today'
   if (date.value === shift(today(), -1)) return 'Yesterday'
@@ -72,6 +82,7 @@ const bars = computed(() => [
   { key: 'fat', name: 'Fat', of: target.value?.fat },
   { key: 'fiber', name: 'Fiber', of: target.value?.references?.fiber?.need },
 ])
+const BURNED = { garmin: ', measured by Garmin,', usual: ' as Garmin usually measures it', so_far: ', going by Garmin so far today,' , estimate: '' }
 const left = computed(() => target.value ? target.value.energy - (facts.value.energy || 0) : 0)
 const drinks = computed(() => {
   const d = data.value?.drinks
@@ -136,10 +147,15 @@ const settings = ref(false)
       <v-spacer />
       <v-btn v-if="mine" icon="mdi-cog-outline" variant="text" aria-label="Nutrition settings" @click="settings = true" />
     </div>
+    <v-btn-toggle :model-value="view" mandatory variant="outlined" divided class="d-flex mb-2 views" aria-label="How long" @update:model-value="show">
+      <v-btn value="day" height="44">Day</v-btn>
+      <v-btn value="week" height="44">Week</v-btn>
+      <v-btn value="month" height="44">Month</v-btn>
+    </v-btn-toggle>
     <div class="d-flex align-center justify-space-between mb-3">
-      <v-btn icon="mdi-chevron-left" variant="text" aria-label="Day before" @click="date = shift(date, -1)" />
-      <v-btn variant="text" height="44" :disabled="date === today()" class="day" @click="date = today()">{{ dateLabel }}</v-btn>
-      <v-btn icon="mdi-chevron-right" variant="text" aria-label="Day after" @click="date = shift(date, 1)" />
+      <v-btn icon="mdi-chevron-left" variant="text" :aria-label="view === 'day' ? 'Day before' : 'Earlier'" @click="move(-1)" />
+      <v-btn variant="text" height="44" :disabled="date === today()" class="day" @click="date = today()">{{ view === 'day' ? dateLabel : spanLabel }}</v-btn>
+      <v-btn icon="mdi-chevron-right" variant="text" :disabled="view !== 'day' && date >= today()" :aria-label="view === 'day' ? 'Day after' : 'Later'" @click="move(1)" />
     </div>
     <v-progress-linear :active="loading" indeterminate color="primary" class="mb-2" />
 
@@ -149,6 +165,9 @@ const settings = ref(false)
       <template #append><v-btn variant="text" height="44" @click="forget(e.id)">Drop it</v-btn></template>
     </v-alert>
 
+    <IntakeTrend v-if="view !== 'day'" :days="DAYS[view]" :end="date" @open="(d) => { date = d; view = 'day' }" />
+
+    <template v-if="view === 'day'">
     <v-card v-if="data" class="mb-3">
       <v-card-text>
         <template v-if="target">
@@ -175,7 +194,7 @@ const settings = ref(false)
           <div class="text-caption text-medium-emphasis mt-3">
             <template v-if="target.own.includes('energy')">Your own energy target.</template>
             <template v-else>
-              {{ amount(target.living) }} for the day<template v-if="target.training > 0"> + {{ amount(target.training) }} for training</template><template v-if="target.change">{{ ' ' }}{{ target.change < 0 ? '−' : '+' }} {{ amount(Math.abs(target.change)) }} for your weight goal</template>.
+              {{ amount(target.living) }} for the day{{ BURNED[target.burned_from] }}<template v-if="target.training > 0"> + {{ amount(target.training) }} for training</template><template v-if="target.change">{{ ' ' }}{{ target.change < 0 ? '−' : '+' }} {{ amount(Math.abs(target.change)) }} for your weight goal</template>.
             </template>
           </div>
         </template>
@@ -236,6 +255,7 @@ const settings = ref(false)
         </template>
       </v-card-text>
     </v-card>
+    </template>
     <div class="text-caption text-medium-emphasis">
       Whole foods: USDA FoodData Central. Packaged foods:
       <a href="https://openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a>, under the Open Database License.
@@ -249,6 +269,7 @@ const settings = ref(false)
 
 <style scoped>
 .page { max-width: 1000px; margin: 0 auto; }
+.views > * { flex: 1; }
 .day { text-transform: none; font-size: 1rem; opacity: 1 !important; }
 .bars { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px 24px; }
 .entry {

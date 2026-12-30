@@ -12,6 +12,31 @@ type Body struct {
 	Daily string
 	// WeeklyKg is the change in weight aimed for, negative to lose.
 	WeeklyKg float64
+	// UsualKcal is what the days apart from training usually burn, as measured.
+	// It takes the place of Daily; 0 = not known.
+	UsualKcal float64
+	// BurnedKcal is what this very day burned, once it is over and measured.
+	BurnedKcal float64
+}
+
+// Resting is the energy used at rest in a day: Mifflin-St Jeor (1990).
+func (b Body) Resting() float64 {
+	rest := 10*b.WeightKg + 6.25*b.HeightCm - 5*float64(b.Age) - 161
+	if b.Sex == "male" {
+		rest += 166
+	}
+	return rest
+}
+
+// TrainingKcal is what sessions cost on top of resting.
+func TrainingKcal(kg float64, work []Work) float64 {
+	sum := 0.0
+	for _, w := range work {
+		if w.Minutes > 0 && w.Sport != "walk" { // walking is part of the day already
+			sum += kcalPerKgHour(w) * kg * w.Minutes / 60
+		}
+	}
+	return sum
 }
 
 // Work is one training session of the day, done or still planned.
@@ -39,26 +64,32 @@ const (
 	maxWeeklyLoss = 0.007
 )
 
-// Targets works out a day. Resting energy is Mifflin-St Jeor (1990). Protein
+// Targets works out a day. Protein
 // and carbohydrate per kg follow the joint position of the Academy of
 // Nutrition and Dietetics, Dietitians of Canada and the ACSM (2016): protein
 // 1.2 to 2.0 g/kg, carbohydrate from 3 g/kg on an easy day to 8 on a very long
 // one. Fat is what is left, between a floor and 35% of the energy.
 func Targets(b Body, work []Work) Day {
-	rest := 10*b.WeightKg + 6.25*b.HeightCm - 5*float64(b.Age) - 161
-	if b.Sex == "male" {
-		rest += 166
-	}
+	rest := b.Resting()
 	d := Day{Resting: rest, Living: rest * map[string]float64{"standing": 1.45, "physical": 1.65}[b.Daily]}
 	if d.Living == 0 {
 		d.Living = rest * 1.3
+	}
+	if b.UsualKcal > 0 {
+		d.Living = max(b.UsualKcal, rest)
+	}
+	d.Training = TrainingKcal(b.WeightKg, work)
+	if b.BurnedKcal > 0 {
+		// Measured as one figure: training's part stays an estimate, and never
+		// leaves less for the day than resting.
+		d.Training = min(d.Training, max(b.BurnedKcal-rest, 0))
+		d.Living = b.BurnedKcal - d.Training
 	}
 	hard := 0.0 // minutes, a hard one counting for more
 	for _, w := range work {
 		if w.Minutes <= 0 || w.Sport == "walk" { // walking is part of the day already
 			continue
 		}
-		d.Training += kcalPerKgHour(w) * b.WeightKg * w.Minutes / 60
 		hard += w.Minutes * map[string]float64{"moderate": 1.25, "hard": 1.5, "max": 1.5}[w.Intensity]
 		if w.Intensity != "moderate" && w.Intensity != "hard" && w.Intensity != "max" {
 			hard += w.Minutes
