@@ -177,6 +177,10 @@ type DailyMetric struct {
 	// by nature — most days have none.
 	WeightKg   float64 `json:"weight_kg,omitempty"`
 	BodyFatPct float64 `json:"body_fat_pct,omitempty"`
+	// What Garmin says the day burned, resting included, and the part above
+	// resting. 0 when it has not said; today's is so far.
+	TotalKcal  float64 `json:"total_kcal,omitempty"`
+	ActiveKcal float64 `json:"active_kcal,omitempty"`
 }
 
 // LoadPoint is one vector's CTL/ATL/TSB on one day.

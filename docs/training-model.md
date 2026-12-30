@@ -473,6 +473,44 @@ applies to weeks not written yet. A new block also gets a test every 4 weeks or
 so, until 2 weeks before the race, in each sport that is short. The 4%, 60% and
 60% are judgement.
 
+### Nutrition targets
+
+`internal/nutrition/targets.go`, worked out for each day when it is read.
+
+- **Energy** = what the day burns + the weight goal. How the first is known
+  (`internal/energy.go`), best first:
+  1. A finished day: Garmin's total for it. Not if the watch counted nothing
+     active, or gave less than 85% of a day's resting energy, which is a day not
+     worn or not synced to its end.
+  2. Today: what days usually burn apart from training, + today's training. Usual
+     is the median of Garmin's measured days in the last 14, less their training,
+     and takes at least 4 of them. Once a full day's rest + what Garmin has counted
+     as active so far + training still planned comes to more, that is used, so the
+     target rises on an active day and doesn't fall.
+  3. Without those: resting (Mifflin-St Jeor) × 1.3 for a day of sitting, 1.45 on
+     the feet, 1.65 for physical work, + the day's training.
+
+  The latest weigh-in is used when there is one. A watch's figure is itself an
+  estimate, and often some hundred kcal off; the scale has the last word.
+- **Training** is what was recorded, plus what is still planned, at a cost per kg
+  and hour by sport and effort (from the Compendium of Physical Activities,
+  rounded). Planned and done use the same figures, so doing the plan does not
+  move the target.
+- **Weight goal**: 7,700 kcal a kg. Loss is held to 0.7% of body weight a week, and
+  the target never goes below resting + training.
+- **Protein** 1.6 g/kg, 2.0 while losing. **Carbohydrate** from 3 g/kg on a rest
+  day to 8 at four hours, moderate minutes counting 1.25 and hard ones 1.5.
+  **Fat** is the rest, at least 0.7 g/kg if it fits and at most 35% of energy.
+- **Vitamins and minerals**: the US Dietary Reference Intakes by age and sex, for
+  adults who are not pregnant or breastfeeding.
+- An athlete's own figure replaces any of these; carbohydrate takes up the
+  difference unless it was set too.
+
+The protein and carbohydrate ranges follow the 2016 joint position of the Academy
+of Nutrition and Dietetics, Dietitians of Canada and the ACSM. The daily-life
+multipliers, the 1.25 and 1.5, the four hours, the 85% and the 4 of 14 days are
+judgement.
+
 ---
 
 ---

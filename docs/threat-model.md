@@ -4,7 +4,7 @@
 
 | Asset | Why it matters |
 |---|---|
-| Training and health data | HRV, sleep, resting heart rate, weight, injuries, a shift pattern: health detail about identifiable people. |
+| Training and health data | HRV, sleep, resting heart rate, weight, injuries, a shift pattern, what they eat: health detail about identifiable people. |
 | Garmin tokens | They read (and write hydration to) someone's Garmin account. |
 | API keys saved in the app | They cost money. |
 | The model-hub and updater tokens | One queues work on the household GPU; the other installs a new version of the app. |
@@ -52,6 +52,10 @@ the same rules as a manual edit and never executed.
 - Reads of household data are open to every signed-in user, by design;
   writes need the data to be yours or you to be an admin; Garmin sign-in,
   MFA and disconnect need it to be yours, admins included.
+- The food diary is private: its owner alone reads and writes it, administrators
+  included, unless they let the household read it. An error while checking that
+  counts as no. Foods and ingredient corrections are shared, without saying who
+  ate them.
 - **A test generated from the route table** checks every route and method as
   a signed-out visitor, a member, an admin, a deactivated user, and with
   expired, idle and forged sessions.
@@ -90,10 +94,15 @@ the same rules as a manual edit and never executed.
 - Notifications go through ntfy, on a server only the deployment can set.
   Whoever knows a topic's name can read it, so names are random (130 bits),
   sealed like the AI keys and shown once, and messages say nothing about health.
+- A scanned barcode goes to Open Food Facts: the number, never who scanned it or
+  what was logged. It must be 8 to 14 digits, the address is fixed, and the
+  answer is checked and shown before it is saved.
+- The meal planner's address comes only from the deployment, its token only reads
+  the plan, and redirects are not followed.
 - Underneath, NetworkPolicies: the API reaches only Postgres and the two
   services; those two reach only public addresses on 443. The exceptions are
   named: the planner reaches model-hub's queue in its own namespace, and the
-  API reaches the app-updater only where an overlay allows it.
+  API reaches the app-updater and the meal planner only where an overlay allows it.
 
 ### Secrets and model calls
 - Keys saved in the app are sealed with AES-256-GCM under a master key held
@@ -121,7 +130,10 @@ the same rules as a manual edit and never executed.
 - Non-root containers with read-only root filesystems, no service-account
   tokens, Pod Security `restricted`, images pinned by digest, Python
   dependencies pinned by hash.
-- Security headers and a strict Content-Security-Policy on every page.
+- Security headers and a strict Content-Security-Policy on every page. It allows
+  WebAssembly (`wasm-unsafe-eval`, not `unsafe-eval`) for the barcode reader, which
+  is served by the app itself, and the camera to the app's own pages. Camera
+  pictures stay on the phone.
 - A nightly database dump, verified readable before it replaces the oldest.
 
 ## Known gaps

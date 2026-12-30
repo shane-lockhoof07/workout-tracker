@@ -192,7 +192,8 @@ func (s *Store) Metrics(uid int) []internal.DailyMetric {
 SELECT user_id, date, COALESCE(hrv_ms,0), COALESCE(resting_hr,0),
        COALESCE(sleep_h,0), COALESCE(sleep_score,0),
        COALESCE(body_battery_high,0), COALESCE(stress_avg,0),
-       COALESCE(weight_kg,0), COALESCE(body_fat_pct,0)
+       COALESCE(weight_kg,0), COALESCE(body_fat_pct,0),
+       COALESCE(total_kcal,0), COALESCE(active_kcal,0)
   FROM daily_metrics WHERE user_id=$1 ORDER BY date`, uid)
 	if err != nil {
 		log.Printf("db: Metrics(%d): %v", uid, err)
@@ -205,7 +206,7 @@ SELECT user_id, date, COALESCE(hrv_ms,0), COALESCE(resting_hr,0),
 		var m internal.DailyMetric
 		if err := rows.Scan(&m.UserID, &m.Date, &m.HRVMs, &m.RestingHR,
 			&m.SleepH, &m.SleepScore, &m.BodyBattery, &m.StressAvg,
-			&m.WeightKg, &m.BodyFatPct); err != nil {
+			&m.WeightKg, &m.BodyFatPct, &m.TotalKcal, &m.ActiveKcal); err != nil {
 			log.Printf("db: Metrics scan: %v", err)
 			continue
 		}
@@ -224,8 +225,8 @@ func (s *Store) SetMetrics(uid int, ms []internal.DailyMetric) {
 		stmt, err := t.Prepare(`
 INSERT INTO daily_metrics (user_id, date, hrv_ms, resting_hr, sleep_h,
                            sleep_score, body_battery_high, stress_avg,
-                           weight_kg, body_fat_pct)
-VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
+                           weight_kg, body_fat_pct, total_kcal, active_kcal)
+VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
 ON CONFLICT (user_id, date) DO UPDATE SET
     hrv_ms=EXCLUDED.hrv_ms, resting_hr=EXCLUDED.resting_hr,
     sleep_h=EXCLUDED.sleep_h, sleep_score=EXCLUDED.sleep_score,
@@ -234,7 +235,8 @@ ON CONFLICT (user_id, date) DO UPDATE SET
     -- COALESCE: a sync window with no scale reading must not blank a
     -- weight recorded earlier for the same day.
     weight_kg=COALESCE(NULLIF(EXCLUDED.weight_kg,0), daily_metrics.weight_kg),
-    body_fat_pct=COALESCE(NULLIF(EXCLUDED.body_fat_pct,0), daily_metrics.body_fat_pct)`)
+    body_fat_pct=COALESCE(NULLIF(EXCLUDED.body_fat_pct,0), daily_metrics.body_fat_pct),
+    total_kcal=EXCLUDED.total_kcal, active_kcal=EXCLUDED.active_kcal`)
 		if err != nil {
 			return fmt.Errorf("preparing: %w", err)
 		}
@@ -243,7 +245,7 @@ ON CONFLICT (user_id, date) DO UPDATE SET
 		for _, m := range ms {
 			if _, err := stmt.Exec(uid, m.Date, m.HRVMs, m.RestingHR, m.SleepH,
 				m.SleepScore, m.BodyBattery, m.StressAvg,
-				m.WeightKg, m.BodyFatPct); err != nil {
+				m.WeightKg, m.BodyFatPct, m.TotalKcal, m.ActiveKcal); err != nil {
 				return fmt.Errorf("upsert %s: %w", m.Date, err)
 			}
 		}

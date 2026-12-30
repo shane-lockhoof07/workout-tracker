@@ -138,6 +138,10 @@ type Store interface {
 
 type API struct {
 	S Store
+	// Nutrition is the food diary (diary.go).
+	Nutrition NutritionStore
+	// Meals is the household's meal planner, nil when there is none.
+	Meals MealSource
 	// Garmin is nil in demo mode; every route that needs it says so rather
 	// than failing obscurely.
 	Garmin *GarminClient
@@ -2149,6 +2153,12 @@ func (a *API) mergeDaily(uid int, rows []GarminDaily) int {
 		}
 		if r.BodyFatPct != nil && *r.BodyFatPct > 0 {
 			m.BodyFatPct = *r.BodyFatPct
+		}
+		if r.TotalKcal != nil && *r.TotalKcal > 0 {
+			m.TotalKcal, m.ActiveKcal = *r.TotalKcal, 0
+			if r.ActiveKcal != nil {
+				m.ActiveKcal = *r.ActiveKcal
+			}
 		}
 		if r.StressAvg != nil {
 			m.StressAvg = *r.StressAvg

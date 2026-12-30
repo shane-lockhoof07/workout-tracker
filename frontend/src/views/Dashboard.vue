@@ -10,6 +10,7 @@ import DayStrip from '../components/DayStrip.vue'
 import PlanTimeline from '../components/PlanTimeline.vue'
 import GoalTests from '../components/GoalTests.vue'
 import GoalFixes from '../components/GoalFixes.vue'
+import IntakeTrend from '../components/IntakeTrend.vue'
 import GaugeRow from '../components/GaugeRow.vue'
 import TrainingNumbers from '../components/TrainingNumbers.vue'
 
@@ -149,6 +150,8 @@ const setupNext = computed(() => {
         </div>
       </v-card-text>
     </v-card>
+
+    <IntakeTrend home />
 
     <v-row dense>
       <v-col cols="12" md="6" lg="4">

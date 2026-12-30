@@ -167,6 +167,7 @@ func serve() {
 		Maintenance: maintenanceStore(store, live),
 		Drinks:      drinkStore(store),
 		Calls:       callStore(store),
+		Nutrition:   nutritionStore(store),
 	}
 	if pg, ok := store.(*db.Store); ok {
 		// Phone notifications go through ntfy.sh, or the server NTFY_URL names.
@@ -176,6 +177,18 @@ func serve() {
 			server = "https://ntfy.sh"
 		}
 		api.Notify = &internal.Notifier{Store: &db.Notify{DB: pg.Conn()}, Keys: api.AI.Keys, Server: server}
+	}
+	if db.DSN() == "" {
+		api.Meals = internal.DemoMeals{}
+	}
+	// The household's meal planner, whose meals wait in the food diary to be
+	// confirmed. The token is made there with "meal-planner ha-token <name>".
+	switch u, t := strings.TrimSpace(os.Getenv("MEALPLANNER_URL")), strings.TrimSpace(os.Getenv("MEALPLANNER_TOKEN")); {
+	case u != "" && t != "":
+		api.Meals = internal.NewMealPlanner(u, t)
+		log.Printf("nutrition: planned meals come from %s", u)
+	case u != "" || t != "":
+		log.Printf("nutrition: MEALPLANNER_URL and MEALPLANNER_TOKEN go together; planned meals are off")
 	}
 	// Go lays out each week and the model writes it up (internal/structure.go,
 	// internal/write.go). PLANNER_MODE=full has the model write whole weeks,
@@ -412,6 +425,14 @@ func workoutStore(store internal.Store) internal.WorkoutStore {
 		return &db.Workouts{DB: pg.Conn()}
 	}
 	return internal.NewMemWorkouts()
+}
+
+// nutritionStore is where the food diary goes, as for the library.
+func nutritionStore(store internal.Store) internal.NutritionStore {
+	if pg, ok := store.(*db.Store); ok {
+		return &db.Nutrition{DB: pg.Conn()}
+	}
+	return internal.NewDemoNutrition(store.Now())
 }
 
 // prStore is where personal records go. The demo starts with some, so the page

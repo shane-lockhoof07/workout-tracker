@@ -222,6 +222,20 @@ def test_stress_comes_from_the_daily_summary(client):
     assert any(r.get("body_battery_high") == 82 for r in rows)
 
 
+def test_calories_burned_come_from_the_daily_summary(client):
+    client.api.get_sleep_daily.return_value = []
+    client.api.get_rhr_daily.return_value = []
+    client.api.get_hrv_data_range.return_value = None
+    client.api.get_body_battery.return_value = []
+    client.api.get_stats.return_value = {
+        "totalKilocalories": 2744.6, "activeKilocalories": 912.0, "bmrKilocalories": 1832.0}
+    rows = client.daily_metrics(3)
+    assert {(r["total_kcal"], r["active_kcal"]) for r in rows} == {(2745, 912)}
+    # A day without the watch has no figure, which is not the same as 0.
+    client.api.get_stats.return_value = {"totalKilocalories": None, "averageStressLevel": 20}
+    assert all("total_kcal" not in r for r in client.daily_metrics(3))
+
+
 def test_one_failing_metric_does_not_lose_the_others(client):
     client.api.get_sleep_daily.return_value = [REAL_SLEEP_ROW]
     client.api.get_rhr_daily.side_effect = RuntimeError("endpoint changed")
