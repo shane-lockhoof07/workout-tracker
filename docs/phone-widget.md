@@ -46,11 +46,12 @@ reached.
 | Add token · 1 waiting | No token, or the app no longer accepts it. Run the script in Scriptable. |
 | Not sent · 1 waiting | The app answered with an error. Run the script in Scriptable to read it. |
 
-A drink logged by mistake can be deleted on the Fluid intake page. The widget's totals
+A drink logged by mistake can be deleted on the Nutrition page, under **Drinks**. The widget's totals
 catch up at the next tap.
 
 ## How much caffeine
 
 A cup is 8 oz and counts as 95 mg, a shot of espresso as 63 mg (USDA averages).
-Set your own on the Fluid intake page, under **Caffeine per drink**. Coffees
+Set your own on the Nutrition page: the settings button on **Drinks**, then
+**Caffeine per drink**. Coffees
 already logged keep what they were logged with.

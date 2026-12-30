@@ -2,14 +2,16 @@
 import { computed, ref, watch } from 'vue'
 import { api, currentUser, errorText, me } from '../lib/api'
 import { MEALS, amount, forget, load as loadWaiting, offline, quantity, remove, save, scaled, sent, shift, today, waiting } from '../lib/diary'
-import { volume } from '../lib/format'
+import DrinksCard from '../components/DrinksCard.vue'
+import DrinksTrend from '../components/DrinksTrend.vue'
 import IntakeTrend from '../components/IntakeTrend.vue'
 import FoodPicker from '../components/FoodPicker.vue'
 import NutrientTable from '../components/NutrientTable.vue'
 import NutritionSetup from '../components/NutritionSetup.vue'
 import PlannedMeals from '../components/PlannedMeals.vue'
 
-// The food diary: a day's meals against its targets, and its weeks and months.
+// The food diary: a day's meals against its targets, its drinks, and its weeks
+// and months.
 
 const view = ref('day')
 const DAYS = { day: 1, week: 7, month: 30 }
@@ -80,14 +82,6 @@ const bars = computed(() => [
 ])
 const BURNED = { garmin: ', measured by Garmin,', usual: ' as Garmin usually measures it', so_far: ', going by Garmin so far today,' , estimate: '' }
 const left = computed(() => target.value ? target.value.energy - (facts.value.energy || 0) : 0)
-const drinks = computed(() => {
-  const d = data.value?.drinks
-  if (!d) return ''
-  const parts = []
-  if (d.water_ml + d.coffee_ml > 0) parts.push(`${volume(d.water_ml + d.coffee_ml, data.value.fluid_unit)} to drink`)
-  if (d.caffeine_mg > 0) parts.push(`${amount(d.caffeine_mg)} mg caffeine`)
-  return parts.length ? `${parts.join(' and ')} from your fluid log` : ''
-})
 
 // --- adding and changing ------------------------------------------------------
 const picker = ref(false)
@@ -162,6 +156,7 @@ const settings = ref(false)
     </v-alert>
 
     <IntakeTrend v-if="view !== 'day'" :days="DAYS[view]" :end="date" @open="(d) => { date = d; view = 'day' }" />
+    <DrinksTrend v-if="view !== 'day'" :days="DAYS[view]" :end="date" />
 
     <template v-if="view === 'day'">
     <v-card v-if="data" class="mb-3">
@@ -201,12 +196,13 @@ const settings = ref(false)
             <v-btn color="primary" variant="flat" height="44" @click="settings = true">Set up targets</v-btn>
           </template>
         </template>
-        <div v-if="drinks" class="text-caption text-medium-emphasis mt-1">{{ drinks }}.</div>
         <div v-if="uncounted" class="text-caption text-warning mt-1">
           {{ uncounted }} {{ uncounted === 1 ? 'change' : 'changes' }} not counted yet{{ offline ? ': waiting for signal' : '' }}.
         </div>
       </v-card-text>
     </v-card>
+
+    <DrinksCard v-if="date <= today()" :date="date" @changed="load" />
 
     <PlannedMeals v-if="mine" :date="date" @changed="load" />
 

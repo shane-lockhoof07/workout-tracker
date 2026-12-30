@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { ML_PER_OZ, volume } from '../lib/format'
 
 // Water and caffeine over time, as paired bars per day.
@@ -21,10 +21,12 @@ const props = defineProps({
   unit: { type: String, default: 'ml' },
 })
 
-// A fixed viewBox width scales to the container, which means the rendered
-// height shrinks with it: 200 units looked fine at desktop width and became
-// an unreadable strip on a phone. Taller box on narrow screens compensates.
-const W = 900
+// Drawn at its real width, so that text keeps its size on a phone.
+const W = ref(300)
+const box = ref(null)
+const seen = new ResizeObserver(([e]) => { W.value = Math.max(150, e.contentRect.width) }) // 0 while hidden
+watch(box, (el) => { seen.disconnect(); if (el) seen.observe(el) })
+onBeforeUnmount(() => seen.disconnect())
 const PAD = { l: 42, r: 42, t: 12, b: 22 }
 
 const hoverIdx = ref(null)
@@ -53,7 +55,7 @@ const maxCaff = computed(() => {
 })
 
 const n = computed(() => Math.max(props.series.length, 1))
-const slot = computed(() => (W - PAD.l - PAD.r) / n.value)
+const slot = computed(() => (W.value - PAD.l - PAD.r) / n.value)
 // Two bars per day, with a gap. Cap the width so a 7-day view does not render
 // two fat slabs per day.
 const barW = computed(() => Math.min(slot.value * 0.34, 14))
@@ -73,7 +75,7 @@ const hovered = computed(() =>
 
 function onMove(ev) {
   const rect = ev.currentTarget.getBoundingClientRect()
-  const px = ((ev.clientX - rect.left) / rect.width) * W
+  const px = ((ev.clientX - rect.left) / rect.width) * W.value
   const i = Math.floor((px - PAD.l) / slot.value)
   hoverIdx.value = i >= 0 && i < props.series.length ? i : null
 }
@@ -85,14 +87,15 @@ const longDate = (iso) =>
     { weekday: 'short', month: 'short', day: 'numeric' })
 
 // Roughly six labels, whatever the window length.
-const tickEvery = computed(() => Math.max(1, Math.ceil(props.series.length / 6)))
+const tickEvery = computed(() => Math.max(1, Math.ceil(props.series.length / Math.min(6, W.value / 60))))
 </script>
 
 <template>
-  <div class="chart-wrap">
+  <div ref="box" class="chart-wrap">
     <svg
       :viewBox="`0 0 ${W} ${height}`"
-      style="width: 100%; height: auto"
+      :width="W" :height="height" style="display: block"
+      @click="onMove"
       @mousemove="onMove"
       @mouseleave="hoverIdx = null"
     >
@@ -152,12 +155,7 @@ const tickEvery = computed(() => Math.max(1, Math.ceil(props.series.length / 6))
 
 <style scoped>
 .chart-wrap { position: relative; }
-/* Sized in viewBox units, which scale down with the container — so the
-   label has to grow as the chart narrows to stay readable on a phone. */
-.axis { font-size: 10px; fill: #8b95a7; }
-@media (max-width: 600px) {
-  .axis { font-size: 20px; }
-}
+.axis { font-size: 11px; fill: #8b95a7; }
 .tip {
   position: absolute; top: 4px; right: 4px;
   background: var(--glass-dialog);

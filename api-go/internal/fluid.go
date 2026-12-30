@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"slices"
 	"sort"
 	"strconv"
 	"time"
@@ -195,7 +196,8 @@ func (a *API) coasterIntake(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// fluidIntake serves the page: today's totals plus a daily series.
+// fluidIntake serves the drinks on the Nutrition page: one day's totals and
+// drinks, and a daily series up to it. The day is today unless `date` is given.
 func (a *API) fluidIntake(w http.ResponseWriter, r *http.Request) {
 	uid := userID(r)
 	days := 30
@@ -205,11 +207,18 @@ func (a *API) fluidIntake(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	now := a.S.Now()
-	today := now.Format("2006-01-02")
-	since := now.AddDate(0, 0, -(days - 1)).Format("2006-01-02")
+	end, err := time.Parse("2006-01-02", a.S.Now().Format("2006-01-02"))
+	if v := r.URL.Query().Get("date"); v != "" {
+		end, err = time.Parse("2006-01-02", v)
+	}
+	if err != nil {
+		writeJSON(w, 400, map[string]string{"error": "date: must be YYYY-MM-DD"})
+		return
+	}
+	last := end.Format("2006-01-02")
+	since := end.AddDate(0, 0, -(days - 1)).Format("2006-01-02")
 
-	rows := a.S.FluidIntake(uid, since)
+	rows := slices.DeleteFunc(a.S.FluidIntake(uid, since), func(f FluidIntake) bool { return f.LocalDate > last })
 	// Garmin's own totals, which is what the page shows for water: they
 	// include the coaster's pushes and anything logged by hand in the Garmin
 	// app. Our coaster rows stay the audit trail and the push queue.
@@ -245,7 +254,7 @@ func (a *API) fluidIntake(w http.ResponseWriter, r *http.Request) {
 	// should read as "drank nothing", not as a missing sample.
 	series := []FluidDay{}
 	for i := days - 1; i >= 0; i-- {
-		d := now.AddDate(0, 0, -i).Format("2006-01-02")
+		d := end.AddDate(0, 0, -i).Format("2006-01-02")
 		day := FluidDay{Date: d}
 		if got := byDay[d]; got != nil {
 			day = *got
@@ -260,26 +269,26 @@ func (a *API) fluidIntake(w http.ResponseWriter, r *http.Request) {
 		series = append(series, day)
 	}
 
-	todayTotals := FluidDay{Date: today}
-	if got := byDay[today]; got != nil {
-		todayTotals = *got
+	totals := FluidDay{Date: last}
+	if got := byDay[last]; got != nil {
+		totals = *got
 	}
-	g, ok := garmin[today]
-	todayTotals.setWater(waterOf(dayRows[today], removalsOn(removals, today), g, ok))
-	if todayTotals.WaterFromGarmin {
-		todayTotals.GarminSyncedAt = g.SyncedAt
+	g, ok := garmin[last]
+	totals.setWater(waterOf(dayRows[last], removalsOn(removals, last), g, ok))
+	if totals.WaterFromGarmin {
+		totals.GarminSyncedAt = g.SyncedAt
 	}
 
-	// Newest first, and only today's drinks: the page lists them so a
+	// Newest first, and only that day's drinks: the page lists them so a
 	// surprising total can be traced to the sessions behind it.
-	todayRows := []FluidIntake{}
+	drinks := []FluidIntake{}
 	for _, f := range rows {
-		if f.LocalDate == today {
-			todayRows = append(todayRows, f)
+		if f.LocalDate == last {
+			drinks = append(drinks, f)
 		}
 	}
-	sort.Slice(todayRows, func(i, j int) bool {
-		return todayRows[i].EndedAt > todayRows[j].EndedAt
+	sort.Slice(drinks, func(i, j int) bool {
+		return drinks[i].EndedAt > drinks[j].EndedAt
 	})
 
 	// What still needs to reach Garmin, so the page can show it beside the
@@ -297,9 +306,10 @@ func (a *API) fluidIntake(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, 200, map[string]any{
-		"today":          todayTotals,
+		"day":            totals,
+		"today":          totals, // the name a page opened before v1.22 reads
 		"series":         series,
-		"drinks":         todayRows,
+		"drinks":         drinks,
 		"days":           days,
 		"unsynced":       unsynced,
 		"pending_push":   pending,
@@ -316,7 +326,7 @@ func (d *FluidDay) setWater(w dayWater) {
 	d.WaterFromGarmin = w.FromGarmin
 }
 
-// manualIntake logs a drink entered by hand on the fluid page.
+// manualIntake logs a drink entered by hand on the Nutrition page.
 //
 // Exists mostly to debug the chain end to end without waiting on hardware:
 // water written here goes to Postgres and then to Garmin by the same path a
@@ -333,6 +343,9 @@ func (a *API) manualIntake(w http.ResponseWriter, r *http.Request) {
 	uid := userID(r)
 
 	var body struct {
+		// ID is the phone's own, so that a drink sent again after a lost
+		// answer is not a second one. Made here when it is missing.
+		ID string `json:"id"`
 		// Drink names one instead ("Drip coffee 1.5 cups", see parseDrink),
 		// and sets the kind, volume and caffeine.
 		Drink string `json:"drink"`
@@ -362,6 +375,13 @@ func (a *API) manualIntake(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		body.Drink, body.Kind, body.VolumeML, body.CaffeineMG = d.Label, d.Kind, d.VolumeML, &d.CaffeineMG
+	}
+
+	if body.ID == "" {
+		body.ID = randomToken(10)
+	} else if !validRef(body.ID) {
+		writeJSON(w, 400, map[string]string{"error": "id: must be 8 to 64 lowercase letters, digits or dashes"})
+		return
 	}
 
 	kind := body.Kind
@@ -409,7 +429,7 @@ func (a *API) manualIntake(w http.ResponseWriter, r *http.Request) {
 	// could do the same. Randomness does not care either way.
 	f := FluidIntake{
 		UserID:      uid,
-		SessionID:   fmt.Sprintf("manual-%d-%s", uid, randomToken(10)),
+		SessionID:   fmt.Sprintf("manual-%d-%s", uid, body.ID),
 		Kind:        kind,
 		Source:      "manual",
 		Label:       body.Drink,
@@ -422,6 +442,10 @@ func (a *API) manualIntake(w http.ResponseWriter, r *http.Request) {
 	}
 
 	saved, created := a.S.SaveFluidIntake(f)
+	if !created && a.hasDrink(f) {
+		writeJSON(w, 200, map[string]any{"ok": true, "duplicate": true})
+		return
+	}
 	if !created {
 		writeJSON(w, 500, map[string]string{"error": "could not store the entry"})
 		return
@@ -455,7 +479,7 @@ func (a *API) manualIntake(w http.ResponseWriter, r *http.Request) {
 // coffee. An estimate, which is why the volume is stored alongside it.
 const manualCaffeineMgPerML = 0.40
 
-// pushHydration runs the push on demand, from the button on the fluid page.
+// pushHydration runs the push on demand, from the button among the drink settings.
 //
 // The scheduled pass covers the normal case; this exists because the Garmin
 // connection is the fragile part of the chain, and when it breaks the useful
