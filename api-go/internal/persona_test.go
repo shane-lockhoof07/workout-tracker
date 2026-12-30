@@ -339,7 +339,7 @@ func TestLiftingForMuscleAndForAMaxAreDifferentSets(t *testing.T) {
 		}
 	}
 	m, s := sets(StrengthMuscle, "moderate", "build", false), sets(StrengthMax, "moderate", "build", false)
-	if first(m).Reps != "10" || first(s).Reps != "5" || s[0].RestS <= m[0].RestS {
+	if first(m).Reps != "10" || first(s).Reps != "8" || s[0].RestS <= m[0].RestS {
 		t.Errorf("full body: muscle %+v, max %+v", m[0], s[0])
 	}
 	// At heavyShare a made session raises the working max, so an easy day must

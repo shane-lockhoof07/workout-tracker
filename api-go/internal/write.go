@@ -224,6 +224,8 @@ type ChooseRequest struct {
 	Request    string           `json:"athlete_request,omitempty"`
 	PastEvents []map[string]any `json:"past_event_reviews,omitempty"`
 	LastWeek   []string         `json:"last_week,omitempty"`
+	// Feedback is how last week's workouts felt, in their words.
+	Feedback []string `json:"feedback,omitempty"`
 	// Lifts is how each lift is going, from the logged sets.
 	Lifts    []string     `json:"lifts,omitempty"`
 	Sessions []ChooseSlot `json:"sessions"`
@@ -276,6 +278,14 @@ func (a *API) ChooseWorkouts(b WeekBrief, sessions []PlannedSession, idx []int) 
 	}
 	if len(req.Sessions) == 0 {
 		return 0, nil
+	}
+	for _, s := range b.LastWeek {
+		feel, _ := s["feel"].(string)
+		said, _ := s["feedback"].(string)
+		if feel != "" || said != "" {
+			req.Feedback = append(req.Feedback, fmt.Sprintf("%v: %s", s["title"],
+				strings.Trim(strings.ReplaceAll(feel, "_", " ")+". "+said, ". ")))
+		}
 	}
 	for _, l := range lifts(b) {
 		if l.state.Note != "" {

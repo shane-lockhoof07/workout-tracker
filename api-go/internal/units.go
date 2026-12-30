@@ -1,6 +1,10 @@
 package internal
 
-import "fmt"
+import (
+	"fmt"
+	"regexp"
+	"strconv"
+)
 
 // Imperial units.
 //
@@ -85,60 +89,58 @@ func FormatPace(secondsPerKm float64, sport string) string {
 // straight sets, because the rest is shared rather than repeated — which is
 // most of why people superset in the first place.
 func EstimateBlockMinutes(blocks []StrengthBlock) int {
-	totalS := 0
+	total := 0
 	for _, b := range blocks {
-		rounds := b.Rounds
-		if rounds <= 0 {
-			rounds = 1
-		}
-		// Roughly 3s per rep, defaulting to 8 reps when the scheme is not a
-		// plain number ("AMRAP", "8-10", "30s").
-		workPerRound := 0
-		for _, e := range b.Exercises {
-			reps := parseRepsForEstimate(e.Reps)
-			workPerRound += reps * 3
-		}
-		rest := b.RestS
-		if rest <= 0 {
-			if b.Kind == "superset" || b.Kind == "circuit" {
-				rest = 90
-			} else {
-				rest = 120
-			}
-		}
-		// Straight sets rest after every exercise; a superset rests once per
-		// round, after the last exercise.
-		if b.Kind == "straight" {
-			totalS += rounds * (workPerRound + rest*len(b.Exercises))
-		} else {
-			// Short transitions between paired exercises.
-			transitions := (len(b.Exercises) - 1) * 15
-			if transitions < 0 {
-				transitions = 0
-			}
-			totalS += rounds * (workPerRound + transitions + rest)
-		}
+		total += blockSeconds(b)
 	}
-	if totalS == 0 {
+	if total == 0 {
 		return 0
 	}
 	// Warm-up and changeover between blocks.
-	return (totalS + 600) / 60
+	return (total + 600) / 60
 }
 
-func parseRepsForEstimate(reps string) int {
-	n := 0
-	seen := false
-	for _, r := range reps {
-		if r >= '0' && r <= '9' {
-			n = n*10 + int(r-'0')
-			seen = true
-		} else if seen {
-			break
+// blockSeconds is a block's sets and rests. Checked against logged workouts:
+// 22 sets that took 45 minutes with the warm-up come out at 46.
+func blockSeconds(b StrengthBlock) int {
+	work := 0
+	for _, e := range b.Exercises {
+		work += setSeconds(e.Reps)
+	}
+	rest := b.RestS
+	if rest <= 0 {
+		rest = 120
+		if b.Kind == "superset" || b.Kind == "circuit" {
+			rest = 90
 		}
 	}
-	if !seen || n == 0 || n > 50 {
-		return 8
+	// Straight sets rest after every exercise; a superset rests once per
+	// round, after the last exercise, with short changes between.
+	if b.Kind == "straight" {
+		return max(1, b.Rounds) * (work + rest*len(b.Exercises))
+	}
+	return max(1, b.Rounds) * (work + max(0, len(b.Exercises)-1)*15 + rest)
+}
+
+var setRepsRe = regexp.MustCompile(`(?i)^\s*(\d+)(?:\s*-\s*\d+)?\s*(s|secs?|seconds?)?\s*(ea\b|each\b|/\s*side|per\s*side)?`)
+
+// setSeconds is how long one set takes: about 3 s a rep or as long as it is
+// held, and twice that when it is done on each side. A scheme that is not a
+// number ("AMRAP") counts as 8 reps.
+func setSeconds(reps string) int {
+	n, held, each := 0, false, false
+	if m := setRepsRe.FindStringSubmatch(reps); m != nil {
+		n, _ = strconv.Atoi(m[1])
+		held, each = m[2] != "", m[3] != ""
+	}
+	if n == 0 || n > 50 && !held || n > 600 {
+		n, held = 8, false
+	}
+	if !held {
+		n *= 3
+	}
+	if each {
+		n *= 2
 	}
 	return n
 }

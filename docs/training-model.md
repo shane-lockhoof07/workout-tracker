@@ -546,6 +546,23 @@ So the solver isn't just packing a calendar — it's preserving **sequence
 constraints**, and it must be able to say *"I can't do this well"* rather than
 silently producing a legal-but-bad week. That refusal is the escalation signal.
 
+### Filling a strength session
+
+The sets are laid out to take the time the session says (`strengthLayout` in
+`sets.go`), by an estimate of 3 s a rep, twice that for each side, and the rests
+(`blockSeconds`). Against workouts logged on the phone, 22 sets that took 45
+minutes come out at 46. A heavy day is its lift, a second lift when there is
+room, then pairs of accessories: push and pull, legs and core, arms and
+hamstrings or lower back. Other days are rounds of legs, push and pull, then
+the last two pairs. Each gets two to four rounds, or five from 50 minutes,
+whatever fits. A full-body day over 65 minutes stops at that.
+
+How the last two rated workouts felt changes the next (`liftingEffort`). Both too
+easy: one rep nearer failure, a little over the time, and from 55 minutes one more
+set of the main lift. Both too hard: one rep further from failure, one main set
+fewer, and it ends early. Recovery and taper weeks ignore
+it. Two ratings and four weeks are judgement, not measurements.
+
 ### Lifting for a max
 
 Strength is usually 15 to 25% of a week, and by default a week has one heavy day,
@@ -554,12 +571,14 @@ raise three lifts. When lifting is for getting stronger (`strength_style: max`),
 an ordinary week has **two heavy days** instead (`lifting_days.go`):
 
 - Each is at least 45 minutes: a warm-up, up to five hard sets with three minutes'
-  rest, and accessories. In a short week they shrink to 30 before one is dropped.
+  rest, three lighter sets of a second lift, and accessories. In a short week they shrink to 30 before one is dropped.
 - The time comes from easy endurance sessions, longest first, down to 45 minutes
   for a ride and 30 for the rest. Key and long sessions and the week's hours stay
   as they were. Borrowing never takes lifting past a third of the week.
 - The tested lifts take turns, two a week, so each of three has two heavy days
   every three weeks. A lift that a goal names gets one of the days every week.
+  One that misses out is the second lift on a day for the other half of the body
+  and leads the week's full-body day, so no tested lift goes a week without.
 - The athlete's fewest and most strength sessions a week come first. Sessions
   past the two are full-body work of about 30 minutes.
 - Recovery and taper weeks, weeks that test a lift, and weeks with an event keep

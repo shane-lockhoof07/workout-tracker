@@ -184,15 +184,42 @@ func (m move) text() string {
 var (
 	lowerMoves = []move{{"Goblet squat", ""}, {"Romanian deadlift", ""}, {"Split squat", "8 ea"}, {"Hip thrust", ""},
 		{"Reverse lunge", "8 ea"}, {"Leg press", ""}, {"Single-leg Romanian deadlift", "8 ea"},
-		{"Kettlebell swing", "12"}, {"Front squat", ""}}
+		{"Kettlebell swing", "12"}, {"Front squat", ""}, {"Bulgarian split squat", "8 ea"}, {"Walking lunge", "10 ea"},
+		{"Trap bar deadlift", ""}, {"Hack squat", ""}, {"Box squat", ""}, {"Dumbbell front squat", ""},
+		{"Dumbbell sumo squat", ""}, {"Front-foot-elevated split squat", "8 ea"}, {"Landmine squat", ""}, {"Belt squat", ""}}
 	pushMoves = []move{{"Push-up", ""}, {"Dumbbell bench press", ""}, {"Overhead press", ""},
-		{"Incline dumbbell press", ""}, {"Half-kneeling press", "8 ea"}, {"Dumbbell shoulder press", ""}, {"Dip", ""}}
+		{"Incline dumbbell press", ""}, {"Half-kneeling press", "8 ea"}, {"Dumbbell shoulder press", ""}, {"Dip", ""},
+		{"Incline bench press", ""}, {"Close-grip bench press", ""}, {"Machine chest press", ""}, {"Arnold press", ""},
+		{"Landmine press", "8 ea"}, {"Dumbbell floor press", ""}, {"Deficit push-up", ""}, {"Cable chest press", ""},
+		{"Machine shoulder press", ""}, {"Push press", ""}, {"Single-arm dumbbell bench press", "8 ea"}}
 	pullMoves = []move{{"Dumbbell row", "8 ea"}, {"Lat pulldown", ""}, {"Pull-up", ""}, {"Seated cable row", ""},
-		{"Inverted row", ""}, {"Chest-supported row", ""}, {"Face pull", "12"}}
+		{"Inverted row", ""}, {"Chest-supported row", ""}, {"Face pull", "12"},
+		{"Chin-up", ""}, {"Barbell row", ""}, {"Single-arm cable row", "8 ea"}, {"T-bar row", ""}, {"Neutral-grip pulldown", ""},
+		{"Machine high row", ""}, {"Seal row", ""}, {"Meadows row", "8 ea"}, {"Half-kneeling pulldown", "8 ea"},
+		{"Straight-arm pulldown", "12"}, {"Assisted pull-up", ""}, {"Renegade row", "8 ea"}}
 	legExtras = []move{{"Calf raise", "12"}, {"Step-up", "10 ea"}, {"Glute bridge", "12"}, {"Lateral lunge", "8 ea"},
-		{"Hamstring curl", "10"}, {"Tibialis raise", "15"}, {"Single-leg calf raise", "10 ea"}, {"Step-down", "8 ea"}}
+		{"Hamstring curl", "10"}, {"Tibialis raise", "15"}, {"Single-leg calf raise", "10 ea"}, {"Step-down", "8 ea"},
+		{"Leg extension", "12"}, {"Seated calf raise", "15"}, {"Cossack squat", "8 ea"}, {"Curtsy lunge", "8 ea"},
+		{"Lateral band walk", "12 ea"}, {"Copenhagen plank", "20s ea"}, {"Hip adduction", "12"}, {"Hip abduction", "12"},
+		{"Lateral step-up", "8 ea"}, {"Wall sit", "40s"}, {"Single-leg box squat", "8 ea"}, {"Dumbbell step-up", "8 ea"}}
 	coreMoves = []move{{"Side plank", "30s ea"}, {"Dead bug", "10 ea"}, {"Plank", "40s"}, {"Pallof press", "10 ea"},
-		{"Farmer carry", "40s"}, {"Bird dog", "10 ea"}, {"Hanging knee raise", "10"}, {"Suitcase carry", "30s ea"}}
+		{"Farmer carry", "40s"}, {"Bird dog", "10 ea"}, {"Hanging knee raise", "10"}, {"Suitcase carry", "30s ea"},
+		{"Hollow hold", "30s"}, {"Cable crunch", "12"}, {"Ab wheel rollout", "8"}, {"Cable wood chop", "10 ea"},
+		{"Plank shoulder tap", "10 ea"}, {"Reverse crunch", "12"}, {"Russian twist", "10 ea"}, {"Stability ball rollout", "10"},
+		{"Bear crawl hold", "30s"}, {"Mountain climber", "15 ea"}, {"Hanging leg raise", "8"}, {"Overhead carry", "30s ea"},
+		{"V-up", "10"}, {"Body saw", "10"}}
+	// armMoves are the smaller muscles of the shoulders and arms.
+	armMoves = []move{{"Dumbbell lateral raise", "12"}, {"Dumbbell curl", "10"}, {"Triceps pushdown", "12"},
+		{"Rear delt fly", "12"}, {"Hammer curl", "10"}, {"Overhead triceps extension", "10"}, {"Cable lateral raise", "12 ea"},
+		{"EZ-bar curl", "10"}, {"Skull crusher", "10"}, {"Band pull-apart", "15"}, {"Incline dumbbell curl", "10"},
+		{"Cable curl", "12"}, {"Rope pushdown", "12"}, {"Cable external rotation", "12 ea"}, {"Prone Y raise", "10"},
+		{"Preacher curl", "10"}, {"Bench dip", "10"}, {"Dumbbell shrug", "12"}}
+	// hingeMoves are the back of the body: hamstrings, glutes, lower back.
+	hingeMoves = []move{{"Back extension", "10"}, {"Single-leg hip thrust", "8 ea"}, {"Cable pull-through", "12"},
+		{"Stability ball hamstring curl", "10"}, {"Good morning", "8"}, {"Single-leg glute bridge", "10 ea"},
+		{"Seated hamstring curl", "10"}, {"Reverse hyperextension", "12"}, {"Staggered-stance Romanian deadlift", "8 ea"},
+		{"Sliding hamstring curl", "8"}, {"Barbell glute bridge", "10"}, {"Cable kickback", "12 ea"}, {"Superman hold", "30s"},
+		{"Dumbbell hip thrust", "12"}}
 )
 
 // mainMoves can stand in for the heavy day's lift where there is no barbell.
@@ -204,7 +231,23 @@ var kit = map[string]string{"back squat": "barbell", "front squat": "barbell", "
 	"overhead press": "barbell", "barbell row": "barbell", "leg press": "machine", "hamstring curl": "machine",
 	"lat pulldown": "cable machine", "seated cable row": "cable machine", "face pull": "cable or band",
 	"pallof press": "cable or band", "pull up": "pull-up bar", "hanging knee raise": "pull-up bar",
-	"inverted row": "low bar", "dip": "dip bars", "chest supported row": "bench and dumbbells", "kettlebell swing": "kettlebell"}
+	"inverted row": "low bar", "dip": "dip bars", "chest supported row": "bench and dumbbells", "kettlebell swing": "kettlebell",
+	"trap bar deadlift": "trap bar", "hack squat": "machine", "box squat": "barbell", "landmine squat": "barbell",
+	"belt squat": "machine", "incline bench press": "barbell", "close grip bench press": "barbell",
+	"machine chest press": "machine", "landmine press": "barbell", "cable chest press": "cable machine",
+	"machine shoulder press": "machine", "push press": "barbell", "chin up": "pull-up bar",
+	"single arm cable row": "cable machine", "t bar row": "machine", "neutral grip pulldown": "cable machine",
+	"machine high row": "machine", "seal row": "bench and dumbbells", "meadows row": "barbell",
+	"half kneeling pulldown": "cable machine", "straight arm pulldown": "cable machine", "assisted pull up": "machine or band",
+	"leg extension": "machine", "seated calf raise": "machine", "lateral band walk": "band", "hip adduction": "machine",
+	"hip abduction": "machine", "cable crunch": "cable machine", "ab wheel rollout": "ab wheel",
+	"cable wood chop": "cable or band", "stability ball rollout": "stability ball", "hanging leg raise": "pull-up bar",
+	"body saw": "sliders", "triceps pushdown": "cable machine", "cable lateral raise": "cable machine", "ez bar curl": "EZ bar",
+	"skull crusher": "EZ bar", "band pull apart": "band", "cable curl": "cable machine", "rope pushdown": "cable machine",
+	"cable external rotation": "cable or band", "preacher curl": "preacher bench", "back extension": "back extension bench",
+	"cable pull through": "cable machine", "stability ball hamstring curl": "stability ball", "good morning": "barbell",
+	"seated hamstring curl": "machine", "reverse hyperextension": "machine", "sliding hamstring curl": "sliders",
+	"barbell glute bridge": "barbell", "cable kickback": "cable machine"}
 
 func withKit(text, name string) string {
 	if k := kit[exerciseKey(name)]; k != "" {
@@ -215,14 +258,23 @@ func withKit(text, name string) string {
 
 // slotMoves are the movements for each place in a strength session.
 var slotMoves = map[string][]move{"lower": lowerMoves, "push": pushMoves, "pull": pullMoves, "leg": legExtras,
-	"core": coreMoves, "second": slices.Concat(lowerMoves[:5], pullMoves[:4], pushMoves[1:4])}
+	"core": coreMoves, "arm": armMoves, "hinge": hingeMoves,
+	"second": slices.Concat(lowerMoves[:5], pullMoves[:4], pushMoves[1:4])}
 
 // slotOptions is what a slot may hold: the athlete's tested lifts that suit
 // it, then the movements, less anything they have shown they swap away.
-// Tested ones come as a move too; strengthWork looks up the max.
-func slotOptions(b WeekBrief, slot string, not string) []move {
+// Tested ones come as a move too; strengthWork looks up the max. A heavy day
+// has its lifts already, so what goes round them is something else.
+func slotOptions(b WeekBrief, s PlannedSession, slot string) []move {
 	var out []move
-	seen := map[string]bool{exerciseKey(not): not != ""}
+	seen := map[string]bool{}
+	heavy := sessionPurpose(s, false) == purposeMain
+	if heavy {
+		seen[exerciseKey(mainLiftName(b, s))] = true
+		if slot != "second" && layoutOf(b, s).second > 0 {
+			seen[strings.ReplaceAll(choice(b, s, "second"), "-", " ")] = true
+		}
+	}
 	add := func(m move) {
 		if b.Training != nil {
 			if sw, ok := b.Training.Swaps[exerciseKey(m.name)]; ok {
@@ -235,7 +287,7 @@ func slotOptions(b WeekBrief, slot string, not string) []move {
 		}
 	}
 	for _, l := range lifts(b) {
-		if slot == "second" || supports(l, slot) {
+		if slot == "second" || !heavy && supports(l, slot) {
 			add(move{l.name, ""})
 		}
 	}
@@ -297,16 +349,17 @@ func slotsOf(b WeekBrief, s PlannedSession) []string {
 			return out
 		}
 	}
+	l := layoutOf(b, s)
 	if sessionPurpose(s, false) == purposeMain {
 		out = append(out, "main")
-		if _, _, _, second := mainScheme(b, s); second > 0 {
+		if l.second > 0 {
 			out = append(out, "second")
 		}
 	} else {
 		out = append(out, "lower", "push", "pull")
 	}
-	if s.DurationMin >= accessoryMinutes {
-		out = append(out, "leg", "core")
+	for _, p := range l.pairs {
+		out = append(out, p[0], p[1])
 	}
 	return out
 }
@@ -336,7 +389,8 @@ func menu(b WeekBrief, s PlannedSession, most int) []MenuSlot {
 		// The lifts take turns, so the model is only offered a way round the
 		// barbell, and only if the athlete has said something that may call
 		// for one. Asked for by name (fullMenu), anything goes.
-		fixed := slot == "main" && most == mostOptions && fixedLifts(b)
+		_, lifted := testedLift(b, strings.ReplaceAll(now, "-", " "))
+		fixed := (slot == "main" || slot == "second" && lifted) && most == mostOptions && fixedLifts(b)
 		if fixed && b.AthleteRequest == "" && (b.Preferences == nil || b.Preferences.Notes == "") {
 			continue
 		}
@@ -383,7 +437,7 @@ func optionsFor(b WeekBrief, s PlannedSession, slot string) []MenuOption {
 		return out
 	}
 	if slot != "session" {
-		for _, m := range slotOptions(b, slot, mainLiftName(b, s)) {
+		for _, m := range slotOptions(b, s, slot) {
 			out = append(out, MenuOption{m.id(), withKit(m.text(), m.name)})
 		}
 		return out
@@ -453,7 +507,7 @@ func choice(b WeekBrief, s PlannedSession, slot string) string {
 	var tested, rest []string
 	names := map[string]string{}
 	if slot != "session" {
-		for _, m := range slotOptions(b, slot, mainLiftName(b, s)) {
+		for _, m := range slotOptions(b, s, slot) {
 			names[m.id()] = m.name
 		}
 	}
