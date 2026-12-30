@@ -208,6 +208,8 @@ type API struct {
 	// Notify sends phone notifications; nil without a database. See notify.go.
 	Notify   *Notifier
 	training sync.Map // user id -> *sync.Mutex; see trainingLock
+	// whole is the API this is a view of, nil when it is not one (read_once.go).
+	whole *API
 }
 
 // redactor builds a per-request redactor. Constructed per call rather than

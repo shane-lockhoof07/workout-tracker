@@ -165,7 +165,7 @@ func (m *MemWorkouts) DeleteWorkoutLog(uid int, id string) error {
 // activities: without it a workout finished during a sync would be dropped by
 // the sync's older copy of the list. The unlock may be called twice.
 func (a *API) trainingLock(uid int) func() {
-	m, _ := a.training.LoadOrStore(uid, &sync.Mutex{})
+	m, _ := a.root().training.LoadOrStore(uid, &sync.Mutex{})
 	mu := m.(*sync.Mutex)
 	mu.Lock()
 	return sync.OnceFunc(mu.Unlock)
