@@ -6,9 +6,9 @@ import { amount, sent, today } from '../lib/diary'
 // A week or a month of the food diary: what was eaten, beside the day's goals
 // and what was burned.
 //
-// Everything is in kcal, macros too, so that one scale fits it all: two scales
-// on one chart would put bars and dots side by side that don't compare. Grams
-// are in the numbers below it. The dots aren't joined, since a day nobody
+// Two scales: calories on the left for the dots, grams on the right for the
+// bars. They share their gridlines, and the bars keep to the lower part, so a
+// bar and a dot are not taken for each other. The dots aren't joined, since a day nobody
 // logged is a gap and not a point on the way to the next.
 const props = defineProps({
   days: { type: Number, default: 7 },
@@ -59,7 +59,8 @@ const MACROS = {
 }
 const H = 240
 const AXIS = 42
-const PAD = { r: 6, t: 12, b: 24 }
+const AXIS_G = 40
+const PAD = { r: 6, t: 24, b: 24 }
 const LEAST = 22 // px for a day
 const room = ref(300)
 const box = ref(null)
@@ -76,18 +77,24 @@ const gap = computed(() => slot.value > 30 ? 2 : 1)
 const barW = computed(() => Math.min((slot.value * 0.8 - 2 * gap.value) / 3, 18))
 const dot = computed(() => slot.value > 30 ? 5 : 4)
 const over = (d) => d.logged && !d.open // only then is being off the goal known
-const most = computed(() => Math.max(1000, ...list.value.map(d => d.energy.eaten), ...list.value.filter(over).flatMap(d =>
-  [d.energy.eaten, d.burned.goal || 0, ...d.macros.flatMap(m => [m.kcal.eaten, m.kcal.goal || 0])])))
+const most = computed(() => Math.max(1000, ...list.value.map(d => d.energy.eaten), ...list.value.filter(over).map(d => d.burned.goal || 0)))
 const step = computed(() => [250, 500, 1000, 2000, 5000].find(s => most.value / s <= 5) || 10000)
 const top = computed(() => Math.ceil(most.value * 1.03 / step.value) * step.value)
 const ticks = computed(() => Array.from({ length: Math.round(top.value / step.value) + 1 }, (_, i) => i * step.value))
 const y = (v) => H - PAD.b - v / top.value * (H - PAD.t - PAD.b)
+// As many steps as the calories have, the smallest that leave the bars and
+// their goals in the lower 60%.
+const mostG = computed(() => Math.max(50, ...list.value.flatMap(d => d.macros.map(m => m.g.eaten)),
+  ...list.value.filter(over).flatMap(d => d.macros.map(m => m.g.goal || 0))))
+const steps = computed(() => ticks.value.length - 1)
+const stepG = computed(() => [25, 50, 100, 150, 200, 250, 300, 400, 500, 1000].find(s => mostG.value <= 0.6 * s * steps.value) || 2000)
+const yG = (g) => H - PAD.b - g / (stepG.value * steps.value) * (H - PAD.t - PAD.b)
 const mid = (i) => (i + 0.5) * slot.value
 const barX = (i, k) => mid(i) + (k - 1) * (barW.value + gap.value) - barW.value / 2
 // Rounded at the end, square on the baseline.
 function bar(i, k, v) {
-  const x = barX(i, k), w = barW.value, h = y(0) - y(v), r = Math.min(4, w / 2, h)
-  return `M${x},${y(0)}v${r - h}q0,${-r} ${r},${-r}h${w - 2 * r}q${r},0 ${r},${r}v${h - r}z`
+  const x = barX(i, k), w = barW.value, h = yG(0) - yG(v), r = Math.min(4, w / 2, h)
+  return `M${x},${yG(0)}v${r - h}q0,${-r} ${r},${-r}h${w - 2 * r}q${r},0 ${r},${r}v${h - r}z`
 }
 const label = (d, i) => span.value === 7
   ? at(d.date).toLocaleDateString(undefined, { weekday: 'short' })
@@ -152,11 +159,12 @@ const table = ref(false)
         <div class="d-flex">
           <svg :width="AXIS" :height="H" class="chart flex-shrink-0" aria-hidden="true">
             <text v-for="t in ticks" :key="t" :x="AXIS - 6" :y="y(t) + 4" text-anchor="end">{{ t.toLocaleString() }}</text>
+            <text :x="AXIS - 6" y="10" text-anchor="end" class="unit">kcal</text>
           </svg>
           <div ref="box" class="days">
           <svg
             :width="width" :height="H" :viewBox="`0 0 ${width} ${H}`" tabindex="0" role="img" class="chart plot"
-            :aria-label="`Calories by day, ${long(data.from)} to ${long(data.to)}. Arrow keys go through the days; their numbers are below.`"
+            :aria-label="`Macros and calories by day, ${long(data.from)} to ${long(data.to)}. Arrow keys go through the days; their numbers are below.`"
             @mousedown.prevent @click="pick" @pointermove="hover" @pointerleave="hovered = null" @keydown="keys"
           >
             <line v-for="t in ticks" :key="t" :x1="0" :x2="width" :y1="y(t)" :y2="y(t)" class="grid" />
@@ -164,14 +172,14 @@ const table = ref(false)
             <g v-for="(d, i) in list" :key="d.date">
               <template v-if="d.logged">
                 <g v-for="(m, k) in d.macros" :key="m.key" :opacity="d.open ? 0.55 : 1">
-                  <path v-if="m.kcal.eaten > 0" :d="bar(i, k, m.kcal.eaten)" :fill="MACROS[m.key].color" />
+                  <path v-if="m.g.eaten > 0" :d="bar(i, k, m.g.eaten)" :fill="MACROS[m.key].color" />
                 </g>
                 <!-- From what was eaten to what it is held against. The dark
                      edge keeps the line visible inside its own bar. -->
                 <g v-for="(m, k) in over(d) ? d.macros : []" :key="`${m.key}-goal`">
-                  <g v-if="m.kcal.goal != null" v-for="edge in [true, false]" :key="edge" :class="edge ? 'edge' : 'off'">
-                    <line :x1="barX(i, k) + barW / 2" :x2="barX(i, k) + barW / 2" :y1="y(m.kcal.eaten)" :y2="y(m.kcal.goal)" />
-                    <line :x1="barX(i, k) + barW * .1" :x2="barX(i, k) + barW * .9" :y1="y(m.kcal.goal)" :y2="y(m.kcal.goal)" />
+                  <g v-if="m.g.goal != null" v-for="edge in [true, false]" :key="edge" :class="edge ? 'edge' : 'off'">
+                    <line :x1="barX(i, k) + barW / 2" :x2="barX(i, k) + barW / 2" :y1="yG(m.g.eaten)" :y2="yG(m.g.goal)" />
+                    <line :x1="barX(i, k) + barW * .1" :x2="barX(i, k) + barW * .9" :y1="yG(m.g.goal)" :y2="yG(m.g.goal)" />
                   </g>
                 </g>
                 <g v-if="over(d) && d.burned.goal != null" v-for="edge in [true, false]" :key="edge" :class="edge ? 'edge' : 'off'">
@@ -184,9 +192,13 @@ const table = ref(false)
             </g>
           </svg>
           </div>
+          <svg :width="AXIS_G" :height="H" class="chart flex-shrink-0" aria-hidden="true">
+            <text v-for="(t, n) in ticks" :key="t" x="6" :y="y(t) + 4">{{ (n * stepG).toLocaleString() }}</text>
+            <text x="6" y="10" class="unit">grams</text>
+          </svg>
         </div>
         <div class="text-caption text-medium-emphasis mb-3">
-          In calories. A line runs from each bar to that day's goal, and from each dot to the calories burned.{{ data.days.some(d => d.open && d.logged) ? ' Today gets its lines when it is over.' : '' }}{{ scrolls ? ' Swipe for earlier days.' : '' }}
+          Bars are grams, on the right; dots are calories, on the left. A line runs from each bar to that day's goal, and from each dot to the calories burned.{{ data.days.some(d => d.open && d.logged) ? ' Today gets its lines when it is over.' : '' }}{{ scrolls ? ' Swipe for earlier days.' : '' }}
         </div>
 
         <div class="numbers" aria-live="polite">
@@ -239,6 +251,7 @@ const table = ref(false)
 <style scoped>
 .half > * { flex: 1; }
 .chart { display: block; }
+.chart .unit { fill: rgba(255, 255, 255, .85); }
 .plot { cursor: pointer; }
 .days { flex: 1; min-width: 0; overflow-x: auto; overflow-y: hidden; }
 .chart text { font-size: 11px; fill: rgba(255, 255, 255, .65); }

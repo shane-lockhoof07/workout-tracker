@@ -395,7 +395,7 @@ targets are worked out is in [training-model.md](training-model.md#nutrition-tar
   (`daily_metrics.total_kcal`, `active_kcal`). The targets follow them.
 - **Weeks and months** (`GET /api/nutrition/trend`) hold each day against its goal
   and what was burned. Days without food are gaps, and today is left out of the
-  average. The chart is in kcal throughout, so it has one scale. The home page
+  average. The chart has calories on the left and grams on the right. The home page
   shows it too, unless the diary is private or empty.
 - **Saving** is phone first, as for a workout (`lib/diary.js`): the phone picks an
   entry's id and counts its changes. Recent foods are kept on the phone, so they

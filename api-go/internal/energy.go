@@ -211,11 +211,10 @@ func against(eaten float64, goal float64) Against {
 	return x
 }
 
-// MacroAgainst is in grams, and in kcal so that one scale fits it and the energy.
+// MacroAgainst is in grams.
 type MacroAgainst struct {
-	Key  string  `json:"key"`
-	G    Against `json:"g"`
-	Kcal Against `json:"kcal"`
+	Key string  `json:"key"`
+	G   Against `json:"g"`
 }
 
 // IntakeDay is a day of the chart, or the average of its days.
@@ -233,10 +232,7 @@ type IntakeDay struct {
 	Macros     []MacroAgainst `json:"macros"`
 }
 
-var macroKcal = []struct {
-	key  string
-	kcal float64
-}{{"protein", 4}, {"carbs", 4}, {"fat", 9}}
+var macros = []string{"protein", "carbs", "fat"}
 
 func intakeDay(facts nutrition.Facts, t *NutritionTarget) IntakeDay {
 	var goal NutritionTarget
@@ -245,8 +241,7 @@ func intakeDay(facts nutrition.Facts, t *NutritionTarget) IntakeDay {
 	}
 	d := IntakeDay{Energy: against(facts["energy"], goal.Energy), Burned: against(facts["energy"], goal.Burned), BurnedFrom: goal.BurnedFrom}
 	for i, g := range []float64{goal.Protein, goal.Carbs, goal.Fat} {
-		m := macroKcal[i]
-		d.Macros = append(d.Macros, MacroAgainst{m.key, against(facts[m.key], g), against(facts[m.key]*m.kcal, g*m.kcal)})
+		d.Macros = append(d.Macros, MacroAgainst{macros[i], against(facts[macros[i]], g)})
 	}
 	return d
 }
@@ -303,8 +298,8 @@ func (a *API) diaryTrend(w http.ResponseWriter, r *http.Request) {
 		}
 		counted++
 		sum["energy"] += total.Facts["energy"]
-		for _, m := range macroKcal {
-			sum[m.key] += total.Facts[m.key]
+		for _, m := range macros {
+			sum[m] += total.Facts[m]
 		}
 		if t != nil {
 			goals.Energy += t.Energy

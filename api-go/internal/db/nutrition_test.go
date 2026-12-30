@@ -395,7 +395,7 @@ func TestTheTrendHoldsWhatWasEatenAgainstTheGoalAndWhatWasBurned(t *testing.T) {
 	if got.From != "2026-10-01" || len(got.Days) != 7 {
 		t.Fatalf("%s, %d days", got.From, len(got.Days))
 	}
-	if d := got.Days[4]; !d.Logged || d.BurnedFrom != "garmin" || *d.Burned.Diff != -600 || d.Macros[0].Kcal.Eaten != 200 || d.Macros[2].Kcal.Eaten != 180 {
+	if d := got.Days[4]; !d.Logged || d.BurnedFrom != "garmin" || *d.Burned.Diff != -600 || d.Macros[0].G.Eaten != 50 || d.Macros[2].G.Eaten != 20 {
 		t.Errorf("%+v", d)
 	}
 	// Days nobody logged are not days of eating nothing.
