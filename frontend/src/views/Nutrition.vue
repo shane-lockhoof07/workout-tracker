@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { api, currentUser, errorText, me } from '../lib/api'
-import { MEALS, amount, forget, load as loadWaiting, offline, remove, save, scaled, sent, shift, today, waiting } from '../lib/diary'
+import { MEALS, amount, forget, load as loadWaiting, offline, quantity, remove, save, scaled, sent, shift, today, waiting } from '../lib/diary'
 import { volume } from '../lib/format'
 import IntakeTrend from '../components/IntakeTrend.vue'
 import FoodPicker from '../components/FoodPicker.vue'
@@ -66,11 +66,6 @@ const entries = computed(() => {
 })
 const uncounted = computed(() => mine.value ? Object.values(waiting.value).filter(e => e.date === date.value).length : 0)
 const refused = computed(() => mine.value ? Object.values(waiting.value).filter(e => e.refused) : [])
-// "170 g", "1.5 servings", "2 × 1 cup, sliced", and just "1 cup" for one.
-function quantity(e) {
-  if (['g', 'oz', 'servings'].includes(e.measure)) return `${Math.round(e.amount * 100) / 100} ${e.amount === 1 && e.measure === 'servings' ? 'serving' : e.measure}`
-  return e.amount === 1 ? e.measure : `${Math.round(e.amount * 100) / 100} × ${e.measure}`
-}
 const of = (meal) => entries.value.filter(e => e.meal === meal)
 
 // --- the day against its targets ---------------------------------------------

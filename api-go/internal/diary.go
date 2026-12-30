@@ -36,8 +36,9 @@ type DiaryEntry struct {
 	Date string `json:"date"` // YYYY-MM-DD, where the athlete was
 	Meal string `json:"meal"`
 	// Food is where the nutrients came from: "usda:171287", "food:2:<id>",
-	// "meal:<date>:<id>" for a planned meal (planned_meals.go), whose Amount is
-	// servings, or "quick" for figures typed in, which are then per 100 "grams".
+	// "meal:<date>:<id>" for a planned meal (planned_meals.go) and "recipe:<id>"
+	// for one of Mealie's (saved_meals.go), whose Amount is servings, or "quick"
+	// for figures typed in, which are then per 100 "grams".
 	Food string `json:"food"`
 	Name string `json:"name"`
 	// Amount of Measure is what was chosen ("2" of "1 cup, sliced"), for
@@ -68,6 +69,10 @@ type CustomFood struct {
 	Barcode  string              `json:"barcode,omitempty"`
 	Per100g  nutrition.Facts     `json:"per_100g"`
 	Portions []nutrition.Portion `json:"portions"`
+	// Partial, Servings and Items are a saved meal's (saved_meals.go).
+	Partial  []string   `json:"partial,omitempty"`
+	Servings float64    `json:"servings,omitempty"`
+	Items    []MealItem `json:"items,omitempty"`
 	// Deleted hides it from searches. Entries that used it keep their figures.
 	Deleted bool `json:"deleted,omitempty"`
 }
@@ -189,6 +194,10 @@ func (e *DiaryEntry) check() error {
 			return errors.New("skipped: only a planned meal can be")
 		}
 		if !e.Skipped && !inRange(e.Amount, 0.01, 50) {
+			return errors.New("amount: must be more than 0 and at most 50 servings")
+		}
+	case strings.HasPrefix(e.Food, recipePrefix):
+		if !inRange(e.Amount, 0.01, 50) {
 			return errors.New("amount: must be more than 0 and at most 50 servings")
 		}
 	case !inRange(e.Grams, 0.01, 20000):
@@ -423,7 +432,7 @@ func (a *API) saveDiaryEntry(w http.ResponseWriter, r *http.Request) {
 		e.Amount, e.Grams, e.Per100g, e.Partial = 0, 0, nil, nil
 	case had != nil && had.Food == e.Food && e.Food != "quick" && !had.Deleted && !had.Skipped && !e.Refresh:
 		e.Per100g, e.Partial = had.Per100g, had.Partial
-		if strings.HasPrefix(e.Food, "meal:") {
+		if perServing(e.Food) {
 			e.Grams = had.Grams / had.Amount * e.Amount
 		}
 	case e.Food == "quick":
@@ -463,7 +472,7 @@ func (a *API) saveDiaryEntry(w http.ResponseWriter, r *http.Request) {
 }
 
 // knownFood is a food by its reference. serving is what one weighs, for a
-// planned meal.
+// planned meal or a recipe.
 type knownFood struct {
 	name    string
 	per100g nutrition.Facts
@@ -476,6 +485,13 @@ type knownFood struct {
 func (a *API) foodByRef(ctx context.Context, ref string) (knownFood, error) {
 	if strings.HasPrefix(ref, "meal:") {
 		return a.mealByRef(ctx, ref)
+	}
+	if id, ok := strings.CutPrefix(ref, recipePrefix); ok {
+		c, err := a.cookRecipe(ctx, id)
+		if err != nil {
+			return knownFood{}, err
+		}
+		return c.known()
 	}
 	if id, ok := strings.CutPrefix(ref, "usda:"); ok {
 		foods, err := nutrition.USDA()
@@ -494,7 +510,7 @@ func (a *API) foodByRef(ctx context.Context, ref string) (knownFood, error) {
 	}
 	for _, f := range foods {
 		if f.ref() == ref {
-			return knownFood{name: f.Name, per100g: f.Per100g}, nil
+			return knownFood{name: f.Name, per100g: f.Per100g, partial: f.Partial}, nil
 		}
 	}
 	return knownFood{}, ErrNotFound
@@ -510,16 +526,20 @@ type FoodHit struct {
 	Mine     bool                `json:"mine,omitempty"`
 	Per100g  nutrition.Facts     `json:"per_100g"`
 	Portions []nutrition.Portion `json:"portions"`
+	Partial  []string            `json:"partial,omitempty"`
+	// Saved is a meal someone put together.
+	Saved bool `json:"saved,omitempty"`
 	// Last is how much of it was eaten the last time, for a recent food.
 	Last *DiaryEntry `json:"last,omitempty"`
 }
 
 func (f CustomFood) hit(uid int) FoodHit {
-	return FoodHit{Food: f.ref(), Name: f.Name, Brand: f.Brand, Mine: f.UserID == uid, Per100g: f.Per100g, Portions: f.Portions}
+	return FoodHit{Food: f.ref(), Name: f.Name, Brand: f.Brand, Mine: f.UserID == uid, Per100g: f.Per100g, Portions: f.Portions,
+		Partial: f.Partial, Saved: len(f.Items) > 0}
 }
 
 // recentFoods are what the athlete ate in the last 30 days, the most often
-// eaten first. The phone keeps them, to log with no signal.
+// eaten first, and then the rest of their saved meals. The phone keeps them, to log with no signal.
 func (a *API) recentFoods(w http.ResponseWriter, r *http.Request) {
 	now := a.S.Now()
 	// To the day after: it may be tomorrow already where the athlete is.
@@ -555,13 +575,18 @@ func (a *API) recentFoods(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			hit.Name, hit.Per100g, hit.Portions = f.Name, f.Per100g, f.Portions
+		} else if strings.HasPrefix(ref, recipePrefix) {
+			// As it was eaten: reading them all from the planner would be slow.
+			hit.Name, hit.Per100g, hit.Partial = e.Name, e.Per100g, e.Partial
+			hit.Portions = []nutrition.Portion{{Label: servingsLabel, Grams: e.Grams / e.Amount}}
 		} else {
 			i := slices.IndexFunc(custom, func(f CustomFood) bool { return f.ref() == ref && !f.Deleted })
 			if i < 0 { // a quick entry, a planned meal, or a food since deleted
 				continue
 			}
-			f := custom[i]
-			hit.Name, hit.Brand, hit.Mine, hit.Per100g, hit.Portions = f.Name, f.Brand, f.UserID == userID(r), f.Per100g, f.Portions
+			eaten := hit.Last
+			hit = custom[i].hit(userID(r))
+			hit.Last = eaten
 		}
 		out = append(out, hit)
 	}
@@ -571,7 +596,13 @@ func (a *API) recentFoods(w http.ResponseWriter, r *http.Request) {
 		}
 		return out[i].Name < out[j].Name
 	})
-	writeJSON(w, http.StatusOK, map[string]any{"foods": out[:min(len(out), 40)], "recent": true})
+	out = out[:min(len(out), 40)]
+	for _, f := range custom {
+		if f.UserID == userID(r) && len(f.Items) > 0 && !f.Deleted && !slices.ContainsFunc(out, func(h FoodHit) bool { return h.Food == f.ref() }) {
+			out = append(out, f.hit(f.UserID))
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"foods": out, "recent": true})
 }
 
 func (a *API) searchFoods(w http.ResponseWriter, r *http.Request) {

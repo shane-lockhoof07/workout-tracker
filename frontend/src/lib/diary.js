@@ -8,6 +8,7 @@ import { api, errorText, me } from './api'
 // Always your own diary, whoever you are looking at.
 const uid = () => me.value?.id
 const key = () => `wt.diary.waiting.${uid()}`
+const mealKey = () => `wt.diary.meal.${uid()}`
 const foodsKey = () => `wt.diary.foods.${uid()}`
 
 // Entries the server does not have yet, by id. One it refused has `refused`.
@@ -128,10 +129,24 @@ export async function recentFoods() {
   }
 }
 
+// A meal being put together stays on the phone until it is saved: it can take
+// a while, and a locked screen or a lost signal must not cost it.
+export const mealDraft = { read: () => read(mealKey()), write: (d) => write(mealKey(), d) }
+
+// Planned meals and recipes are counted in servings only, whose weight the
+// server works out.
+export const perServing = (food) => !!food && (food.startsWith('meal:') || food.startsWith('recipe:'))
+
 // scaled is a preview of what an amount holds while it is being chosen. What
 // counts, and every total, comes from the server.
 export function scaled(per100g, grams) {
   return Object.fromEntries(Object.entries(per100g || {}).map(([k, v]) => [k, v * grams / 100]))
+}
+
+// "170 g", "1.5 servings", "2 × 1 cup, sliced", and just "1 cup" for one.
+export function quantity(e) {
+  if (['g', 'oz', 'servings'].includes(e.measure)) return `${Math.round(e.amount * 100) / 100} ${e.amount === 1 && e.measure === 'servings' ? 'serving' : e.measure}`
+  return e.amount === 1 ? e.measure : `${Math.round(e.amount * 100) / 100} × ${e.measure}`
 }
 
 export const today = () => day(new Date())

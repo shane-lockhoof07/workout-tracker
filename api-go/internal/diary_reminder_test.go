@@ -9,7 +9,7 @@ import (
 	"workout-tracker/internal/nutrition"
 )
 
-type oneDinner struct{}
+type oneDinner struct{ internal.DemoMeals }
 
 func (oneDinner) PlannedMeals(_ context.Context, date string) ([]internal.PlannedMeal, error) {
 	return []internal.PlannedMeal{{ID: 7, Date: date, Type: "dinner", Name: "Curry", Servings: 2}}, nil
