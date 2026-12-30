@@ -142,7 +142,8 @@ days unless pinned. Admins read it through the API; there is no page for it yet:
    equipment they need, and library workouts of the same
    sport and effort that are as long or slightly shorter. The model picks from
    the list (`/choose`), by the athlete's request, notes, goals, phase and last
-   week. A pick that is not on the list is ignored. Without one, options take
+   week, and what they said after last week's workouts. A pick that is not on the
+   list is ignored. Without one, options take
    turns, and nothing from the last two weeks, or from the days of this week
    already done, comes back while there is something else. The picks are stored
    on the session (`recipe`), so working it out again gives the same workout. A
@@ -159,7 +160,7 @@ Filling a block goes through the same path, week by week.
 
 What the lifting is for (`strength_style` in the preferences) sets its reps and
 loads (`schemeFor` in `sets.go`): muscle gets more reps nearer failure, a max gets
-fewer with longer rests, and the default leaves the legs fresh for other sports.
+fewer with longer rests, heaviest on its heavy days, and the default leaves the legs fresh for other sports.
 A max also changes the week (`lifting_days.go`): two heavy days, with the tested
 lifts taking turns, as [training-model.md](training-model.md) describes. The lifts
 are Go's to share out, so the model's menu for a heavy day leaves the other lifts

@@ -46,6 +46,10 @@ const (
 	// swapsToLearn is how many times running an exercise is swapped before
 	// the plan takes the hint.
 	swapsToLearn = 2
+	// effortDays is how long how a workout felt counts for, and sameFeel how
+	// many running must agree. One may only have been a bad night.
+	effortDays = 28
+	sameFeel   = 2
 )
 
 // TrainingState is what an athlete's logs and recent weeks tell the planner.
@@ -57,6 +61,9 @@ type TrainingState struct {
 	// PhaseWeek is which loading week of its phase the planned week is, from
 	// 1. 0 when there is no block.
 	PhaseWeek int
+	// Effort is 1 when the last lifting was too easy, -1 when it was too
+	// hard, by the athlete's own word.
+	Effort int
 }
 
 // LiftState is a lift's tested and working max, in pounds.
@@ -229,6 +236,25 @@ func learnSwaps(logs []WorkoutLog) map[string]LearnedSwap {
 	return out
 }
 
+// liftingEffort reads how the last workouts they rated felt.
+func liftingEffort(logs []WorkoutLog, weekStart string) int {
+	from, feel, n := addDays(weekStart, -effortDays), "", 0
+	for i := len(logs) - 1; i >= 0 && n < sameFeel; i-- {
+		l := logs[i]
+		if l.Feel == "" {
+			continue
+		}
+		if LocalDate(l.StartedAt) < from || feel != "" && l.Feel != feel {
+			return 0
+		}
+		feel, n = l.Feel, n+1
+	}
+	if n < sameFeel {
+		return 0
+	}
+	return map[string]int{"too_easy": 1, "too_hard": -1}[feel]
+}
+
 // phaseWeek counts the loading weeks of the phase weekStart falls in.
 func phaseWeek(block *TrainingBlock, weekStart string) int {
 	if block == nil {
@@ -273,6 +299,7 @@ func (a *API) trainingState(uid int, user User, block *TrainingBlock, weekStart 
 	t := &TrainingState{PhaseWeek: phaseWeek(block, weekStart)}
 	t.Lifts = testedLifts(a.performanceFor(uid, user), logs)
 	t.Swaps = learnSwaps(logs)
+	t.Effort = liftingEffort(logs, weekStart)
 	t.Recent = recentPicks(weekStart, slices.Concat(a.sessionsLive(uid), lastWeek), kept)
 	return t
 }

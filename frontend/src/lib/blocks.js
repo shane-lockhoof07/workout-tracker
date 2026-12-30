@@ -7,16 +7,22 @@ export function estimateMinutes(blocks) {
   for (const b of blocks) {
     const rounds = b.rounds || 1
     let work = 0
-    for (const e of b.exercises || []) {
-      const n = parseInt(String(e.reps).match(/\d+/)?.[0] ?? '8', 10)
-      work += (isNaN(n) || n > 50 ? 8 : n) * 3
-    }
+    for (const e of b.exercises || []) work += setSeconds(e.reps)
     const rest = b.rest_s || (b.kind === 'straight' ? 120 : 90)
     total += b.kind === 'straight'
       ? rounds * (work + rest * (b.exercises?.length || 1))
       : rounds * (work + Math.max(0, ((b.exercises?.length || 1) - 1) * 15) + rest)
   }
   return Math.round((total + 600) / 60)
+}
+
+// About 3 s a rep or as long as it is held, and twice that for each side.
+function setSeconds(reps) {
+  const { count, unit } = splitReps(reps)
+  const n = parseInt(count.match(/^\s*\d+/)?.[0] ?? '0', 10)
+  const held = isHeld(unit)
+  const usable = n > 0 && n <= (held ? 600 : 50)
+  return (usable ? (held ? n : n * 3) : 24) * (unit.endsWith('ea') ? 2 : 1)
 }
 
 // The ways a set is counted, as the workout logger has them. "Ea" is per

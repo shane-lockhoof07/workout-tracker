@@ -150,34 +150,79 @@ func trimEasy(slots []slotSession, minutes int) {
 
 // heavyTurns shares the tested lifts out between the week's heavy days, by
 // day: one a goal names first, then the next that has not had a day this
-// week. The weeks carry on where the last left off. It returns the pick for
-// each new heavy session, as its recipe.
+// week. The weeks carry on where the last left off. The lifts that miss out
+// come second on a heavy day for the other half of the body, and lead the legs
+// of a full-body day, so that none goes a week without. It returns the picks for
+// each new session, as its recipe.
 func heavyTurns(b WeekBrief, slots []slotSession, dates []string, kept []PlannedSession) map[int]string {
 	if strengthStyle(b) != StrengthMax {
 		return nil
 	}
-	used := map[string]bool{}
+	used, second := map[string]bool{}, map[string]bool{}
 	for _, s := range kept {
 		if s.Status != "missed" {
 			used[picked(s.Recipe, "main")] = true
+			second[picked(s.Recipe, "second")] = true
 		}
 	}
-	var days []int
+	var days, full []int
 	for i, s := range slots {
 		switch {
+		case s.purpose == purposeSupport && dates[i] != "" && s.Title == "":
+			full = append(full, i)
 		case s.purpose != purposeMain || dates[i] == "":
 		case s.Title == "":
 			days = append(days, i)
 		default: // written already: a week being adjusted
 			used[picked(s.Recipe, "main")] = true
+			second[picked(s.Recipe, "second")] = true
 		}
 	}
 	sort.SliceStable(days, func(x, y int) bool { return dates[days[x]] < dates[days[y]] })
 	out := map[int]string{}
+	turns := mainLifts(b, heavyDays*weekTurn(b))
+	mains := map[int]lift{}
 	for _, i := range days {
-		for _, l := range mainLifts(b, heavyDays*weekTurn(b)) {
+		for _, l := range turns {
 			if id := (move{name: l.name}).id(); !used[id] {
-				out[i], used[id] = "main="+id, true
+				out[i], used[id], mains[i] = "main="+id, true, l
+				break
+			}
+		}
+	}
+	// Best first: a lift with no day of its own, then one for the other half of
+	// the body, then one not second already.
+	for _, i := range days {
+		best, most := "", -1
+		for _, l := range turns {
+			id, score := move{name: l.name}.id(), 0
+			if l.max <= 0 || l.name == mains[i].name {
+				continue
+			}
+			if !used[id] {
+				score += 4
+			}
+			if supports(l, "lower") != supports(mains[i], "lower") {
+				score += 2
+			}
+			if !second[id] {
+				score++
+			} else if !used[id] {
+				score -= 4 // its day is found
+			}
+			if score > most {
+				best, most = id, score
+			}
+		}
+		if best != "" {
+			out[i] += ";second=" + best
+			second[best] = true
+		}
+	}
+	for _, i := range full {
+		for _, l := range turns {
+			if id := (move{name: l.name}).id(); l.max > 0 && !used[id] && supports(l, "lower") {
+				out[i] = "lower=" + id
 				break
 			}
 		}
