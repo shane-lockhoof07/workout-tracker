@@ -117,12 +117,31 @@ func (w WeekAdjust) Describe(sessions []PlannedSession) []string {
 	return out
 }
 
+var asksToDrop = regexp.MustCompile(`(?i)\b(drop|remov|delet|skip|cancel|scrap|lose|miss|cut|take|leave|without|instead|no|not)\w*\b`)
+
+// keepFreed keeps the sessions of a day that is to be free, for the app to move
+// to other days. "Can't train Sunday through Tuesday" was read as those days
+// free and their sessions dropped too, which cost most of the week. When the
+// message has a word for dropping, they go as read.
+func keepFreed(sessions []PlannedSession, msg string, adj *WeekAdjust) {
+	if asksToDrop.MatchString(msg) {
+		return
+	}
+	adj.Remove = slices.DeleteFunc(adj.Remove, func(n int) bool {
+		return n >= 1 && n <= len(sessions) && slices.Contains(adj.FreeDays, sessions[n-1].Date)
+	})
+}
+
 // readRequest reads a message about a week: the changes to its shape, then,
 // if it asks for other content in some sessions, which.
 func (a *API) readRequest(b WeekBrief, sessions, kept []PlannedSession, shifts map[string]Shift, msg string) (*WeekAdjust, error) {
 	adj, err := a.Planner.For(b.Call).ReadRequest(adjustRequest(b, sessions, msg))
 	if err != nil {
 		return nil, err
+	}
+	keepFreed(sessions, msg, adj)
+	if q := whichSession(b, sessions, msg, adj); q != "" {
+		return &WeekAdjust{Question: q, CostUSD: adj.CostUSD}, nil
 	}
 	adj.Picks = nil // only from the menu below
 	cleanAdds(b, sessions, kept, adj)
