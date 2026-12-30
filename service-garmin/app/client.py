@@ -45,6 +45,11 @@ MIN_REQUEST_INTERVAL_S = float(os.getenv("GARMIN_REQ_INTERVAL", "1.0"))
 # range endpoints and is effectively free over any window.
 STRESS_LOOKBACK_DAYS = int(os.getenv("GARMIN_STRESS_DAYS", "21"))
 
+# How long the sets of a strength session from before the sync's window are kept
+# before they are read again. An hour short of a day, so a daily job at a fixed
+# time does not find them just young enough to skip.
+SETS_KEPT_S = 23 * 3600
+
 # Garmin's sport names are many and inconsistent. Map them onto the five the
 # load model understands; anything unrecognised becomes "other" rather than
 # being dropped, so it still counts toward fitness.
@@ -95,6 +100,8 @@ class GarminClient:
         # Races already split into legs: activity id -> legs. The sync reads the
         # same recent activities every hour, and a race does not change.
         self._legs: dict[int, list[dict[str, Any]]] = {}
+        # Strength sets already read: activity id -> (when, sets). See add_sets.
+        self._sets: dict[int, tuple[float, list[dict[str, Any]]]] = {}
         # The number Garmin files gear under, which never changes.
         self._profile_number: int | None = None
         # A login paused waiting for an MFA code: (api, client_state).
@@ -378,14 +385,14 @@ class GarminClient:
         raw = self._call(self.api.get_activities_by_date, start, end)
         return [self._normalise_activity(a) for a in (raw or [])]
 
-    def strength_sets(self, activity_id: int) -> list[dict[str, Any]]:
+    def strength_sets(self, activity_id: int) -> list[dict[str, Any]] | None:
         """Garmin's per-set data. Often incomplete — exercise names are
         frequently missing or wrong, which is why the UI makes every set
-        editable."""
+        editable. None when they could not be read."""
         try:
             raw = self._call(self.api.get_activity_exercise_sets, activity_id)
         except Exception:  # noqa: BLE001
-            return []
+            return None
 
         out: list[dict[str, Any]] = []
         for i, s in enumerate((raw or {}).get("exerciseSets", []) or []):
@@ -406,6 +413,28 @@ class GarminClient:
                 "source": "garmin",
             })
         return out
+
+    def add_sets(self, activity: dict[str, Any], days: int) -> dict[str, Any]:
+        """Give a strength activity its sets.
+
+        They cost a paced request each, and the hourly sync lists months of
+        sessions. So only those of the last `days` are read every time, which
+        is when they get corrected in Garmin Connect; an older session's are
+        read again once a day.
+        """
+        aid = activity.get("garmin_activity_id")
+        if activity["sport"] != "strength" or not aid:
+            return activity
+        recent = (activity.get("start_time") or "")[:10] >= (date.today() - timedelta(days=days)).isoformat()
+        read_at, sets = self._sets.get(aid, (None, []))
+        if recent or read_at is None or time.time() - read_at >= SETS_KEPT_S:
+            fresh = self.strength_sets(aid)
+            if fresh is not None:
+                sets = fresh
+                self._sets[aid] = (time.time(), fresh)
+        if sets:
+            activity["strength_sets"] = sets
+        return activity
 
     def laps(self, activity_id: int) -> list[dict[str, Any]]:
         """What the watch recorded in each lap. In a pool a lap is a repeat,
