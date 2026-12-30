@@ -13,7 +13,7 @@ import (
 // a column name that does not match the struct, a JSONB round-trip that loses
 // a nested field, an ON CONFLICT clause naming the wrong constraint. Set
 // TEST_DATABASE_URL to run them.
-func testStore(t *testing.T) *Store {
+func testStore(t testing.TB) *Store {
 	t.Helper()
 	dsn := os.Getenv("TEST_DATABASE_URL")
 	if dsn == "" {

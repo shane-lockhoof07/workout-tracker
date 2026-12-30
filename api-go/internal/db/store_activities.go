@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"strings"
 	"time"
 
 	"workout-tracker/internal"
@@ -15,6 +16,9 @@ const activityCols = `user_id, id, sport, sub_sport, start_time, duration_s,
     distance_m, elevation_gain_m, avg_hr, avg_power, name, intensity,
     pack_weight_kg, vectors, contrib, strength_sets, planned_session_id,
     link_confidence, link_source, garmin_activity_id, archived`
+
+// activityBriefCols is the same columns with the JSON ones left out.
+var activityBriefCols = strings.Replace(activityCols, "vectors, contrib, strength_sets", "NULL, NULL, NULL", 1)
 
 // Activities returns the user's activities, newest first.
 //
@@ -42,6 +46,50 @@ func (s *Store) Activities(uid int) []internal.Activity {
 		out = append(out, a)
 	}
 	return out
+}
+
+// FindActivities is the part of that list a filter asks for. Anything that
+// keeps the answer from being complete is an error, never a shorter list.
+func (s *Store) FindActivities(uid int, f internal.ActivityFilter) ([]internal.Activity, error) {
+	cols, where, args := activityCols, `user_id=$1`, []any{uid}
+	if f.Brief {
+		cols = activityBriefCols
+	}
+	and := func(cond string, v any) {
+		args = append(args, v)
+		where += fmt.Sprintf(` AND %s$%d`, cond, len(args))
+	}
+	if f.ID != 0 {
+		and(`id=`, f.ID)
+	}
+	if f.Sport != "" {
+		and(`sport=`, f.Sport)
+	}
+	if !f.Since.IsZero() {
+		and(`start_time>=`, f.Since)
+	}
+	if f.Archived != nil {
+		and(`archived=`, *f.Archived)
+	}
+	limit := ""
+	if f.Limit > 0 {
+		args = append(args, f.Limit)
+		limit = fmt.Sprintf(` LIMIT $%d`, len(args))
+	}
+	rows, err := s.conn.Query(`SELECT `+cols+` FROM activities WHERE `+where+` ORDER BY start_time DESC`+limit, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []internal.Activity{}
+	for rows.Next() {
+		a, err := scanActivity(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
 }
 
 func scanActivity(rows *sql.Rows) (internal.Activity, error) {

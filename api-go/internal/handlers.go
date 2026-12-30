@@ -23,6 +23,9 @@ import (
 type Store interface {
 	Users() []User
 	Activities(userID int) []Activity
+	// FindActivities is the part of that list a filter asks for, in the same
+	// order. Unlike Activities it says when the read failed or was cut short.
+	FindActivities(userID int, f ActivityFilter) ([]Activity, error)
 	Metrics(userID int) []DailyMetric
 	Plans(userID int) []Plan
 	Sessions(userID int) []PlannedSession
@@ -334,39 +337,25 @@ func weekHours(acts []Activity) float64 {
 
 func (a *API) activities(w http.ResponseWriter, r *http.Request) {
 	uid := userID(r)
-	acts := a.activitiesLive(uid)
+	f := ActivityFilter{Sport: r.URL.Query().Get("sport"), Limit: 60}
 	// Archived activities are listed only when asked for — to review or
 	// restore them — and come back marked.
 	switch r.URL.Query().Get("archived") {
 	case "include":
-		acts = a.S.Activities(uid)
 	case "only":
-		var only []Activity
-		for _, x := range a.S.Activities(uid) {
-			if x.Archived {
-				only = append(only, x)
-			}
-		}
-		acts = only
+		f.Archived = new(true)
+	default:
+		f.Archived = new(false)
 	}
-
-	if s := r.URL.Query().Get("sport"); s != "" {
-		var f []Activity
-		for _, act := range acts {
-			if act.Sport == s {
-				f = append(f, act)
-			}
-		}
-		acts = f
-	}
-	limit := 60
 	if v := r.URL.Query().Get("limit"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {
-			limit = n
+			f.Limit = n
 		}
 	}
-	if len(acts) > limit {
-		acts = acts[:limit]
+	acts, err := a.S.FindActivities(uid, f)
+	if err != nil {
+		activitiesFailed(w, uid, err)
+		return
 	}
 	writeJSON(w, 200, a.withPower(uid, acts))
 }
@@ -382,13 +371,10 @@ func (a *API) activityDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	acts := a.S.Activities(uid)
-	var found *Activity
-	for i := range acts {
-		if acts[i].ID == id {
-			found = &acts[i]
-			break
-		}
+	found, err := a.activityByID(uid, id)
+	if err != nil {
+		activitiesFailed(w, uid, err)
+		return
 	}
 	if found == nil {
 		writeJSON(w, 404, map[string]string{"error": "not found"})
@@ -3056,7 +3042,7 @@ func (a *API) onboardingState(w http.ResponseWriter, r *http.Request) {
 	uid := userID(r)
 	now := a.S.Now()
 
-	acts := a.activitiesLive(uid)
+	acts := a.activitiesBrief(uid)
 	since := now.AddDate(0, 0, -56)
 	recent := 0
 	for _, x := range acts {

@@ -377,12 +377,13 @@ func (a *API) setRidePower(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "could not read the change: " + err.Error()})
 		return
 	}
-	var ride *Activity
-	for _, x := range a.S.Activities(uid) {
-		if x.ID == id && x.Sport == "bike" {
-			ride = &x
-			break
-		}
+	ride, err := a.activityByID(uid, id)
+	if err != nil {
+		activitiesFailed(w, uid, err)
+		return
+	}
+	if ride != nil && ride.Sport != "bike" {
+		ride = nil
 	}
 	levels := 10
 	if c, ok := trainerCurves[a.S.BikeSetup(uid).Trainer]; ok {

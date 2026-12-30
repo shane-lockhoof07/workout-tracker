@@ -64,10 +64,7 @@ func (a *API) energyLog(uid int) *energyLog {
 	// What was done, and what is still planned. A session with its recording
 	// counts once, by the recording.
 	done := map[int]bool{}
-	for _, x := range a.S.Activities(uid) {
-		if x.Archived {
-			continue
-		}
+	for _, x := range a.activitiesBrief(uid) {
 		if x.PlannedSessionID != nil {
 			done[*x.PlannedSessionID] = true
 		}
