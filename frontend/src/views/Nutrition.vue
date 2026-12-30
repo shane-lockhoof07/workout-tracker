@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { api, currentUser, errorText, me } from '../lib/api'
 import { MEALS, amount, forget, load as loadWaiting, offline, remove, save, scaled, sent, shift, today, waiting } from '../lib/diary'
+import { volume } from '../lib/format'
 import IntakeTrend from '../components/IntakeTrend.vue'
 import FoodPicker from '../components/FoodPicker.vue'
 import NutrientTable from '../components/NutrientTable.vue'
@@ -88,7 +89,7 @@ const drinks = computed(() => {
   const d = data.value?.drinks
   if (!d) return ''
   const parts = []
-  if (d.water_ml + d.coffee_ml > 0) parts.push(`${((d.water_ml + d.coffee_ml) / 1000).toFixed(1)} L to drink`)
+  if (d.water_ml + d.coffee_ml > 0) parts.push(`${volume(d.water_ml + d.coffee_ml, data.value.fluid_unit)} to drink`)
   if (d.caffeine_mg > 0) parts.push(`${amount(d.caffeine_mg)} mg caffeine`)
   return parts.length ? `${parts.join(' and ')} from your fluid log` : ''
 })

@@ -48,16 +48,24 @@ type DrinkStrengths struct {
 // espresso.
 var DefaultDrinkStrengths = DrinkStrengths{DripMgPerCup: 95, EspressoMgPerShot: 63}
 
-// DrinkStore keeps strengths; someone who never set any gets the defaults.
+// DefaultFluidUnit is how fluids read until someone chooses. They are always
+// stored in ml.
+const DefaultFluidUnit = "ml"
+
+// DrinkStore keeps strengths and the unit fluids are shown in; someone who
+// never set them gets the defaults.
 type DrinkStore interface {
 	DrinkStrengths(userID int) (DrinkStrengths, error)
 	SaveDrinkStrengths(userID int, d DrinkStrengths) error
+	FluidUnit(userID int) (string, error)
+	SaveFluidUnit(userID int, unit string) error
 }
 
 // MemDrinks is the demo's DrinkStore.
 type MemDrinks struct {
-	mu sync.Mutex
-	m  map[int]DrinkStrengths
+	mu    sync.Mutex
+	m     map[int]DrinkStrengths
+	units map[int]string
 }
 
 func (s *MemDrinks) DrinkStrengths(uid int) (DrinkStrengths, error) {
@@ -77,6 +85,57 @@ func (s *MemDrinks) SaveDrinkStrengths(uid int, d DrinkStrengths) error {
 	}
 	s.m[uid] = d
 	return nil
+}
+
+func (s *MemDrinks) FluidUnit(uid int) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if u, ok := s.units[uid]; ok {
+		return u, nil
+	}
+	return DefaultFluidUnit, nil
+}
+
+func (s *MemDrinks) SaveFluidUnit(uid int, unit string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.units == nil {
+		s.units = map[int]string{}
+	}
+	s.units[uid] = unit
+	return nil
+}
+
+func (a *API) fluidUnit(uid int) (string, error) {
+	if a.Drinks == nil {
+		return DefaultFluidUnit, nil
+	}
+	return a.Drinks.FluidUnit(uid)
+}
+
+// saveFluidUnit changes how fluids are shown, and nothing that is stored.
+func (a *API) saveFluidUnit(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Unit string `json:"unit"`
+	}
+	if !readBody(r, &body) {
+		writeJSON(w, 400, map[string]string{"error": "malformed request"})
+		return
+	}
+	if body.Unit != "ml" && body.Unit != "oz" {
+		writeJSON(w, 400, map[string]string{"error": "unit must be ml or oz"})
+		return
+	}
+	if a.Drinks == nil {
+		writeJSON(w, 503, map[string]string{"error": "The unit can't be saved here"})
+		return
+	}
+	if err := a.Drinks.SaveFluidUnit(userID(r), body.Unit); err != nil {
+		log.Printf("drinks: %v", err)
+		writeJSON(w, 500, map[string]string{"error": "Something went wrong"})
+		return
+	}
+	writeJSON(w, 200, body)
 }
 
 func (a *API) drinkStrengths(uid int) (DrinkStrengths, error) {
@@ -138,7 +197,8 @@ func parseDrink(name string, s DrinkStrengths) (namedDrink, error) {
 			ml = n * mlPerOz
 		}
 		if ml <= 0 || ml > maxCoasterVolumeML {
-			return namedDrink{}, fmt.Errorf("water must be more than 0 and at most %d ml", maxCoasterVolumeML)
+			return namedDrink{}, fmt.Errorf("water must be more than 0 and at most %d ml (%.0f oz)",
+				maxCoasterVolumeML, maxCoasterVolumeML/mlPerOz)
 		}
 		return namedDrink{Kind: "water", Label: "Water " + trimNum(n) + " " + m[2], VolumeML: ml}, nil
 	}

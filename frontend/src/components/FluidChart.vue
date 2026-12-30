@@ -1,13 +1,14 @@
 <script setup>
 import { computed, ref } from 'vue'
+import { ML_PER_OZ, volume } from '../lib/format'
 
 // Water and caffeine over time, as paired bars per day.
 //
 // Inline SVG, matching LoadChart: the shape is simple and it keeps the bundle
 // small enough to serve happily off a Pi.
 //
-// Two scales, because the units are unrelated — millilitres run to a couple
-// of thousand and milligrams to a few hundred. Sharing one axis would flatten
+// Two scales, because the units are unrelated — water runs to a couple of
+// thousand millilitres and caffeine to a few hundred milligrams. Sharing one axis would flatten
 // caffeine into the baseline. Each series is therefore scaled to its own max,
 // and the axis labels say which is which, since two independently scaled
 // series on one chart are otherwise easy to misread as comparable.
@@ -16,6 +17,8 @@ const props = defineProps({
   height: { type: Number, default: 200 },
   // Daily water goal, drawn as a reference line when set.
   goalML: { type: Number, default: 0 },
+  // How water reads, 'ml' or 'oz'. The series is always in ml.
+  unit: { type: String, default: 'ml' },
 })
 
 // A fixed viewBox width scales to the container, which means the rendered
@@ -32,7 +35,8 @@ const CAFFEINE = '#f5a623'
 const maxWater = computed(() => {
   const m = Math.max(...props.series.map(d => d.water_ml || 0), props.goalML, 0)
   // Round up to a clean number so the axis label is readable.
-  return Math.ceil(m / 250) * 250 || 500
+  const step = props.unit === 'oz' ? 10 * ML_PER_OZ : 250
+  return Math.ceil(m / step) * step || step * 2
 })
 // Caffeine's axis has a floor of 400mg — roughly a day's worth, and the
 // figure most guidance treats as a ceiling.
@@ -93,7 +97,7 @@ const tickEvery = computed(() => Math.max(1, Math.ceil(props.series.length / 6))
       @mouseleave="hoverIdx = null"
     >
       <!-- Axis labels: which side belongs to which series. -->
-      <text :x="4" :y="PAD.t + 4" class="axis" :fill="WATER">{{ maxWater }}ml</text>
+      <text :x="4" :y="PAD.t + 4" class="axis" :fill="WATER">{{ volume(maxWater, unit).replace(' ', '') }}</text>
       <text :x="W - 4" :y="PAD.t + 4" class="axis" :fill="CAFFEINE" text-anchor="end">
         {{ maxCaff }}mg
       </text>
@@ -139,7 +143,7 @@ const tickEvery = computed(() => Math.max(1, Math.ceil(props.series.length / 6))
 
     <div v-if="hovered" class="tip">
       <div class="tip-date">{{ longDate(hovered.date) }}</div>
-      <div><span class="dot" :style="{ background: WATER }" />{{ Math.round(hovered.water_ml) }} ml water</div>
+      <div><span class="dot" :style="{ background: WATER }" />{{ volume(hovered.water_ml, unit) }} water</div>
       <div><span class="dot" :style="{ background: CAFFEINE }" />{{ Math.round(hovered.caffeine_mg) }} mg caffeine</div>
       <div class="tip-sub">{{ hovered.drinks }} drink(s)</div>
     </div>

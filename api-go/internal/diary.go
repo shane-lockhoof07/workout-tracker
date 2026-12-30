@@ -286,6 +286,13 @@ func (a *API) diaryDay(w http.ResponseWriter, r *http.Request) {
 	}
 	drinks := a.dayDrinks(uid, date, date)[date]
 	out := map[string]any{"date": date, "entries": lines, "total": dayTotal(entries, drinks), "drinks": drinks, "nutrients": nutrition.Nutrients}
+	// As on the fluid page. On an error it is the default, which still reads right.
+	unit, err := a.fluidUnit(uid)
+	if err != nil {
+		log.Printf("nutrition: %v", err)
+		unit = DefaultFluidUnit
+	}
+	out["fluid_unit"] = unit
 	if p != nil {
 		out["target"] = a.energyLog(uid).target(*p, date)
 	}

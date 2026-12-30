@@ -251,6 +251,7 @@ func (a *API) routeTable() []Route {
 		{"GET", "/api/nutrition/foods", AnyUser, a.searchFoods},
 		{"PUT", "/api/nutrition/foods/{id}", AnyUser, a.saveCustomFood},
 		{"DELETE", "/api/nutrition/foods/{id}", AnyUser, a.deleteCustomFood},
+		{"PUT", "/api/fluid/unit", Data, a.saveFluidUnit},
 		{"", "/api/spend", Data, a.spend},
 		{"GET", "/api/scheduler/status", AnyUser, a.schedulerStatus},
 		{"POST", "/api/scheduler/run", Admin, a.schedulerRun},
