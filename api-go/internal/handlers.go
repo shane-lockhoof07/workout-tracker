@@ -138,6 +138,10 @@ type Store interface {
 
 type API struct {
 	S Store
+	// Nutrition is the food diary (diary.go).
+	Nutrition NutritionStore
+	// Meals is the household's meal planner, nil when there is none.
+	Meals MealSource
 	// Garmin is nil in demo mode; every route that needs it says so rather
 	// than failing obscurely.
 	Garmin *GarminClient

@@ -160,6 +160,7 @@ func (s *Scheduler) reportLoop() {
 		for _, u := range s.api.S.Users() {
 			failed[u.ID] = s.runReport(u, time.Now(), failed[u.ID])
 			unreminded[u.ID] = s.runReminder(u, time.Now(), unreminded[u.ID])
+			s.runDiaryReminder(u, time.Now())
 		}
 	}
 }

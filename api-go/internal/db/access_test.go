@@ -153,6 +153,10 @@ func TestAccessMatrix(t *testing.T) {
 				cases[member("")] = want{target: 2}
 				cases[member("1")] = want{msg: internal.MsgOwnerOnly}
 				cases[admin("2")] = want{msg: internal.MsgOwnerOnly} // not even an admin
+			case internal.Private:
+				cases[member("")] = want{target: 2}
+				cases[admin("2")] = want{msg: internal.MsgPrivate} // nobody here shares theirs
+				cases[member("1")] = want{msg: internal.MsgPrivate}
 			default:
 				t.Errorf("%s %s: unknown policy %v", m, ri.Pattern, ri.Policy)
 			}

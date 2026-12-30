@@ -53,6 +53,9 @@ spec:
           # button (github.com/shane-lockhoof07/updater). Optional.
           envFrom:
             - secretRef: { name: workout-updater, optional: true }
+            # MEALPLANNER_URL and MEALPLANNER_TOKEN, for planned meals in the
+            # food diary (deploy/README.md). Optional.
+            - secretRef: { name: workout-mealplanner, optional: true }
           env:
             - name: DATABASE_URL
               valueFrom:

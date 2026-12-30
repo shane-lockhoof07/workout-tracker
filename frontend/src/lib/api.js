@@ -444,6 +444,19 @@ export const api = {
       timeout: 600000, // a full export archive takes a while to parse
     }).then(r => r.data)
   },
+  // --- the food diary. Yours is private unless you share it.
+  diary: (date) => http.get('/nutrition/diary', { params: withUser({ date }) }).then(r => r.data),
+  diaryWeek: (date) => http.get('/nutrition/week', { params: withUser({ date }) }).then(r => r.data),
+  saveDiaryEntry: (user, e) => http.put(`/nutrition/diary/${e.id}`, e, { params: { user } }).then(r => r.data),
+  plannedMeals: (user, date) => http.get('/nutrition/planned', { params: { user, date } }).then(r => r.data),
+  // Without a question: the foods you ate lately.
+  searchFoods: (q) => http.get('/nutrition/foods', { params: { q } }).then(r => r.data.foods),
+  saveFood: (id, f) => http.put(`/nutrition/foods/${id}`, f).then(r => r.data),
+  deleteFood: (id) => http.delete(`/nutrition/foods/${id}`),
+  saveFoodMatch: (m) => http.put('/nutrition/matches', m).then(r => r.data),
+  barcode: (code) => http.get(`/nutrition/barcode/${code}`, { timeout: 30000 }).then(r => r.data),
+  nutritionProfile: (user) => http.get('/nutrition/profile', { params: { user } }).then(r => r.data.profile),
+  saveNutritionProfile: (user, p) => http.put('/nutrition/profile', p, { params: { user } }).then(r => r.data.profile),
   runAssessment: () => http.post('/assessment/run', {}, { params: withUser() }).then(r => r.data),
   shifts: () => http.get('/shifts', { params: withUser() }).then(r => r.data),
   setShift: (date, shift_type) =>

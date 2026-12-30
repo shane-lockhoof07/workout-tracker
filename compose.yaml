@@ -37,6 +37,10 @@ services:
       OUTBOUND_ALLOW_HOSTS: ${OUTBOUND_ALLOW_HOSTS:-}
       # The ntfy server for notifications; empty is https://ntfy.sh.
       NTFY_URL: ${NTFY_URL:-}
+      # The household's meal planner, for planned meals in the food diary: its
+      # address and a read-only token. Both empty: no planned meals.
+      MEALPLANNER_URL: ${MEALPLANNER_URL:-}
+      MEALPLANNER_TOKEN: ${MEALPLANNER_TOKEN:-}
       ANTHROPIC_API_KEY: ${ANTHROPIC_API_KEY:-}
       # Plain http on localhost: the cookie cannot be Secure.
       COOKIE_SECURE: "false"

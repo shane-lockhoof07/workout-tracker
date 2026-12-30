@@ -28,6 +28,7 @@ const baseNav = [
   { to: '/testing', icon: 'mdi-clipboard-pulse-outline', label: 'Testing & PRs', also: ['/prs'] },
   { to: '/wrapped', icon: 'mdi-party-popper', label: 'Wrapped' },
   { to: '/shifts', icon: 'mdi-briefcase-clock-outline', label: 'Shifts' },
+  { to: '/nutrition', icon: 'mdi-food-apple-outline', label: 'Nutrition' },
   { to: '/fluid', icon: 'mdi-cup-water', label: 'Fluid intake' },
   { to: '/maintenance', icon: 'mdi-wrench-outline', label: 'Maintenance' },
 ]

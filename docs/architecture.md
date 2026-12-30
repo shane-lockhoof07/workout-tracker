@@ -53,8 +53,10 @@ checksum of every row), for moving the data between servers.
   user's training (the app is built for people who train together). Writes
   are to your own data, unless you are an admin. Connecting a Garmin account
   is always the owner's alone.
+- **The food diary is the exception**: only its owner reads it, administrators
+  included, until they share it, and only they ever write it.
 - Every route is declared in one table with a policy (`Public`, `AnyUser`,
-  `Data`, `Self`, `Admin`) and enforced by one guard; handlers read the user
+  `Data`, `Self`, `Private`, `Admin`) and enforced by one guard; handlers read the user
   a request is about only from the guard. A test generated from the table
   checks every route, method and kind of caller.
 - Accounts are created with `api create-user` or the admin page; there is no
@@ -364,6 +366,36 @@ blocks; where the plan has no weight, last time's is offered.
 
 `trainingLock` serialises whatever replaces an athlete's list of activities, so
 a workout finished during a sync is not lost.
+
+## Food diary
+
+`internal/diary.go`, `internal/planned_meals.go`, `internal/nutrition/`. How the
+targets are worked out is in [training-model.md](training-model.md#nutrition-targets).
+
+- **Foods.** USDA's SR Legacy and Foundation foods are built into the API
+  (`internal/nutrition/usda.json.gz`, written by `cmd/fooddata` from USDA's
+  downloads). Foods from a label belong to whoever entered them and are found by
+  the whole household. Logging one copies its nutrients into the entry, so a
+  later correction does not rewrite what was eaten.
+- **Not known is not zero.** Many foods have no figure for some nutrients. A
+  total counts how many of its foods lack one, and the page then shows "≥".
+- **Barcodes** are read on the phone (`BarcodeScanner.vue`, with `zxing-wasm`:
+  iPhones give pages no reader). The API looks among the household's foods, then
+  asks Open Food Facts through `service-garmin`. The athlete checks the answer
+  before it is saved. Figures Open Food Facts estimated are left out.
+- **Planned meals** come from the meal planner's `GET /api/meals` when
+  `MEALPLANNER_URL` and `MEALPLANNER_TOKEN` are set. `nutrition/recipe.go`
+  matches each ingredient to a food and a weight by rules, no model, and says
+  which are guesses and which are not counted. A correction is kept by the
+  ingredient's name for every recipe of the household. A meal counts once the
+  athlete confirms it, with their servings. Ingredients are counted raw, as
+  recipes list them.
+- **Drinks** are read from the fluid log and added to the day's water and caffeine.
+- **Saving** is phone first, as for a workout (`lib/diary.js`): the phone picks an
+  entry's id and counts its changes. Recent foods are kept on the phone, so they
+  can be logged without signal. Only the server adds up a day.
+- **The evening reminder** is optional, goes through ntfy, and says only that
+  something is left to fill in.
 
 ## Personal records
 

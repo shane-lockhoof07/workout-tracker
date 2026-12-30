@@ -63,6 +63,26 @@ your overlay, and `withings-client-secret` in the `workout-api` Secret. Each
 person then connects their scale under Account. Weigh-ins are polled, so
 Withings never needs to reach the app.
 
+**Planned meals (optional).** The food diary can offer the meals of a
+[meal-planner](https://github.com/shane-lockhoof07/meal-planner). Make a token
+there with `meal-planner ha-token diary`, and a Secret `workout-mealplanner`
+holding `MEALPLANNER_URL` (`http://meal-planner.meal-planner.svc.cluster.local:8080`)
+and `MEALPLANNER_TOKEN`. The API may not reach it until your overlay allows that:
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata: { name: to-meal-planner, namespace: workout-tracker }
+spec:
+  podSelector: { matchLabels: { app: api } }
+  policyTypes: [Egress]
+  egress:
+    - to:
+        - namespaceSelector: { matchLabels: { kubernetes.io/metadata.name: meal-planner } }
+          podSelector: { matchLabels: { app: meal-planner } }
+      ports: [{ protocol: TCP, port: 8080 }]
+```
+
 **Google Calendar (optional).** In console.cloud.google.com enable the Google
 Calendar API, set up the consent screen as External and publish it (left in
 "Testing", Google signs everyone out after 7 days), and make an OAuth client of

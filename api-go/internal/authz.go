@@ -48,10 +48,13 @@ const (
 	Self
 	// Admin: administrators only.
 	Admin
+	// Private: only the target, unless they share their food diary; then
+	// everyone signed in may read it, and still only they may write.
+	Private
 )
 
 func (p Policy) String() string {
-	return [...]string{"", "public", "user", "data", "self", "admin"}[p]
+	return [...]string{"", "public", "user", "data", "self", "admin", "private"}[p]
 }
 
 // CSRFHeader must accompany every state-changing request. A cross-site form
@@ -235,6 +238,18 @@ func (a *API) routeTable() []Route {
 		{"", "/api/fluid/push", Data, a.pushHydration},
 		{"DELETE", "/api/fluid/drinks/{id}", Data, a.deleteDrink},
 		{"PUT", "/api/fluid/strengths", Data, a.saveDrinkStrengths},
+		{"GET", "/api/nutrition/diary", Private, a.diaryDay},
+		{"GET", "/api/nutrition/week", Private, a.diaryWeek},
+		{"PUT", "/api/nutrition/diary/{id}", Private, a.saveDiaryEntry},
+		{"GET", "/api/nutrition/profile", Self, a.nutritionProfile},
+		{"PUT", "/api/nutrition/profile", Self, a.saveNutritionProfile},
+		{"GET", "/api/nutrition/planned", Self, a.plannedMeals},
+		{"PUT", "/api/nutrition/matches", AnyUser, a.saveFoodMatch},
+		{"GET", "/api/nutrition/barcode/{id}", AnyUser, a.barcodeFood},
+		// Foods are the household's; the handlers let people change their own.
+		{"GET", "/api/nutrition/foods", AnyUser, a.searchFoods},
+		{"PUT", "/api/nutrition/foods/{id}", AnyUser, a.saveCustomFood},
+		{"DELETE", "/api/nutrition/foods/{id}", AnyUser, a.deleteCustomFood},
 		{"", "/api/spend", Data, a.spend},
 		{"GET", "/api/scheduler/status", AnyUser, a.schedulerStatus},
 		{"POST", "/api/scheduler/run", Admin, a.schedulerRun},
@@ -393,6 +408,7 @@ const (
 	MsgOwnerOnly  = "Only the account's owner can do that"
 	MsgOwnData    = "You can only change your own data"
 	MsgNoSuchUser = "No such user"
+	MsgPrivate    = "This food diary is private"
 )
 
 // authorize decides a request without running it: the context the handler
@@ -429,7 +445,7 @@ func (a *API) authorize(rt Route, r *http.Request) (context.Context, *Denial) {
 		if !me.Admin {
 			return nil, &Denial{http.StatusForbidden, MsgAdminOnly}
 		}
-	case Data, Self:
+	case Data, Self, Private:
 		if v := r.URL.Query().Get("user"); v != "" {
 			id, err := strconv.Atoi(v)
 			if err != nil || !a.userExists(id) {
@@ -441,6 +457,10 @@ func (a *API) authorize(rt Route, r *http.Request) (context.Context, *Denial) {
 		case target == me.ID:
 		case rt.Policy == Self:
 			return nil, &Denial{http.StatusForbidden, MsgOwnerOnly}
+		case rt.Policy == Private:
+			if !isRead(r.Method) || !a.diaryShared(target) {
+				return nil, &Denial{http.StatusForbidden, MsgPrivate}
+			}
 		case !isRead(r.Method) && !me.Admin:
 			return nil, &Denial{http.StatusForbidden, MsgOwnData}
 		}
