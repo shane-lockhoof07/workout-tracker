@@ -62,6 +62,15 @@ export function weight(kg) {
   return `${Math.round(toPounds(kg))} lb`
 }
 
+// Fluids, in the unit chosen on the Fluid intake page. The same ounce as the
+// server's (mlPerOz in api-go/internal/drinks.go).
+export const ML_PER_OZ = 29.5735
+
+export function volume(ml, unit) {
+  if (unit === 'oz') return `${Math.round((ml || 0) / ML_PER_OZ * 10) / 10} oz`
+  return `${Math.round(ml || 0)} ml`
+}
+
 // Pace in the units each sport actually uses.
 export function pace(meters, seconds, sport) {
   if (!meters || !seconds) return null

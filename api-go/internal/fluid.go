@@ -291,6 +291,11 @@ func (a *API) fluidIntake(w http.ResponseWriter, r *http.Request) {
 		log.Printf("drinks: %v", err)
 	}
 
+	unit, err := a.fluidUnit(uid)
+	if err != nil {
+		log.Printf("drinks: %v", err)
+	}
+
 	writeJSON(w, 200, map[string]any{
 		"today":          todayTotals,
 		"series":         series,
@@ -300,6 +305,7 @@ func (a *API) fluidIntake(w http.ResponseWriter, r *http.Request) {
 		"pending_push":   pending,
 		"garmin_enabled": a.Garmin != nil,
 		"strengths":      strengths,
+		"unit":           unit,
 	})
 }
 
@@ -369,7 +375,8 @@ func (a *API) manualIntake(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.VolumeML > maxCoasterVolumeML {
 		writeJSON(w, 400, map[string]string{
-			"error": fmt.Sprintf("volume above %d ml looks like a typo", maxCoasterVolumeML),
+			"error": fmt.Sprintf("volume above %d ml (%.0f oz) looks like a typo",
+				maxCoasterVolumeML, maxCoasterVolumeML/mlPerOz),
 		})
 		return
 	}

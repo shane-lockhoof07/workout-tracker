@@ -2,6 +2,7 @@
 import { ref, computed, watch } from 'vue'
 import { useDisplay } from 'vuetify'
 import { api, currentUser } from '../lib/api'
+import { ML_PER_OZ, volume } from '../lib/format'
 import FluidChart from '../components/FluidChart.vue'
 import InfoTip from '../components/InfoTip.vue'
 
@@ -34,17 +35,37 @@ async function load() {
 
 watch([currentUser, days], load, { immediate: true })
 
+// How fluids read here, kept with the athlete so every device agrees.
+const unit = computed(() => data.value?.unit || 'ml')
+const savingUnit = ref(false)
+async function setUnit(u) {
+  if (!data.value || u === unit.value) return
+  const was = unit.value
+  data.value.unit = u
+  // A number typed for one unit means something else in the other.
+  entry.value.volume = null
+  savingUnit.value = true
+  try {
+    await api.saveFluidUnit(u)
+  } catch (e) {
+    data.value.unit = was
+    snack.value = { show: true, color: 'error', text: e.response?.data?.error || 'Could not save the unit.' }
+  } finally {
+    savingUnit.value = false
+  }
+}
+
 const today = computed(() => data.value?.today || {})
 const waterML = computed(() => Math.round(today.value.water_ml || 0))
 const caffeineMG = computed(() => Math.round(today.value.caffeine_mg || 0))
-const coffeeML = computed(() => Math.round(today.value.coffee_ml || 0))
 
 const waterPct = computed(() =>
   Math.min(100, Math.round((waterML.value / WATER_GOAL_ML) * 100)))
 
 // Litres reads better than four digits of millilitres once past a litre.
-const waterLabel = computed(() =>
-  waterML.value >= 1000 ? `${(waterML.value / 1000).toFixed(1)} L` : `${waterML.value} ml`)
+const big = (ml) =>
+  unit.value === 'ml' && ml >= 1000 ? `${(ml / 1000).toFixed(1)} L` : volume(ml, unit.value)
+const waterLabel = computed(() => big(today.value.water_ml || 0))
 
 const drinks = computed(() => data.value?.drinks || [])
 const unsynced = computed(() => data.value?.unsynced || 0)
@@ -66,19 +87,21 @@ const saving = ref(false)
 const snack = ref({ show: false, text: '', color: 'success' })
 
 // Common pours, so the usual case is one tap rather than typing.
-const PRESETS = {
-  water: [250, 500, 750],
-}
-const presets = computed(() => PRESETS[entry.value.kind] || [])
+const PRESETS = { ml: [250, 500, 750], oz: [8, 16, 24] }
+const presets = computed(() => (entry.value.kind === 'water' ? PRESETS[unit.value] : []))
 
 // Drip coffee goes by the half cup. The server knows what a cup holds.
 const cups = ref(1)
 const dripName = computed(() => `Drip coffee ${cups.value} ${cups.value > 1 ? 'cups' : 'cup'}`)
 
-function logDrink(ml) {
-  const volume = ml ?? Number(entry.value.volume)
-  if (!volume || volume <= 0) return
-  return send({ kind: entry.value.kind, volume_ml: volume }, `${volume} ml of ${entry.value.kind}`)
+// n is in the unit shown.
+function logDrink(n) {
+  const amount = n ?? Number(entry.value.volume)
+  if (!amount || amount <= 0) return
+  const { kind } = entry.value
+  const what = `${amount} ${unit.value} of ${kind === 'water' ? 'water' : 'coffee'}`
+  if (unit.value === 'oz' && kind === 'water') return send({ drink: `Water ${amount} oz` }, what)
+  return send({ kind, volume_ml: unit.value === 'oz' ? amount * ML_PER_OZ : amount }, what)
 }
 
 async function send(body, what) {
@@ -115,7 +138,7 @@ async function send(body, what) {
 
 const deleting = ref(0)
 async function remove(d) {
-  const name = d.label || `${Math.round(d.volume_ml)} ml of ${d.kind}`
+  const name = d.label || `${volume(d.volume_ml, unit.value)} of ${d.kind === 'water' ? 'water' : 'coffee'}`
   if (!confirm(`Delete ${name} from ${timeOf(d.ended_at)}?`)) return
   deleting.value = d.id
   try {
@@ -181,7 +204,7 @@ const average = computed(() => {
   if (!s.length) return null
   const water = s.reduce((t, d) => t + (d.water_ml || 0), 0) / s.length
   const caff = s.reduce((t, d) => t + (d.caffeine_mg || 0), 0) / s.length
-  return { water: Math.round(water), caffeine: Math.round(caff) }
+  return { water, caffeine: Math.round(caff) }
 })
 
 const timeOf = (iso) => {
@@ -216,19 +239,27 @@ const RANGES = [
       <v-col cols="12" md="6">
         <v-card variant="tonal" color="info">
           <v-card-text>
-            <div class="text-caption text-medium-emphasis">Water today</div>
+            <div class="d-flex align-center">
+              <div class="text-caption text-medium-emphasis">Water today</div>
+              <v-spacer />
+              <v-btn-toggle :model-value="unit" mandatory variant="outlined" aria-label="Unit for fluids"
+                :disabled="!data || savingUnit" style="height: 44px" @update:model-value="setUnit">
+                <v-btn value="oz" class="text-none" min-width="52">oz</v-btn>
+                <v-btn value="ml" class="text-none" min-width="52">ml</v-btn>
+              </v-btn-toggle>
+            </div>
             <div class="text-h3 mt-1">{{ waterLabel }}</div>
             <v-progress-linear
               :model-value="waterPct" color="info" height="6"
               rounded class="mt-3"
             />
             <div class="text-caption text-medium-emphasis mt-1">
-              {{ waterPct }}% of {{ (WATER_GOAL_ML / 1000).toFixed(1) }} L
+              {{ waterPct }}% of {{ big(WATER_GOAL_ML) }}
             </div>
             <div v-if="waterFromGarmin" class="text-caption text-medium-emphasis mt-1">
               <v-icon icon="mdi-check-circle-outline" size="12" /> from Garmin —
               includes anything logged in the Garmin app<template v-if="today.water_waiting_ml">,
-              plus {{ Math.round(today.water_waiting_ml) }} ml on its way there</template>
+              plus {{ volume(today.water_waiting_ml, unit) }} on its way there</template>
             </div>
             <div v-else class="text-caption text-warning mt-1">
               <v-icon icon="mdi-alert-outline" size="12" /> logged in this app only —
@@ -246,13 +277,13 @@ const RANGES = [
               <InfoTip title="Where this number comes from" :width="380">
                 Estimated, not measured. Drip coffee counts by the 8&nbsp;oz cup
                 and espresso by the shot, at the strengths set under Caffeine
-                per drink. The coaster, and a coffee entered in ml, use about
-                0.4&nbsp;mg per ml.
+                per drink. The coaster, and a coffee entered by volume, use
+                about 12&nbsp;mg per oz (0.4&nbsp;mg per ml).
               </InfoTip>
             </div>
             <div class="text-h3 mt-1">{{ caffeineMG }}<span class="text-h6"> mg</span></div>
             <div class="text-caption text-medium-emphasis mt-3">
-              from {{ coffeeML }} ml of coffee
+              from {{ volume(today.coffee_ml, unit) }} of coffee
             </div>
           </v-card-text>
         </v-card>
@@ -328,17 +359,18 @@ const RANGES = [
 
         <div class="d-flex flex-wrap ga-2 align-center">
           <v-btn
-            v-for="ml in presets" :key="ml"
+            v-for="n in presets" :key="n"
             min-height="44" variant="tonal" :disabled="saving"
             :color="entry.kind === 'water' ? 'info' : 'warning'"
-            @click="logDrink(ml)"
-          >{{ ml }} ml</v-btn>
+            @click="logDrink(n)"
+          >{{ n }} {{ unit }}</v-btn>
 
           <v-divider v-if="presets.length" vertical class="mx-1" />
 
           <v-text-field
             v-model="entry.volume" type="number" density="compact"
-            variant="outlined" hide-details label="ml" suffix="ml"
+            variant="outlined" hide-details :label="unit" :suffix="unit"
+            step="any" inputmode="decimal"
             style="max-width: 130px"
             @keyup.enter="logDrink()"
           />
@@ -357,19 +389,20 @@ const RANGES = [
         <div class="d-flex align-center mb-2">
           <span class="text-subtitle-2">Over time</span>
           <InfoTip title="Reading this chart" :width="420">
-            Two scales: water in millilitres on the left, caffeine in
+            Two scales: water in {{ unit === 'oz' ? 'ounces' : 'millilitres' }} on the left, caffeine in
             milligrams on the right. They are unrelated units, so the bar
             heights are not comparable to each other — only each series
             against its own history.
           </InfoTip>
           <v-spacer />
           <span v-if="average" class="text-caption text-medium-emphasis">
-            avg {{ average.water }} ml &middot; {{ average.caffeine }} mg
+            avg {{ volume(average.water, unit) }} &middot; {{ average.caffeine }} mg
           </span>
         </div>
         <FluidChart
           :series="data?.series || []"
           :goal-m-l="WATER_GOAL_ML"
+          :unit="unit"
           :height="mobile ? 420 : 200"
         />
         <div class="d-flex ga-4 mt-2">
@@ -402,9 +435,9 @@ const RANGES = [
                   size="x-small" variant="tonal"
                   :color="d.kind === 'water' ? 'info' : 'warning'"
                 >{{ d.label || d.kind }}</v-chip>
-                <div v-if="mobile" class="text-caption text-medium-emphasis">{{ Math.round(d.volume_ml) }} ml</div>
+                <div v-if="mobile" class="text-caption text-medium-emphasis">{{ volume(d.volume_ml, unit) }}</div>
               </td>
-              <td v-if="!mobile" class="text-right">{{ Math.round(d.volume_ml) }} ml</td>
+              <td v-if="!mobile" class="text-right">{{ volume(d.volume_ml, unit) }}</td>
               <td class="text-right">
                 {{ d.caffeine_mg ? Math.round(d.caffeine_mg) + ' mg' : '—' }}
               </td>

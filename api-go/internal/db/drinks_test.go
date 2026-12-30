@@ -113,3 +113,19 @@ func TestADeletedDrinkCannotBeLoggedAgain(t *testing.T) {
 		t.Error("someone else sees the removal")
 	}
 }
+
+func TestEachPersonHasTheirOwnFluidUnit(t *testing.T) {
+	_, s := accessFixture(t)
+	d := &Drinks{DB: s.conn}
+	for _, unit := range []string{"ml", "oz"} {
+		if err := d.SaveFluidUnit(1, unit); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if u, err := d.FluidUnit(1); err != nil || u != "oz" {
+		t.Errorf("chosen: %q %v", u, err)
+	}
+	if u, err := d.FluidUnit(2); err != nil || u != "ml" {
+		t.Errorf("someone who never chose: %q %v", u, err)
+	}
+}
