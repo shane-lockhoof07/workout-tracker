@@ -339,6 +339,8 @@ export const api = {
   deleteDrink: (id) => http.delete(`/fluid/drinks/${id}`, { params: withUser() }).then(r => r.data),
   saveDrinkStrengths: (body) =>
     http.put('/fluid/strengths', body, { params: withUser() }).then(r => r.data),
+  saveFluidUnit: (unit) =>
+    http.put('/fluid/unit', { unit }, { params: withUser() }).then(r => r.data),
   pushHydration: (dryRun = false) =>
     http.post('/fluid/push', {}, { params: withUser({ dry_run: dryRun }) })
       .then(r => r.data),

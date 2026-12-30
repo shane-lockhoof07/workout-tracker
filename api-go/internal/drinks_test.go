@@ -122,3 +122,32 @@ func TestStrengthsChangeLaterCoffees(t *testing.T) {
 		t.Errorf("stored %+v", st.saved)
 	}
 }
+
+func TestTheFluidUnitChangesOnlyHowFluidsAreShown(t *testing.T) {
+	a, st := coasterAPI(t)
+	a.Drinks = &MemDrinks{}
+	postDrinks(a, st.now.Format(time.RFC3339)+" | Water 16 oz", testDeviceToken)
+	page := func() string {
+		w := httptest.NewRecorder()
+		a.fluidIntake(w, WithUser(httptest.NewRequest("GET", "/api/fluid", nil), 1))
+		return w.Body.String()
+	}
+	put := func(body string) int {
+		w := httptest.NewRecorder()
+		a.saveFluidUnit(w, WithUser(httptest.NewRequest("PUT", "/api/fluid/unit", strings.NewReader(body)), 1))
+		return w.Code
+	}
+	before := page()
+	if !strings.Contains(before, `"unit":"ml"`) {
+		t.Errorf("before choosing: %s", before)
+	}
+	if c := put(`{"unit":"gallons"}`); c != 400 {
+		t.Errorf("an unknown unit: %d", c)
+	}
+	if c := put(`{"unit":"oz"}`); c != 200 {
+		t.Fatalf("save: %d", c)
+	}
+	if got := page(); got != strings.Replace(before, `"unit":"ml"`, `"unit":"oz"`, 1) {
+		t.Errorf("more than the unit changed:\n%s\n%s", before, got)
+	}
+}
