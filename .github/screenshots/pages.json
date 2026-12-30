@@ -23,7 +23,7 @@
     { "name": "nutrition-add", "route": "/nutrition", "view": "Nutrition.vue", "click": "Add to lunch" },
     { "name": "nutrition-meal", "route": "/nutrition", "view": "Nutrition.vue", "click": ["Add to lunch", "New meal"] },
     { "name": "nutrition-nutrients", "route": "/nutrition", "view": "Nutrition.vue", "click": "All nutrients" },
-    { "name": "fluid", "route": "/fluid", "view": "Fluid.vue" },
+    { "name": "nutrition-coffee", "route": "/nutrition", "view": "Nutrition.vue", "click": "Coffee" },
     { "name": "account", "route": "/account", "view": "Account.vue" },
     { "name": "admin", "route": "/admin", "view": "Admin.vue", "wide": true }
   ]

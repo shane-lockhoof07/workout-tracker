@@ -403,6 +403,9 @@ targets are worked out is in [training-model.md](training-model.md#nutrition-tar
   it is chosen. The search asks for them apart from foods, so a planner that is
   slow or down holds nothing up.
 - **Drinks** are read from the fluid log and added to the day's water and caffeine.
+  They are logged on the same page but read on their own (`GET /api/fluid?date=`), since
+  drinks are open to the household while a diary can be private. One tapped without
+  signal waits on the phone with its own id, like an entry (`lib/drinks.js`).
 - **Calories burned** come with Garmin's daily summary, which the sync reads anyway
   (`daily_metrics.total_kcal`, `active_kcal`). The targets follow them.
 - **Weeks and months** (`GET /api/nutrition/trend`) hold each day against its goal

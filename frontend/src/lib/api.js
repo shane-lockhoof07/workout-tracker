@@ -333,9 +333,9 @@ export const api = {
   notifyTest: () => http.post('/notify/test'),
   notifyOff: () => http.post('/notify/off'),
   readiness: () => http.get('/readiness', { params: withUser() }).then(r => r.data),
-  fluid: (days) => http.get('/fluid', { params: withUser({ days }) }).then(r => r.data),
-  logIntake: (body) =>
-    http.post('/fluid/manual', body, { params: withUser() }).then(r => r.data),
+  fluid: (days, date) => http.get('/fluid', { params: withUser({ days, date }) }).then(r => r.data),
+  logIntake: (user, body) =>
+    http.post('/fluid/manual', body, { params: { user } }).then(r => r.data),
   deleteDrink: (id) => http.delete(`/fluid/drinks/${id}`, { params: withUser() }).then(r => r.data),
   saveDrinkStrengths: (body) =>
     http.put('/fluid/strengths', body, { params: withUser() }).then(r => r.data),

@@ -295,7 +295,7 @@ func (a *API) diaryDay(w http.ResponseWriter, r *http.Request) {
 	}
 	drinks := a.dayDrinks(uid, date, date)[date]
 	out := map[string]any{"date": date, "entries": lines, "total": dayTotal(entries, drinks), "drinks": drinks, "nutrients": nutrition.Nutrients}
-	// As on the fluid page. On an error it is the default, which still reads right.
+	// As the drinks beside it. On an error it is the default, which still reads right.
 	unit, err := a.fluidUnit(uid)
 	if err != nil {
 		log.Printf("nutrition: %v", err)
@@ -333,7 +333,7 @@ func (a *API) dayDrinks(uid int, from, to string) map[string]FluidDay {
 	for day, d := range out {
 		g, ok := garmin[day]
 		d.Date = day
-		d.setWater(waterOf(rows[day], removalsOn(removals, day), g, ok)) // the same figure as the fluid page
+		d.setWater(waterOf(rows[day], removalsOn(removals, day), g, ok)) // the same figure as the drinks card
 		out[day] = d
 	}
 	return out

@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 	"workout-tracker/internal/auth"
@@ -369,5 +370,60 @@ func TestGarminTotalWinsWhenItIsLarger(t *testing.T) {
 	}
 	if !resp.Today.WaterFromGarmin {
 		t.Error("should be reported as Garmin's figure")
+	}
+}
+
+func TestAnEarlierDayShowsItsOwnDrinksAndNothingLater(t *testing.T) {
+	a, st := coasterAPI(t)
+	today, before := st.now.Format("2006-01-02"), st.now.AddDate(0, 0, -1).Format("2006-01-02")
+	st.saved = []FluidIntake{
+		{UserID: 1, SessionID: "a", Kind: "water", VolumeML: 250, LocalDate: today, ClockSynced: true},
+		{UserID: 1, SessionID: "b", Kind: "water", VolumeML: 600, LocalDate: before, ClockSynced: true},
+	}
+	get := func(q string) (int, map[string]json.RawMessage) {
+		w := httptest.NewRecorder()
+		a.fluidIntake(w, WithUser(httptest.NewRequest("GET", "/api/fluid?"+q, nil), 1))
+		var m map[string]json.RawMessage
+		json.Unmarshal(w.Body.Bytes(), &m)
+		return w.Code, m
+	}
+	_, m := get("days=7&date=" + before)
+	var day FluidDay
+	var drinks []FluidIntake
+	var series []FluidDay
+	json.Unmarshal(m["day"], &day)
+	json.Unmarshal(m["drinks"], &drinks)
+	json.Unmarshal(m["series"], &series)
+	if day.WaterML != 600 || len(drinks) != 1 || drinks[0].SessionID != "b" {
+		t.Errorf("day %+v, drinks %+v", day, drinks)
+	}
+	if len(series) != 7 || series[6].Date != before || series[6].WaterML != 600 {
+		t.Errorf("series %+v", series)
+	}
+	if c, _ := get("date=yesterday"); c != 400 {
+		t.Errorf("a date that is none: %d", c)
+	}
+}
+
+func TestADrinkSentAgainFromThePageIsLoggedOnce(t *testing.T) {
+	a, st := coasterAPI(t)
+	post := func(body string) int {
+		w := httptest.NewRecorder()
+		a.manualIntake(w, WithUser(httptest.NewRequest("POST", "/api/fluid/manual", strings.NewReader(body)), 1))
+		return w.Code
+	}
+	at := st.now.AddDate(0, 0, -1)
+	body := `{"id":"0f8fad5b-d9cb-469f-a165-70867728950e","drink":"Drip coffee 1 cup","at":"` + at.Format(time.RFC3339) + `"}`
+	if c := post(body); c != 201 {
+		t.Fatalf("first: %d", c)
+	}
+	if c := post(body); c != 200 || len(st.saved) != 1 {
+		t.Errorf("again: %d, %d rows", c, len(st.saved))
+	}
+	if got := st.saved[0].LocalDate; got != at.Format("2006-01-02") {
+		t.Errorf("filed under %s", got)
+	}
+	if c := post(`{"id":"No!","drink":"Water 8 oz"}`); c != 400 {
+		t.Errorf("a bad id: %d", c)
 	}
 }

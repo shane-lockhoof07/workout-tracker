@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const cfg = JSON.parse(readFileSync(join(here, 'pages.json'), 'utf8'))
-const views = ['Dashboard', 'Schedule', 'Workout', 'Goals', 'Testing', 'Fluid']
+const views = ['Dashboard', 'Schedule', 'Workout', 'Goals', 'Testing', 'Shifts']
 const page = (v) => cfg.pages.filter(p => p.view === `${v}.vue`).map(p => p.name)
 
 const root = mkdtempSync(join(tmpdir(), 'select-'))
@@ -30,7 +30,7 @@ for (const v of views) {
   put(`views/${v}.vue`, '../lib/api',
     ...(v === 'Testing' ? ['../components/Races.vue'] : []),
     ...(v === 'Workout' ? ['../lib/workout'] : []),
-    ...(v === 'Fluid' ? ['../components/Tip.vue'] : ['../components/Card.vue']))
+    ...(v === 'Shifts' ? ['../components/Tip.vue'] : ['../components/Card.vue']))
 }
 put('App.vue', './components/Banner.vue')
 put('main.js', './App.vue', ...views.map(v => `./views/${v}.vue`))
@@ -56,7 +56,7 @@ test('a component on many pages counts, after the page that changed itself', () 
 })
 
 test('the page that uses a component itself comes before those that use it through another', () => {
-  assert.equal(pick('components/Tip.vue')[0], 'fluid')
+  assert.equal(pick('components/Tip.vue')[0], 'shifts')
 })
 
 test('only api.js changed: some pages that use it', () => {

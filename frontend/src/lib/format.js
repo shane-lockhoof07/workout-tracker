@@ -62,7 +62,7 @@ export function weight(kg) {
   return `${Math.round(toPounds(kg))} lb`
 }
 
-// Fluids, in the unit chosen on the Fluid intake page. The same ounce as the
+// Fluids, in the unit chosen in the drink settings. The same ounce as the
 // server's (mlPerOz in api-go/internal/drinks.go).
 export const ML_PER_OZ = 29.5735
 
