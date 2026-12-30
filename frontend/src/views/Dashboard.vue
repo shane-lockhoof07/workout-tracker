@@ -151,6 +151,8 @@ const setupNext = computed(() => {
       </v-card-text>
     </v-card>
 
+    <IntakeTrend home />
+
     <v-row dense>
       <v-col cols="12" md="6" lg="4">
         <v-card flat color="surface" border class="mb-3">
@@ -320,8 +322,6 @@ const setupNext = computed(() => {
         </v-card>
       </v-col>
     </v-row>
-
-    <IntakeTrend home />
 
     <v-btn
       variant="text" color="secondary" block class="mb-3" :aria-expanded="showNumbers"
