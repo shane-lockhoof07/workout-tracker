@@ -182,9 +182,6 @@ func qualityParts(b WeekBrief, s PlannedSession, warm, room, cool int, easy stri
 
 // --- strength ----------------------------------------------------------------
 
-// accessoryMinutes is the shortest strength session with accessories.
-const accessoryMinutes = 35
-
 // maxWords and workingWords say which max a share is of: the tested one, or
 // the one the logged sets have moved it to (progress.go).
 const (
@@ -410,8 +407,8 @@ type liftScheme struct {
 }
 
 // schemeFor follows what the athlete lifts for. Muscle grows on more reps
-// taken closer to failure; a one-rep max on fewer, heavier ones with longer
-// rests. Neither chosen, it is the middle way that leaves the legs fresh for
+// taken closer to failure; a one-rep max on fewer with longer rests, round
+// heavy days (mainScheme). Neither chosen, it is the middle way that leaves the legs fresh for
 // other sports. A lighter week keeps the reps and drops the load.
 //
 // The loads stay below heavyShare: made reps at that and over raise the
@@ -421,9 +418,10 @@ func schemeFor(b WeekBrief) liftScheme {
 	switch strengthStyle(b) {
 	case StrengthMuscle:
 		k = liftScheme{reps: 10, upper: 0.65, legs: 0.65, second: 0.65, reserve: 2, rest: 90}
-	case StrengthMax:
-		k = liftScheme{reps: 5, upper: 0.65, legs: 0.65, second: 0.65, reserve: 3, rest: 120}
+	case StrengthMax: // the heavy days are heavy; at this load fewer than 8 would ask nothing
+		k = liftScheme{reps: 8, upper: 0.65, legs: 0.65, second: 0.65, reserve: 3, rest: 120}
 	}
+	k.reserve -= effortOf(b)
 	if b.Recovery || tapering(b) {
 		k.upper, k.legs, k.reserve = k.upper-0.1, min(0.5, k.legs-0.05), 3
 	}
@@ -441,7 +439,7 @@ func strengthStyle(b WeekBrief) string {
 // movement done by feel, with no weight.
 func slotMove(b WeekBrief, s PlannedSession, slot string, share float64) (string, BlockExercise) {
 	id, reps := choice(b, s, slot), fmt.Sprint(schemeFor(b).reps)
-	for _, m := range slotOptions(b, slot, mainLiftName(b, s)) {
+	for _, m := range slotOptions(b, s, slot) {
 		if m.id() != id {
 			continue
 		}
@@ -577,13 +575,100 @@ func libraryStrength(b WeekBrief, s PlannedSession, w LibraryWorkout) ([]WritePa
 	return out, blocks
 }
 
-// strengthTime divides a strength session's minutes.
-func strengthTime(d int) (warm, work, access int) {
+// roomFor is a strength session's warm-up in minutes, and the seconds its sets
+// may take. After workouts that were too hard it stops short of its time, so
+// that a set dropped is not made up for with others.
+func roomFor(b WeekBrief, d int) (warm, room int) {
 	warm = warmMinutes(d)
-	if d >= accessoryMinutes {
-		access = round5(float64(d-warm) * 0.4)
+	room = (d - warm) * 60
+	if effortOf(b) < 0 {
+		room = room * 85 / 100
 	}
-	return warm, d - warm - access, access
+	return warm, room
+}
+
+const (
+	// aPair is about a round of two accessories with a minute's rest.
+	aPair = 165
+	// fewestRounds and mostRounds bound an accessory pair and a circuit.
+	fewestRounds, mostRounds = 2, 4
+	longSession              = 50 // minutes, from which a block may have one round more
+	extraSetMinutes          = 55 // and the main lift one set more
+)
+
+// strengthLayout is what a strength session is made of, before anyone picks
+// the movements.
+type strengthLayout struct {
+	second int // sets of a second lift on a heavy day
+	pairs  [][2]string
+}
+
+// layoutOf decides what fits. Accessories pair movements that do not tire each
+// other, so that one rests while the other works. Go through the whole body
+// before the arms.
+func layoutOf(b WeekBrief, s PlannedSession) strengthLayout {
+	var l strengthLayout
+	_, room := roomFor(b, s.DurationMin)
+	k := schemeFor(b)
+	pairs := [][2]string{{"leg", "core"}, {"arm", "hinge"}}
+	if sessionPurpose(s, false) == purposeMain {
+		sets, reps, _ := mainScheme(b, s)
+		room -= sets * (reps*3 + 180)
+		if second := 3 * (k.reps*3 + 120); room >= second+2*aPair {
+			l.second, room = 3, room-second
+		}
+		pairs = [][2]string{{"push", "pull"}, {"leg", "core"}, {"arm", "hinge"}}
+	} else {
+		room -= circuitRounds(room, k) * circuitRound(k)
+	}
+	// Enough pairs that two or three rounds of each fill what is left.
+	n := (room + aPair/2) / (aPair * 5 / 2)
+	if n == 0 && room >= 2*aPair-30 {
+		n = 1
+	}
+	l.pairs = pairs[:min(len(pairs), max(0, n))]
+	return l
+}
+
+// circuitRound is about how long a round of the three main movements takes.
+func circuitRound(k liftScheme) int { return k.reps*12 + 30 + k.rest }
+
+func circuitRounds(room int, k liftScheme) int {
+	return max(fewestRounds, min(3, room/circuitRound(k)))
+}
+
+// fillRounds gives every block the rounds the time has room for, one at a
+// time and in order, so that a session takes as long as it says. straight
+// sets stay as they are: more of those is a harder day, not a longer one. After
+// workouts that were too easy it goes a little over.
+func fillRounds(blocks []StrengthBlock, room, most, effort int) {
+	room = room * (104 + 6*max(0, effort)) / 100
+	total := 0
+	for _, bl := range blocks {
+		total += blockSeconds(bl)
+	}
+	for added := true; added; {
+		added = false
+		for i := range blocks {
+			bl := &blocks[i]
+			round := blockSeconds(*bl) / bl.Rounds
+			if bl.Kind == "straight" || bl.Rounds >= most || total+round > room {
+				continue
+			}
+			bl.Rounds++
+			total += round
+			added = true
+		}
+	}
+}
+
+// effortOf is 1 when the last workouts were too easy and -1 when they were
+// too hard (progress.go). A light week is meant to be easy.
+func effortOf(b WeekBrief) int {
+	if b.Training == nil || b.Recovery || tapering(b) {
+		return 0
+	}
+	return b.Training.Effort
 }
 
 // strengthWork decides a strength session once, and gives it both ways: as
@@ -592,34 +677,60 @@ func strengthWork(b WeekBrief, s PlannedSession) ([]WritePart, []StrengthBlock) 
 	if w := libraryPick(b, s); w != nil {
 		return libraryStrength(b, s, *w)
 	}
-	warm, work, access := strengthTime(s.DurationMin)
-	purpose := sessionPurpose(s, false)
-	var main string
+	warm, room := roomFor(b, s.DurationMin)
+	layout, k := layoutOf(b, s), schemeFor(b)
+	heavy := sessionPurpose(s, false) == purposeMain
 	var blocks []StrengthBlock
-	if purpose == purposeMain {
-		main, blocks = mainLiftSet(b, s, work)
+	var main string
+	var moves [3]string
+	if heavy {
+		main, blocks = mainLiftSet(b, s, layout.second)
 	} else {
-		k := schemeFor(b)
-		sets := min(5, max(2, work/8))
-		lower, e1 := slotMove(b, s, "lower", k.legs)
-		push, e2 := slotMove(b, s, "push", k.upper)
-		pull, e3 := slotMove(b, s, "pull", k.upper)
-		main = fmt.Sprintf("%d rounds of %d reps each: %s, %s and %s; stop %d reps short of failure, %s between rounds",
-			sets, k.reps, lower, push, pull, k.reserve, map[int]string{90: "60 to 90 s", 120: "2 min"}[k.rest])
-		blocks = []StrengthBlock{{Kind: "circuit", Rounds: sets, RestS: k.rest, Exercises: []BlockExercise{e1, e2, e3},
+		var e [3]BlockExercise
+		moves[0], e[0] = slotMove(b, s, "lower", k.legs)
+		moves[1], e[1] = slotMove(b, s, "push", k.upper)
+		moves[2], e[2] = slotMove(b, s, "pull", k.upper)
+		blocks = []StrengthBlock{{Kind: "circuit", Rounds: circuitRounds(room, k), RestS: k.rest, Exercises: e[:],
 			Note: fmt.Sprintf("Stop %d reps short of failure.", k.reserve)}}
 	}
+	first := len(blocks)
+	for _, p := range layout.pairs {
+		_, e1 := slotMove(b, s, p[0], 0.5)
+		_, e2 := slotMove(b, s, p[1], 0.5)
+		blocks = append(blocks, StrengthBlock{Kind: "superset", Rounds: fewestRounds, RestS: 60, Exercises: []BlockExercise{e1, e2}})
+	}
+	most := mostRounds
+	if s.DurationMin >= longSession {
+		most++
+	}
+	fillRounds(blocks, room, most, effortOf(b))
+
 	warmText := "easy movement, then lighter sets of the first lift"
-	if purpose == purposeSupport {
+	if !heavy {
 		warmText = "easy movement for hips, shoulders and back"
+		main = fmt.Sprintf("%d rounds of %d reps each: %s, %s and %s; stop %d reps short of failure, %s between rounds",
+			blocks[0].Rounds, k.reps, moves[0], moves[1], moves[2], k.reserve, map[int]string{90: "60 to 90 s", 120: "2 min"}[k.rest])
+	}
+	// The minutes are shared out by how long the sets take.
+	took, total := 0, 0
+	var extra []string
+	for i, bl := range blocks {
+		total += blockSeconds(bl)
+		if i < first {
+			took = total
+			continue
+		}
+		extra = append(extra, fmt.Sprintf("%d rounds of %s and %s", bl.Rounds,
+			move{bl.Exercises[0].Name, bl.Exercises[0].Reps}.text(), move{bl.Exercises[1].Name, bl.Exercises[1].Reps}.text()))
+	}
+	work := s.DurationMin - warm
+	if len(extra) > 0 {
+		work = work * took / total
 	}
 	out := []WritePart{{"warm-up", warm, warmText}, {"main movements", work, main}}
-	if access > 0 {
-		rounds := min(4, max(1, access/6))
-		leg, e1 := slotMove(b, s, "leg", 0.5)
-		core, e2 := slotMove(b, s, "core", 0.5)
-		out = append(out, WritePart{"accessories and core", access, fmt.Sprintf("%d rounds of %s and %s", rounds, leg, core)})
-		blocks = append(blocks, StrengthBlock{Kind: "superset", Rounds: rounds, RestS: 60, Exercises: []BlockExercise{e1, e2}})
+	if len(extra) > 0 {
+		out = append(out, WritePart{"accessories and core", s.DurationMin - warm - work,
+			strings.Join(extra, "; then ") + "; 60 s between rounds"})
 	}
 	labelBlocks(blocks)
 	return out, blocks
@@ -629,10 +740,9 @@ func strengthWork(b WeekBrief, s PlannedSession) ([]WritePart, []StrengthBlock) 
 // share, for up to two weeks, until the logs have their own say.
 const phaseStep = 0.02
 
-// mainScheme is the heavy day's sets, reps and share of the max: about four
-// minutes a set with its rest. second is the sets of a second lift there is
-// time for.
-func mainScheme(b WeekBrief, s PlannedSession) (sets, reps int, share float64, second int) {
+// mainScheme is the heavy day's sets, reps and share of the max, with as many
+// of the sets as there is time for at three minutes' rest.
+func mainScheme(b WeekBrief, s PlannedSession) (sets, reps int, share float64) {
 	sets, reps, share = 5, 3, 0.8
 	switch {
 	case b.Recovery || tapering(b) || s.Intensity == "easy":
@@ -646,17 +756,18 @@ func mainScheme(b WeekBrief, s PlannedSession) (sets, reps int, share float64, s
 	case b.Phase == string(PhaseBase):
 		sets, reps, share = 4, 5, 0.75
 	}
-	_, minutes, _ := strengthTime(s.DurationMin)
-	sets = max(2, min(sets, minutes/4))
-	if left := minutes - sets*4; left >= 9 {
-		second = min(3, left/3)
+	// A set more only where it does not crowd out the accessories: in a short
+	// session "too easy" is answered by those (strengthWork).
+	if e := effortOf(b); e < 0 || s.DurationMin >= extraSetMinutes {
+		sets += e
 	}
-	return sets, reps, share, second
+	_, room := roomFor(b, s.DurationMin)
+	return max(2, min(sets, room/(reps*3+180))), reps, share
 }
 
-// mainLiftSet is the heavy work, and a second lift when there is time left.
-func mainLiftSet(b WeekBrief, s PlannedSession, minutes int) (string, []StrengthBlock) {
-	sets, reps, share, second := mainScheme(b, s)
+// mainLiftSet is the heavy work, and the sets of a second lift.
+func mainLiftSet(b WeekBrief, s PlannedSession, second int) (string, []StrengthBlock) {
+	sets, reps, share := mainScheme(b, s)
 	block := func(rounds, rest int, e BlockExercise, note string) StrengthBlock {
 		return StrengthBlock{Kind: "straight", Rounds: rounds, RestS: rest, Exercises: []BlockExercise{e}, Note: note}
 	}

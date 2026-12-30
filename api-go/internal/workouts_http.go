@@ -185,7 +185,7 @@ func (a *API) workoutPlan(w http.ResponseWriter, r *http.Request) {
 		seen[k] = true
 		known = append(known, LogExercise{Name: v.Sets[0].Exercise, Last: v})
 	}
-	for _, list := range [][]move{lowerMoves, pushMoves, pullMoves, legExtras, coreMoves,
+	for _, list := range [][]move{lowerMoves, pushMoves, pullMoves, legExtras, coreMoves, armMoves, hingeMoves,
 		{{name: "Back squat"}, {name: "Deadlift"}, {name: "Bench press"}, {name: "Barbell row"}}} {
 		for _, m := range list {
 			if k := exerciseKey(m.name); !seen[k] {

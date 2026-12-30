@@ -34,7 +34,10 @@ how they went, in the athlete's words: prefer what trains a weakness they \
 describe, when the goal needs it too.
 3. `phase`: simple and general in `base`, closest to the goal in `build` and \
 `peak`, gentlest in a `taper` or a `recovery_week`.
-4. Change from `last_week`, and between this week's sessions: not the same \
+4. `feedback`, if present: what they said after last week's workouts. Avoid \
+what they disliked or what hurt. How long and how hard a session is has \
+already been changed for it.
+5. Change from `last_week`, and between this week's sessions: not the same \
 pick for two sessions unless there is a reason.
 
 `main` is the heavy day's lift. The first option is the one their goal and \
