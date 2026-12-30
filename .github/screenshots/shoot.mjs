@@ -46,10 +46,16 @@ try {
     // workout, and the app then asks before replacing it. This is the demo's
     // throwaway data, so the answer is always yes.
     page.on('dialog', d => d.accept())
-    for (const p of pages) {
+    shots: for (const p of pages) {
       await page.goto(`${base}${p.route}`, { waitUntil: 'networkidle' })
       for (const name of [p.click || []].flat()) {
-        await page.getByRole('button', { name, exact: true }).first().click()
+        const button = page.getByRole('button', { name, exact: true }).first()
+        // What a PR adds isn't on the base branch: that picture has no "before".
+        if (side === 'before' && !await button.waitFor({ timeout: 5000 }).then(() => true, () => false)) {
+          console.log(`${p.name}: no "${name}" on the base branch, left out`)
+          continue shots
+        }
+        await button.click()
         await page.waitForLoadState('networkidle')
       }
       // Let transitions and charts settle.
