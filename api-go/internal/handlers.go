@@ -1249,9 +1249,7 @@ func (a *API) reconcile(w http.ResponseWriter, r *http.Request) {
 
 	if r.Method == http.MethodPost {
 		// Apply against the full slices so ids resolve, then persist.
-		acts, sessions = ApplyReconcile(res, acts, sessions)
-		a.S.SetActivities(uid, acts)
-		a.S.SetSessions(uid, sessions)
+		a.saveReconciled(uid, res, acts, sessions)
 	}
 
 	writeJSON(w, 200, map[string]any{
@@ -2077,9 +2075,12 @@ func (a *API) syncGarmin(uid, days int) (added, updated, metrics, linked int, er
 		added++
 	}
 
-	archiveSplitRaces(existing, incoming, had)
-	SortActivities(existing)
-	a.S.SetActivities(uid, existing)
+	archived := archiveSplitRaces(existing, incoming, had)
+	// Most polls bring nothing new, and then there is nothing to save.
+	if added > 0 || updated > 0 || archived {
+		SortActivities(existing)
+		a.S.SetActivities(uid, existing)
+	}
 	unlock() // the next call waits on Garmin
 
 	if daily, derr := a.Garmin.Daily(uid, days); derr == nil {
@@ -2110,9 +2111,7 @@ func (a *API) syncGarmin(uid, days int) (added, updated, metrics, linked int, er
 		}
 	}
 	rec := Reconcile(aw, sw, now)
-	existing, sessions = ApplyReconcile(rec, existing, sessions)
-	a.S.SetActivities(uid, existing)
-	a.S.SetSessions(uid, sessions)
+	a.saveReconciled(uid, rec, existing, sessions)
 	unlock() // laps wait on Garmin too
 	a.readNewLaps(uid)
 
