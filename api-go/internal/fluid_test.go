@@ -20,11 +20,16 @@ import (
 // fluidStore is the smallest store the intake handler needs.
 func (f *fluidStore) Users() []User { return []User{{ID: 1, Username: "jordan"}} }
 
+// unusedStore puts the rest of Store one level down, so that what fluidStore
+// embeds beside it wins.
+type unusedStore struct{ Store }
+
 type fluidStore struct {
-	Store
+	unusedStore
 	now    time.Time
 	saved  []FluidIntake
 	garmin map[string]GarminHydrationDay
+	MemDeletedDrinks
 }
 
 func (f *fluidStore) Now() time.Time { return f.now }
@@ -34,6 +39,9 @@ func (f *fluidStore) SaveFluidIntake(in FluidIntake) (FluidIntake, bool) {
 		if e.SessionID == in.SessionID {
 			return e, false
 		}
+	}
+	if f.DrinkDeleted(in.UserID, in.SessionID) {
+		return in, false
 	}
 	in.ID = int64(len(f.saved) + 1)
 	f.saved = append(f.saved, in)
@@ -67,6 +75,26 @@ func (f *fluidStore) MarkGarminPushed(id int64, at string) {
 			f.saved[i].GarminPushedAt = at
 		}
 	}
+}
+
+func (f *fluidStore) DeleteDrink(uid int, id int64, garminML float64) error {
+	for i, e := range f.saved {
+		if e.UserID == uid && e.ID == id {
+			f.Remember(e, garminML)
+			f.saved = append(f.saved[:i:i], f.saved[i+1:]...)
+			return nil
+		}
+	}
+	return ErrNotFound
+}
+
+func (f *fluidStore) SetGarminBefore(id int64, ml float64) error {
+	for i := range f.saved {
+		if f.saved[i].ID == id {
+			f.saved[i].GarminBeforeML = &ml
+		}
+	}
+	return nil
 }
 
 func (f *fluidStore) SaveGarminHydration(uid int, date string, ml float64, at string) {
@@ -280,19 +308,21 @@ func TestUnsyncedRowsAreExcludedFromTotals(t *testing.T) {
 	}
 }
 
-// A snapshot that predates water we have since measured means Garmin has been
-// unreachable. Showing its old number would report less water than we know
-// about, so the coaster's figure takes over and the page says so.
-func TestStaleGarminSnapshotFallsBackToCoaster(t *testing.T) {
+// Garmin's total was read before the last drink, and holds 800 ml logged in
+// the Garmin app. Both count, and the page can say what is still on its way.
+func TestWaterNotYetInGarminIsAddedToItsTotal(t *testing.T) {
 	a, st := coasterAPI(t)
 	today := st.now.Format("2006-01-02")
 	st.saved = []FluidIntake{
-		{UserID: 1, SessionID: "a", Kind: "water", VolumeML: 1700,
+		{UserID: 1, SessionID: "a", Kind: "water", VolumeML: 500,
+			LocalDate: today, ClockSynced: true, GarminPushedAt: "2026-09-22T07:00:00Z"},
+		{UserID: 1, SessionID: "b", Kind: "water", VolumeML: 250,
+			LocalDate: today, ClockSynced: true, GarminPushedAt: "2026-09-22T08:10:00Z"},
+		{UserID: 1, SessionID: "c", Kind: "water", VolumeML: 150,
 			LocalDate: today, ClockSynced: true, GarminPushedAt: ""},
 	}
-	// Garmin last told us 1300, before the most recent drink.
 	st.garmin = map[string]GarminHydrationDay{
-		today: {Date: today, TotalML: 1300},
+		today: {Date: today, TotalML: 1300, SyncedAt: "2026-09-22T08:00:00Z"},
 	}
 
 	r := WithUser(httptest.NewRequest("GET", "/api/fluid?user=1", nil), 1)
@@ -305,10 +335,10 @@ func TestStaleGarminSnapshotFallsBackToCoaster(t *testing.T) {
 	json.Unmarshal(w.Body.Bytes(), &resp)
 
 	if resp.Today.WaterML != 1700 {
-		t.Errorf("a stale snapshot should not hide measured water; got %v", resp.Today.WaterML)
+		t.Errorf("1300 in Garmin and 400 on the way; got %v", resp.Today.WaterML)
 	}
-	if resp.Today.WaterFromGarmin {
-		t.Error("the page must say this is the coaster's figure, not Garmin's")
+	if !resp.Today.WaterFromGarmin || resp.Today.WaterWaitingML != 400 {
+		t.Errorf("the page must say 400 ml is on its way: %+v", resp.Today)
 	}
 }
 

@@ -191,6 +191,10 @@ func (s *Scheduler) RunDaily(uid int, now time.Time) {
 	log.Printf("scheduler: daily run starting for user %d", uid)
 	syncRun := s.runSync(uid)
 	s.record(syncRun)
+	if syncRun.OK {
+		// Water is often logged after the fact, and the chart covers a month.
+		s.api.syncHydration(uid, 3, 30)
+	}
 	// After Garmin, so the scale's own reading wins over a copy of it.
 	s.runWithings(uid, 30)
 
@@ -412,6 +416,7 @@ func (s *Scheduler) RunPoll(uid int, now time.Time) {
 		s.record(run)
 		return
 	}
+	s.api.syncHydration(uid, 2, 0)
 	run.OK = true
 	run.Detail = fmt.Sprintf(
 		"%d added, %d updated, %d metric days, %d linked (%d-day window)",

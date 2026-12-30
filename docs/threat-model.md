@@ -59,6 +59,10 @@ the same rules as a manual edit and never executed.
 ### Devices
 - The coaster's endpoint is on its own port, which the ingress never routes,
   and admits no one until a deployment says where devices connect from.
+- `POST /api/drinks` is the exception, for a phone's widget: it is on the main
+  port and takes a device token instead of a session. It can only add drinks for
+  the token's owner, is limited per client address, and answers with that
+  person's water and caffeine for today and nothing else.
 - Per-device tokens (stored hashed, shown once, revocable). A device writes
   for its owner only; a payload naming someone else is refused.
 

@@ -268,7 +268,7 @@ func BuildPredictionBrief(er EventReadiness, acts []Activity,
 func predictionMethod(discipline string) string {
 	switch discipline {
 	case "run", "":
-		return "Riegel endurance exponent, fitted to this athlete's time trials where available"
+		return "Riegel endurance exponent, fitted to this athlete's time trials where available; steeper beyond the marathon"
 	case "swim":
 		return "critical swim speed"
 	case "bike":

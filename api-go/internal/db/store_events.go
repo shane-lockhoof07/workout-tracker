@@ -138,6 +138,37 @@ ON CONFLICT (user_id, event_id) DO UPDATE SET
 	}
 }
 
+// --- dismissed suggestions --------------------------------------------------
+
+func (s *Store) DismissedFixes(uid int) ([]internal.DismissedFix, error) {
+	rows, err := s.conn.Query(`SELECT event_id, fix, goal FROM dismissed_fixes WHERE user_id=$1`, uid)
+	if err != nil {
+		return nil, fmt.Errorf("reading dismissed suggestions: %w", err)
+	}
+	defer rows.Close()
+	var out []internal.DismissedFix
+	for rows.Next() {
+		var d internal.DismissedFix
+		if err := rows.Scan(&d.EventID, &d.Fix, &d.Goal); err != nil {
+			return nil, fmt.Errorf("reading dismissed suggestions: %w", err)
+		}
+		out = append(out, d)
+	}
+	return out, rows.Err()
+}
+
+func (s *Store) DismissFix(uid int, d internal.DismissedFix) error {
+	_, err := s.conn.Exec(`
+INSERT INTO dismissed_fixes (user_id, event_id, fix, goal) VALUES ($1,$2,$3,$4)
+ON CONFLICT (user_id, event_id, fix) DO UPDATE SET goal=EXCLUDED.goal`, uid, d.EventID, d.Fix, d.Goal)
+	return err
+}
+
+func (s *Store) RestoreFix(uid, eventID int, fix string) error {
+	_, err := s.conn.Exec(`DELETE FROM dismissed_fixes WHERE user_id=$1 AND event_id=$2 AND fix=$3`, uid, eventID, fix)
+	return err
+}
+
 // --- targets ----------------------------------------------------------------
 
 func (s *Store) Targets(uid int) []internal.Target {

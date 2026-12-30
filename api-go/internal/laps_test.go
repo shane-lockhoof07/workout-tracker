@@ -67,7 +67,7 @@ func TestEverySetTheAppWritesCanBeReadBack(t *testing.T) {
 		}
 		check("steady", "run", "steady at tempo, "+zoneText(b, "run", "tempo"), 1, 20*60, true, true)
 	}
-	for _, s := range []string{"", "- main set, 20 min: whatever feels good", "- steady part, 40 min: easy, 9:00–9:40 /mi",
+	for _, s := range []string{"", "- main set, 20 min: whatever feels good", "- steady part, 40 min: easy, effort 3 out of 10",
 		"- main set, 20 min: 0 × 5 min at tempo (x)"} {
 		if p := readSets(s); p != nil {
 			t.Errorf("%q read as %+v", s, p)

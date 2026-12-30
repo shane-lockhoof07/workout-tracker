@@ -116,6 +116,10 @@ type Activity struct {
 	Archived bool `json:"archived,omitempty"`
 
 	StrengthSets []StrengthSet `json:"strength_sets,omitempty"`
+
+	// Power is a ride's average power, worked out when it is read
+	// (bike_power.go). AvgPower is only ever what a power meter recorded.
+	Power *RidePower `json:"power,omitempty"`
 }
 
 type StrengthSet struct {
@@ -231,6 +235,10 @@ type PlannedSession struct {
 	// one is a measurement the app made and can recompute; overwriting a
 	// person's words with it on the next reconcile would be wrong.
 	LinkNote string `json:"link_note,omitempty"`
+	// SetsNote is how the planned sets went, by the laps. Filled in only when
+	// a session is shown (withSetNotes): it is not stored, and neither the
+	// status nor the planner goes by it.
+	SetsNote string `json:"sets_note,omitempty"`
 	// Archived keeps a planned session on record but out of every decision:
 	// it is not counted in compliance, not read as last week, not linked to,
 	// and not replaced when its week is regenerated.
@@ -486,6 +494,9 @@ type FluidIntake struct {
 	// share this table later without being counted as something we measured.
 	Source string `json:"source"`
 
+	// Label is what was drunk, when it was chosen by name; empty otherwise.
+	Label string `json:"label,omitempty"`
+
 	VolumeML   float64 `json:"volume_ml"`
 	Grams      float64 `json:"grams,omitempty"`
 	CaffeineMG float64 `json:"caffeine_mg"`
@@ -503,7 +514,20 @@ type FluidIntake struct {
 	ClockSynced bool    `json:"clock_synced"`
 
 	GarminPushedAt string `json:"garmin_pushed_at,omitempty"`
-	CreatedAt      string `json:"created_at,omitempty"`
+	// GarminBeforeML is Garmin's total for the day just before this drink was
+	// last sent; nil if it never was.
+	GarminBeforeML *float64 `json:"-"`
+	CreatedAt      string   `json:"created_at,omitempty"`
+}
+
+// DrinkRemoval is a deleted drink's water, to be taken out of Garmin.
+type DrinkRemoval struct {
+	SessionID, LocalDate string
+	VolumeML             float64
+	// BeforeML is Garmin's total just before the last try; nil if none.
+	BeforeML *float64
+	// RemovedAt is empty until Garmin confirms.
+	RemovedAt string
 }
 
 // FluidDay is one calendar day's totals, which is what the page charts.
@@ -517,10 +541,12 @@ type FluidDay struct {
 	WaterML         float64 `json:"water_ml"`
 	CoasterWaterML  float64 `json:"coaster_water_ml"`
 	WaterFromGarmin bool    `json:"water_from_garmin"`
-	GarminSyncedAt  string  `json:"garmin_synced_at,omitempty"`
-	CaffeineMG      float64 `json:"caffeine_mg"`
-	CoffeeML        float64 `json:"coffee_ml"`
-	Drinks          int     `json:"drinks"`
+	// WaterWaitingML is the part of WaterML that Garmin does not hold yet.
+	WaterWaitingML float64 `json:"water_waiting_ml"`
+	GarminSyncedAt string  `json:"garmin_synced_at,omitempty"`
+	CaffeineMG     float64 `json:"caffeine_mg"`
+	CoffeeML       float64 `json:"coffee_ml"`
+	Drinks         int     `json:"drinks"`
 }
 
 // GarminHydrationDay is one day's water total as Garmin holds it.

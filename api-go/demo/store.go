@@ -24,12 +24,18 @@ type MemStore struct {
 	usage []internal.ModelUsage
 	// fluid is the coaster's intake log, kept in memory for the demo.
 	fluid []internal.FluidIntake
+	internal.MemDeletedDrinks
 	// garminHydration mirrors the daily snapshot table, per user per date.
 	garminHydration map[int]map[string]internal.GarminHydrationDay
 	// laps are by user and activity.
 	laps map[[2]int][]internal.Lap
+	recs map[[2]int]internal.Recording
+	bike map[int]internal.BikeSetup
+	ride map[int]map[int]internal.RideEdit
 	// reviews are the model's, by user and then event.
 	reviews map[int]map[int]internal.StoredReview
+	// dismissed are the suggestions each user doesn't want.
+	dismissed map[int][]internal.DismissedFix
 }
 
 // NewStore builds the in-memory store. liveUsers names accounts whose data
@@ -363,6 +369,24 @@ func (m *MemStore) SaveLaps(uid, activityID int, laps []internal.Lap) {
 	m.laps[[2]int{uid, activityID}] = laps
 }
 
+func (m *MemStore) Recording(uid, activityID int) (*internal.Recording, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	if rec, ok := m.recs[[2]int{uid, activityID}]; ok {
+		return &rec, nil
+	}
+	return nil, nil
+}
+
+func (m *MemStore) SaveRecording(uid, activityID int, rec internal.Recording) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.recs == nil {
+		m.recs = map[[2]int]internal.Recording{}
+	}
+	m.recs[[2]int{uid, activityID}] = rec
+}
+
 func (m *MemStore) PredictionReviews(uid int) []internal.StoredReview {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
@@ -379,6 +403,39 @@ func (m *MemStore) SavePredictionReview(uid int, r internal.StoredReview) {
 		m.reviews[uid] = map[int]internal.StoredReview{}
 	}
 	m.reviews[uid][r.EventID] = r
+}
+
+func (m *MemStore) DismissedFixes(uid int) ([]internal.DismissedFix, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return slices.Clone(m.dismissed[uid]), nil
+}
+
+func (m *MemStore) DismissFix(uid int, d internal.DismissedFix) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.restoreFix(uid, d.EventID, d.Fix)
+	if m.dismissed == nil {
+		m.dismissed = map[int][]internal.DismissedFix{}
+	}
+	m.dismissed[uid] = append(m.dismissed[uid], d)
+	return nil
+}
+
+func (m *MemStore) RestoreFix(uid, eventID int, fix string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.restoreFix(uid, eventID, fix)
+	return nil
+}
+
+// restoreFix needs the lock held.
+func (m *MemStore) restoreFix(uid, eventID int, fix string) {
+	if m.dismissed != nil {
+		m.dismissed[uid] = slices.DeleteFunc(m.dismissed[uid], func(d internal.DismissedFix) bool {
+			return d.EventID == eventID && d.Fix == fix
+		})
+	}
 }
 
 func (m *MemStore) SaveEvent(uid int, e internal.Event) internal.Event {
@@ -552,7 +609,14 @@ func (m *MemStore) SaveFluidIntake(f internal.FluidIntake) (internal.FluidIntake
 			return e, false
 		}
 	}
-	f.ID = int64(len(m.fluid) + 1)
+	if m.DrinkDeleted(f.UserID, f.SessionID) {
+		return f, false
+	}
+	// Past the highest, not the count: a deleted drink leaves a gap.
+	f.ID = 1
+	for _, e := range m.fluid {
+		f.ID = max(f.ID, e.ID+1)
+	}
 	if f.CreatedAt == "" {
 		f.CreatedAt = m.now.Format(time.RFC3339)
 	}
@@ -602,6 +666,32 @@ func (m *MemStore) MarkGarminPushed(id int64, at string) {
 	}
 }
 
+// DeleteDrink takes a drink out of the log and remembers it.
+func (m *MemStore) DeleteDrink(uid int, id int64, garminML float64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i, f := range m.fluid {
+		if f.UserID == uid && f.ID == id {
+			m.Remember(f, garminML)
+			m.fluid = append(m.fluid[:i], m.fluid[i+1:]...)
+			return nil
+		}
+	}
+	return internal.ErrNotFound
+}
+
+// SetGarminBefore records Garmin's total just before a drink is sent.
+func (m *MemStore) SetGarminBefore(id int64, totalML float64) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range m.fluid {
+		if m.fluid[i].ID == id {
+			m.fluid[i].GarminBeforeML = &totalML
+		}
+	}
+	return nil
+}
+
 // SaveGarminHydration stores one day's total as Garmin holds it.
 func (m *MemStore) SaveGarminHydration(uid int, date string, totalML float64, at string) {
 	m.mu.Lock()
@@ -640,6 +730,41 @@ func (m *MemStore) SetArchivedTests(uid int, kinds []string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.s.ArchivedTests[uid] = kinds
+}
+
+func (m *MemStore) BikeSetup(uid int) internal.BikeSetup {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.bike[uid]
+}
+
+func (m *MemStore) SaveBikeSetup(uid int, b internal.BikeSetup) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.bike == nil {
+		m.bike = map[int]internal.BikeSetup{}
+	}
+	m.bike[uid] = b
+	return nil
+}
+
+func (m *MemStore) RideEdits(uid int) map[int]internal.RideEdit {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return maps.Clone(m.ride[uid])
+}
+
+func (m *MemStore) SaveRideEdit(uid, activityID int, e internal.RideEdit) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.ride == nil {
+		m.ride = map[int]map[int]internal.RideEdit{}
+	}
+	if m.ride[uid] == nil {
+		m.ride[uid] = map[int]internal.RideEdit{}
+	}
+	m.ride[uid][activityID] = e
+	return nil
 }
 
 func (m *MemStore) Preferences(uid int) internal.PlanPreferences {

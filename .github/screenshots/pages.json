@@ -16,6 +16,7 @@
     { "name": "prs", "route": "/prs", "view": "Prs.vue", "wide": true },
     { "name": "prs-detail", "route": "/prs", "view": "Prs.vue", "click": "70.3: all results" },
     { "name": "shifts", "route": "/shifts", "view": "Shifts.vue" },
+    { "name": "maintenance", "route": "/maintenance", "view": "Maintenance.vue" },
     { "name": "fluid", "route": "/fluid", "view": "Fluid.vue" },
     { "name": "account", "route": "/account", "view": "Account.vue" },
     { "name": "admin", "route": "/admin", "view": "Admin.vue", "wide": true }

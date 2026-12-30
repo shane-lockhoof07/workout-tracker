@@ -316,10 +316,15 @@ legs (`add_legs`), each is stored as a swim, ride or run of its own, and the who
 is archived so its hours are not counted twice. Transitions are left out.
 
 **Laps.** An activity's laps are read from Garmin the first time someone opens
-it, then kept in `activity_laps`: they are one request each, and most are never
-looked at. Go finds which laps were the planned repeats and how each compares
+it, or by the sync if it is linked to a session with sets to compare and less
+than two days old, then kept in `activity_laps`: they are one request each, and
+most are never looked at. Go finds which laps were the planned repeats and how each compares
 with its target (`internal/laps.go`), reading the sets back from the session's
-description. Nothing else uses them: not load, matching or plans.
+description. If the laps do not show them, it reads the activity's recording
+(pace, heart rate and power over time) and looks there; that is one more
+request, kept in `activity_recordings`. The remark on the session's card is worked out
+from them whenever it is shown, and not stored. Nothing else uses them: not
+load, matching or plans.
 
 **Withings.** `service-garmin` also reads body weight from Withings scales
 (`app/withings.py`), since it is the service with internet access and the token
@@ -383,6 +388,17 @@ through the link (`allTests`, `prEntries`), so it can only be deleted where it
 was logged and unlinking loses nothing. A race logged on a PR feeds race
 predictions only if the athlete says so when logging it.
 
+## Maintenance
+
+Jobs on equipment that come due by distance, sessions, hours or days
+(`internal/maintenance.go`), such as greasing a chain or defogging goggles. How
+much has been used is added up when read, from the activities that started after
+the job was last done, so there is no counter for a late sync or an undo to
+leave wrong. A job counts a sport or one piece of Garmin gear. The sync reads
+gear when an activity is new, and otherwise every six hours: a request for the
+list and one for each piece in use. A job coming due shows on the dashboard and,
+between 8:00 and 21:00, goes to the phone once, without saying which job.
+
 ## Wrapped
 
 A calendar year on a page (`internal/wrapped.go`), worked out when read and
@@ -395,6 +411,19 @@ compared with the same part of the one before, and each health metric's first
 The smart water coaster (a load-cell coaster that logs drinks) posts to a
 separate intake port that the ingress never routes, with a per-device token
 created in the app. A device logs for its owner only.
+
+A phone widget logs drinks by name with the same kind of token
+([phone-widget.md](phone-widget.md)), to `POST /api/drinks` on the main port
+because a phone comes in through the ingress. It sends its whole queue each time
+and a repeated drink is recognised, so a lost answer loses nothing.
+
+Water goes both ways with Garmin (`internal/fluid_push.go`): ours is sent every 15
+minutes, and Garmin's daily totals are read with each sync, so water logged on the
+watch counts too. Caffeine stays here.
+
+A deleted drink moves to `deleted_drinks`: a phone that sends it again must not bring
+it back, and water already in Garmin is taken out by the same push, retried until
+Garmin confirms.
 
 ## Connected apps
 

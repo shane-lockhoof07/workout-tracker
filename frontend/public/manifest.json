@@ -1,7 +1,7 @@
 {
   "name": "Workout Tracker",
   "short_name": "Workouts",
-  "start_url": "/workouts/workout",
+  "start_url": "/workouts/",
   "scope": "/workouts/",
   "display": "standalone",
   "background_color": "#111111",

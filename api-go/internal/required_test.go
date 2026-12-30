@@ -1,6 +1,7 @@
 package internal
 
 import (
+	"math"
 	"strings"
 	"testing"
 	"time"
@@ -171,5 +172,65 @@ func TestASmallDipMonthsOutIsNotAZeroTrajectory(t *testing.T) {
 	dip, flat, climb := score(-2.0/42), score(0), score(2.0/42)
 	if !(dip < flat && flat < climb) || dip < flat-0.15 {
 		t.Errorf("dip %v, flat %v, climb %v", dip, flat, climb)
+	}
+}
+
+// raceAt predicts a run for an athlete with a 1:42 half marathon, holding a
+// share of the fitness 100 km asks for.
+func raceAt(metres, climbM, share float64, targets ...Target) Readiness {
+	ev := runEvent(metres)
+	ev.SubEvents[0].ElevGainM = climbM
+	refs := AthleteRefs{RunRefDistanceM: 21097.5, RunRefTimeS: 6120, WeightKg: 75}
+	return ComputeReadiness(ev, targets, refs, map[string]float64{"run": share * requiredFitness(runEvent(100000))["run"]},
+		requiredFitness(ev), nil, 0, map[string]float64{"run": 0.8}, 0, reqNow).Overall
+}
+
+func TestAHundredKilometresIsNotPredictedFromMarathonPace(t *testing.T) {
+	// Amateurs take a little over three times their marathon for 100 km.
+	marathon, ultra := raceAt(42195, 0, 1), raceAt(100000, 0, 1)
+	if x := float64(ultra.PredictedTimeS) / float64(marathon.PredictedTimeS); x < 3.0 || x > 3.35 {
+		t.Errorf("100 km is %.2f marathons: %s and %s", x, FormatDuration(ultra.PredictedTimeS), FormatDuration(marathon.PredictedTimeS))
+	}
+	if goal := raceAt(100000, 0, 1, finish(36000)); goal.PredictedTimeS != ultra.PredictedTimeS {
+		t.Errorf("the goal moved the prediction to %s", FormatDuration(goal.PredictedTimeS))
+	}
+}
+
+func TestLowEnduranceCostsMoreOverAnUltraThanAHalf(t *testing.T) {
+	slower := func(metres float64) float64 {
+		return float64(raceAt(metres, 0, 0.6).PredictedTimeS) / float64(raceAt(metres, 0, 1).PredictedTimeS)
+	}
+	if half, ultra := slower(21097.5), slower(100000); ultra <= half {
+		t.Errorf("low fitness slows a half %.3f times and 100 km %.3f", half, ultra)
+	}
+}
+
+func TestRunsUpToTheMarathonKeepRiegelAndTheirRange(t *testing.T) {
+	for _, m := range []float64{5000, 10000, 21097.5, 42195, 42200} {
+		want := int(math.Round(6120 * math.Pow(m/21097.5, riegelExponent)))
+		r := raceAt(m, 500, 1)
+		if r.PredictedTimeS != want || r.CIHighS != int(math.Round(6120*math.Pow(m/21097.5, riegelExponent)*1.09)) || r.Note != "" {
+			t.Errorf("%.0f m: %+v, want %d s", m, r, want)
+		}
+	}
+}
+
+func TestAnUltraSaysWhenItsClimbIsNotKnown(t *testing.T) {
+	flat, hilly := raceAt(100000, 0, 1), raceAt(100000, 3000, 1)
+	if hilly.PredictedTimeS <= flat.PredictedTimeS {
+		t.Errorf("3,000 m of climb took no time: %d and %d", hilly.PredictedTimeS, flat.PredictedTimeS)
+	}
+	if !strings.Contains(flat.Note, "No climb is saved") || strings.Contains(hilly.Note, "No climb is saved") {
+		t.Errorf("notes %q and %q", flat.Note, hilly.Note)
+	}
+	width := func(r Readiness) float64 { return float64(r.CIHighS-r.CILowS) / float64(r.PredictedTimeS) }
+	if m := raceAt(42195, 0, 1); width(flat) < 2*width(m) {
+		t.Errorf("range %.2f of the time for 100 km, %.2f for a marathon", width(flat), width(m))
+	}
+}
+
+func TestAnUltraReferencePredictsItsOwnDistance(t *testing.T) {
+	if got := PredictRun(100000, 43200, 100000, 0); math.Round(got) != 43200 {
+		t.Errorf("12:00 for 100 km predicts %s for the same race", FormatDuration(int(got)))
 	}
 }

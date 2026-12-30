@@ -47,6 +47,11 @@ type Store interface {
 	// makes another.
 	PredictionReviews(userID int) []StoredReview
 	SavePredictionReview(userID int, r StoredReview)
+	// DismissedFixes are the suggestions the athlete doesn't want. Dismissing one
+	// again replaces it, and RestoreFix brings it back.
+	DismissedFixes(userID int) ([]DismissedFix, error)
+	DismissFix(userID int, d DismissedFix) error
+	RestoreFix(userID, eventID int, fix string) error
 	SetActivities(userID int, a []Activity)
 	SetMetrics(userID int, m []DailyMetric)
 	NextID() int
@@ -80,6 +85,16 @@ type Store interface {
 	Laps(userID, activityID int) ([]Lap, error)
 	// SaveLaps keeps laps read from Garmin. Best-effort: they can be read again.
 	SaveLaps(userID, activityID int, laps []Lap)
+	// Recording is an activity from moment to moment, or nil if it has not
+	// been read yet. SaveRecording is best-effort, as for laps.
+	Recording(userID, activityID int) (*Recording, error)
+	SaveRecording(userID, activityID int, rec Recording)
+	// BikeSetup is the athlete's trainer, and RideEdits what they said about
+	// single rides' power, by activity.
+	BikeSetup(userID int) BikeSetup
+	SaveBikeSetup(userID int, b BikeSetup) error
+	RideEdits(userID int) map[int]RideEdit
+	SaveRideEdit(userID, activityID int, e RideEdit) error
 	Now() time.Time
 	// RecordUsage logs one model call. Best-effort: a failure here must never
 	// fail the request that made the call.
@@ -99,6 +114,22 @@ type Store interface {
 	// Garmin confirms — a row left unmarked is retried, which is safe;
 	// marking one that never landed silently loses the drink.
 	MarkGarminPushed(id int64, at string)
+	// SetGarminBefore records Garmin's total for the day just before a drink
+	// is sent, so a retry can tell whether the write landed.
+	SetGarminBefore(id int64, totalML float64) error
+	// DeleteDrink takes a drink out of every total and remembers its session
+	// id, so it cannot be logged again. garminML is how much of it Garmin
+	// holds. ErrNotFound if this user has no such drink.
+	DeleteDrink(userID int, id int64, garminML float64) error
+	// DrinkDeleted says whether a session id belongs to a deleted drink.
+	DrinkDeleted(userID int, sessionID string) bool
+	// DrinkRemovals returns deleted drinks that Garmin holds or held, on or
+	// after `since`, oldest first.
+	DrinkRemovals(userID int, since string) []DrinkRemoval
+	// SetRemovalBefore and MarkRemoved are SetGarminBefore and
+	// MarkGarminPushed for taking a drink out again.
+	SetRemovalBefore(userID int, sessionID string, totalML float64) error
+	MarkRemoved(userID int, sessionID, at string)
 	// SaveGarminHydration stores one day's total as Garmin holds it.
 	SaveGarminHydration(userID int, date string, totalML float64, at string)
 	// GarminHydration returns snapshots on or after `since`, by date.
@@ -164,6 +195,14 @@ type API struct {
 	Workouts WorkoutStore
 	// PRs holds personal-record results and the athlete's own PRs. See prs.go.
 	PRs PRStore
+	// Maintenance holds equipment jobs and Garmin gear. See maintenance.go.
+	Maintenance MaintenanceStore
+	// Drinks holds how strong each person's coffee is. See drinks.go.
+	Drinks DrinkStore
+	// hydrationMu keeps two pushes from sending the same drink twice.
+	hydrationMu sync.Mutex
+	// gearRead is when each user's gear was last read from Garmin.
+	gearRead sync.Map
 	// Notify sends phone notifications; nil without a database. See notify.go.
 	Notify   *Notifier
 	training sync.Map // user id -> *sync.Mutex; see trainingLock
@@ -237,7 +276,33 @@ func (a *API) dashboard(w http.ResponseWriter, r *http.Request) {
 	if recent == nil {
 		recent = []DailyMetric{}
 	}
+	readiness := readinessOrEmpty(a.readinessFor(uid))
+	week := dashboardWeek(sessions, acts, now)
+	easyWeek, block := false, a.activeBlock(uid)
+	if block != nil {
+		if bw := block.CurrentWeek(today); bw != nil {
+			easyWeek = bw.Recovery || bw.Phase == PhaseTaper
+		}
+	}
+	trend := dashboardTrend(a.complianceFor(uid, trendWeeks), acts, week, now)
+	pushing := dashboardLoad(LatestLoad(load), easyWeek)
+	known := a.testRecordFor(uid)
+	notes := goalNotes(readiness, sessions, acts, a.goalPaths(uid, acts, a.objectives(uid, readiness), block, now), known, today)
+	if dismissed, err := a.S.DismissedFixes(uid); err != nil {
+		// Suggestions the athlete has seen before are better than no dashboard.
+		log.Printf("dashboard: %v", err)
+	} else {
+		markDismissed(notes, readiness, dismissed)
+	}
 	writeJSON(w, 200, map[string]any{
+		"week":            week,
+		"trend":           trend,
+		"load":            pushing,
+		"days":            dashboardDays(a.withSetNotes(uid, sessions, today), acts, today, 6),
+		"plan":            dashboardPlan(block, a.liveEvents(uid), acts, trend, now),
+		"gauges":          dashboardGauges(ComputeLoadSeries(acts, now.AddDate(0, 0, -300), now), pushing, metrics, now),
+		"goal_notes":      notes,
+		"recovery":        recoveryNote(metrics, todaySessions(sessions, today), today),
 		"latest_load":     LatestLoad(load),
 		"latest_fitness":  LatestFitness(fit),
 		"week_activities": len(thisWeek),
@@ -247,7 +312,7 @@ func (a *API) dashboard(w http.ResponseWriter, r *http.Request) {
 		"upcoming":        upcomingSessions(sessions, today, 5),
 		"goals":           dashboardGoals(a.liveGoals(uid)),
 		"recent_metrics":  recent,
-		"readiness":       readinessOrEmpty(a.readinessFor(uid)),
+		"readiness":       readiness,
 	})
 }
 
@@ -304,10 +369,7 @@ func (a *API) activities(w http.ResponseWriter, r *http.Request) {
 	if len(acts) > limit {
 		acts = acts[:limit]
 	}
-	if acts == nil {
-		acts = []Activity{}
-	}
-	writeJSON(w, 200, acts)
+	writeJSON(w, 200, a.withPower(uid, acts))
 }
 
 // activityDetail handles GET and PATCH on one activity, including the
@@ -374,10 +436,10 @@ func (a *API) activityDetail(w http.ResponseWriter, r *http.Request) {
 			updated.StrengthSets = body.StrengthSets
 		}
 		a.S.UpdateActivity(uid, updated)
-		writeJSON(w, 200, updated)
+		writeJSON(w, 200, a.withPower(uid, []Activity{updated})[0])
 		return
 	}
-	writeJSON(w, 200, found)
+	writeJSON(w, 200, a.withPower(uid, []Activity{*found})[0])
 }
 
 func (a *API) load(w http.ResponseWriter, r *http.Request) {
@@ -492,7 +554,7 @@ func (a *API) schedule(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, 200, map[string]any{
 		"from": fromS, "to": toS,
-		"sessions": sessions, "activities": acts,
+		"sessions": a.withSetNotes(uid, sessions, fromS), "activities": acts,
 		"shifts": shifts, "blocks": blocks,
 		"plans":         plans,
 		"quality_score": score, "warnings": warnings,
@@ -1890,6 +1952,7 @@ func (a *API) garminSync(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 502, map[string]string{"error": err.Error()})
 		return
 	}
+	a.syncHydration(uid, 2, 0)
 	writeJSON(w, 200, map[string]any{
 		"added": added, "updated": updated, "metrics": metrics,
 		"reconciled": map[string]int{"linked": linked},
@@ -2023,10 +2086,14 @@ func (a *API) syncGarmin(uid, days int) (added, updated, metrics, linked int, er
 	if daily, derr := a.Garmin.Daily(uid, days); derr == nil {
 		metrics = a.mergeDaily(uid, daily)
 	}
+	if gerr := a.syncGear(uid, added > 0); gerr != nil {
+		log.Printf("garmin: reading user %d's gear: %v", uid, gerr) // the last read stands
+	}
 
 	// Reconcile immediately: newly ingested activities should resolve their
 	// planned sessions without waiting for anything else.
-	defer a.trainingLock(uid)()
+	unlock = a.trainingLock(uid)
+	defer unlock()
 	existing = a.S.Activities(uid) // a workout may have been finished meanwhile
 	now := a.S.Now()
 	sessions := a.S.Sessions(uid)
@@ -2047,6 +2114,8 @@ func (a *API) syncGarmin(uid, days int) (added, updated, metrics, linked int, er
 	existing, sessions = ApplyReconcile(rec, existing, sessions)
 	a.S.SetActivities(uid, existing)
 	a.S.SetSessions(uid, sessions)
+	unlock() // laps wait on Garmin too
+	a.readNewLaps(uid)
 
 	return added, updated, metrics, len(rec.Linked), nil
 }
@@ -2533,7 +2602,7 @@ func (a *API) buildBlockFor(c Call, eventIDStr, peakStr, intent string) (Trainin
 	thisWeek, _ := WeekBounds(now)
 	events, goals := a.liveEvents(uid), a.liveGoals(uid)
 	prefs := a.S.Preferences(uid)
-	objs := BuildObjectives(events, goals, prefs)
+	objs := a.objectives(uid, a.readinessFor(uid))
 	var legs []blockLeg
 	switch eventIDStr {
 	case "none":

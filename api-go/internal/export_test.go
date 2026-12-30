@@ -24,12 +24,23 @@ func (a *API) UndoSwap(w http.ResponseWriter, r *http.Request)     { a.undoSwap(
 func (a *API) WorkoutFeedback(w http.ResponseWriter, r *http.Request) {
 	a.workoutFeedback(w, r)
 }
-func (a *API) RefreshWeights(uid int) { a.refreshWeights(uid) }
+func (a *API) MaintenanceList(w http.ResponseWriter, r *http.Request)   { a.maintenanceList(w, r) }
+func (a *API) MaintenanceSave(w http.ResponseWriter, r *http.Request)   { a.maintenanceSave(w, r) }
+func (a *API) MaintenanceDelete(w http.ResponseWriter, r *http.Request) { a.maintenanceDelete(w, r) }
+func (a *API) MaintenanceDone(w http.ResponseWriter, r *http.Request)   { a.maintenanceDone(w, r) }
+func (a *API) MaintenanceUndo(w http.ResponseWriter, r *http.Request)   { a.maintenanceUndo(w, r) }
+func (a *API) RefreshWeights(uid int)                                   { a.refreshWeights(uid) }
 func (a *API) SyncGarmin(uid, days int) (int, int, int, int, error) {
 	return a.syncGarmin(uid, days)
 }
 func (a *API) SyncCalendar(uid int) (CalendarSync, error)            { return a.syncCalendar(uid) }
 func (a *API) ActivityLaps(w http.ResponseWriter, r *http.Request)   { a.activityLaps(w, r) }
+func (a *API) ReadNewLaps(uid int)                                   { a.readNewLaps(uid) }
+func (a *API) Schedule(w http.ResponseWriter, r *http.Request)       { a.schedule(w, r) }
+func (a *API) SetEventGoal(w http.ResponseWriter, r *http.Request)   { a.setEventGoal(w, r) }
+func (a *API) DismissFix(w http.ResponseWriter, r *http.Request)     { a.dismissFix(w, r) }
+func (a *API) DashboardPage(w http.ResponseWriter, r *http.Request)  { a.dashboard(w, r) }
+func (a *API) PlanGoalTest(w http.ResponseWriter, r *http.Request)   { a.planGoalTest(w, r) }
 func (a *API) CalendarChoose(w http.ResponseWriter, r *http.Request) { a.calendarChoose(w, r) }
 func (a *API) CalendarCallback(w http.ResponseWriter, r *http.Request) {
 	a.calendarCallback(w, r)

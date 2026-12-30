@@ -16,6 +16,7 @@ from datetime import date, datetime, timedelta
 from typing import Any, Iterator
 
 from garminconnect import Garmin
+from garminconnect.activity_details import parse_activity_detail_metrics
 
 log = logging.getLogger(__name__)
 
@@ -94,6 +95,8 @@ class GarminClient:
         # Races already split into legs: activity id -> legs. The sync reads the
         # same recent activities every hour, and a race does not change.
         self._legs: dict[int, list[dict[str, Any]]] = {}
+        # The number Garmin files gear under, which never changes.
+        self._profile_number: int | None = None
         # A login paused waiting for an MFA code: (api, client_state).
         self._pending: tuple[Garmin, Any] | None = None
 
@@ -421,6 +424,60 @@ class GarminClient:
             })
         if not out:
             log.warning("activity %s has no laps: the answer has %s", activity_id, sorted(raw))
+        return out
+
+    def gear(self) -> list[dict[str, Any]]:
+        """The bikes, shoes and other gear in the account, each with the ids of
+        the activities it was used on: a request per piece, where asking each
+        activity for its gear would be a request per activity. Retired gear is
+        listed without them (None), as they no longer change."""
+        if self._profile_number is None:
+            try:
+                device = self._call(self.api.get_device_last_used) or {}
+            except Exception as e:  # noqa: BLE001 — an account without a device
+                log.info("user %d: no last used device: %s", self.user_id, e)
+                device = {}
+            number = device.get("userProfileNumber") or (self._call(self.api.get_user_profile) or {}).get("id")
+            if not number:
+                raise RuntimeError("Garmin gave no profile number")
+            self._profile_number = int(number)
+        out = []
+        for g in self._call(self.api.get_gear, self._profile_number) or []:
+            if not (uuid := g.get("uuid")):
+                continue
+            retired = str(g.get("gearStatusName") or "").lower() == "retired"
+            used = None
+            if not retired:
+                acts = self._call(self.api.get_gear_activities, uuid) or []
+                used = [i for i in (self._activity_id(a) for a in acts) if i]
+            out.append({
+                "id": uuid,
+                "name": g.get("displayName") or g.get("customMakeModel") or g.get("gearTypeName") or "Gear",
+                "kind": g.get("gearTypeName") or "",
+                "retired": retired,
+                "activities": used,
+            })
+        return out
+
+    def recording(self, activity_id: int) -> dict[str, list[float]]:
+        """The activity from moment to moment: seconds on the timer, metres so
+        far, heart rate and watts, 0 where the watch had none. Garmin thins it
+        to 2000 points, so an hour has one about every 2 s."""
+        raw = self._call(self.api.get_activity_details, activity_id) or {}
+        out: dict[str, list[float]] = {"t": [], "d": [], "hr": [], "w": []}
+        metres = 0.0
+        for p in parse_activity_detail_metrics(raw):
+            t = p.get("sumDuration")
+            if t is None or (out["t"] and round(float(t), 1) <= out["t"][-1]):
+                continue  # the timer was stopped
+            # The distance has gaps where the signal was lost.
+            metres = max(metres, float(p.get("sumDistance") or 0))
+            out["t"].append(round(float(t), 1))
+            out["d"].append(round(metres, 1))
+            out["hr"].append(round(p.get("directHeartRate") or 0))
+            out["w"].append(round(p.get("directPower") or 0))
+        if not out["t"]:
+            log.warning("activity %s has no recording: the answer has %s", activity_id, sorted(raw))
         return out
 
     def add_legs(self, activity: dict[str, Any]) -> dict[str, Any]:

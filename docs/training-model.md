@@ -213,7 +213,8 @@ readiness = 0.40 · fitness_ratio      // current vs required discipline fitness
    from, the distance stands alone.
 
 The predicted time never depends on the target. Its own allowance for low
-fitness uses fixed levels per kind of event (`timeFitness`).
+fitness uses fixed levels per kind of event (`timeFitness`), except that a run
+over 45 km uses what its distance asks for when that is more.
 
 A **hunt** asks for 3.5 hours of rucking and 1.5 of lifting a week, scored 70/30.
 A **strength event** is scored on its goal lifts (`goal_lifts.go`): fitness_ratio
@@ -249,6 +250,33 @@ so the exponent is fitted per-athlete when there's enough data (≥3 efforts acr
 distances) and falls back to 1.06 when there isn't. Calculators of this kind are
 [~80% accurate](https://runnersconnect.net/race-calculators/) — which is why a
 confidence interval is shown rather than a single number pretending at precision.
+
+Beyond the marathon the exponent is **1.34**. Riegel's was fitted to efforts
+under four hours, and carried on to 100 km it promised a 1:42 half marathoner
+8:51. [591 amateurs](https://doi.org/10.1371/journal.pone.0279662) who raced
+both in one year averaged 3:52 for the marathon and 12:17 for 100 km, which is
+where 1.34 comes from. It applies only to the part of the distance beyond the
+marathon (or beyond the reference run, if that was longer), so shorter
+predictions don't move, and a personal exponent doesn't replace it: trials up to
+the marathon say nothing about hour ten.
+
+For a run over 45 km:
+
+- Every 100 m of saved climb counts as another kilometre, as it does in the
+  training an event asks for. That is the ITRA's effort-kilometre;
+  [fell-race records](https://doi.org/10.1080/02640410600874906) put it nearer
+  800 m. With no climb saved, none is assumed and the note says so.
+- The range widens with distance, to 18% faster and 25% slower at 100 km. The
+  study's standard error was 14%, so 80% of runners fall within about 18%.
+- The allowance for low fitness is measured against what the distance asks for,
+  when that is more than the level used for shorter runs.
+
+What is judgement here: using one exponent from 42 to 100 km, when the study only
+measured the two ends (50 km is the least certain); the 45 km line; the extra room
+on the slow side; and keeping the same fitness allowance (18% at most) as for
+shorter races. The study's runners were average entrants on road courses with
+their own hills, so someone fully trained for 100 km may beat the prediction.
+Shorter runs still ignore climb.
 
 **Cycling:** critical-power model. Predicted sustainable power for the event
 duration from your power-duration curve, then solved against the course
@@ -342,6 +370,89 @@ chat, so "your swim is the constraint" can shape a requested change. How the
 weeks divide between goals is decided by the goal timeline (below), not by
 readiness.
 
+#### On the dashboard, in words
+
+The home page leads with what the numbers mean (`dashboard_story.go`,
+`dashboard_plan.go`); the charts are one tap below. Each card has one tone, and the page colours by it.
+The cut-offs are judgement, not measurements:
+
+- **This week:** of the sessions due so far, 75% done is mostly on track, and
+  under 50% is well behind. Sessions still to come don't count against it.
+- **Following the plan:** the same shares over the last four finished weeks,
+  once two had a plan. 90% of the planned time on other sessions is told apart
+  from too little training.
+- **How hard you're pushing:** ACWR as a percentage above or below usual. Up to
+  15% over is usual, 30% over is too much, 20% under is light.
+- **The plan timeline** shows each week's planned hours by phase, with hours
+  trained over them. Walks and lift-served snowboarding are not training hours. Events after its last week are listed beside it. Weeks gone by use what was really planned that week when
+  it is known, and the block's hours otherwise.
+- **Your body** shows each number as its distance from your own average, which
+  is always the middle of the bar. Fitness (CTL, aerobic) is against its average
+  over the last 6 months, and 5% in 4 weeks counts as a trend. Freshness is TSB as a share of CTL: under -30% is very tired, -30% to
+  -10% is tired from good work, up to +5% balanced, over +25% very rested.
+  HRV and sleep are 7-day averages against your own normal; sleep under 7 h is
+  short for anyone.
+- **Goals with a time** are judged by tests (`dashboard_tests.go`): FTP for the
+  bike, CSS for the swim, 30-minute threshold pace for the run. Each leg's goal
+  time is worked back, through the prediction that turns a test into a time, to
+  the result it needs with the endurance in place. A goal set only for the whole
+  race asks the same share of each leg. Where the result will likely be on the
+  day is the typical rate of gain (`benchmarkRate`, by experience, three weeks in
+  four), moved towards the athlete's own as tests at least 3 weeks apart add up,
+  and never more than 12%. The next test's target is on a straight line from the
+  last result to the need two weeks before the race. Within 1% counts as there.
+  Falling short is only a warning within 12 weeks. A goal whose tests are all
+  fast enough but whose finish time is not is short of endurance.
+- **The rough finish time** of a goal with a test in every leg is each test as
+  expected on the day, slowed for the fitness the plan's hours leave missing, the
+  way today's prediction is (`outlookFor`).
+- **What you can do** (`goal_plan.go`) offers tests in the unwritten weeks of the
+  current plan, and goal times that match that finish: the same total shared out
+  by what each sport can do when that is enough, and a later one when it isn't.
+  One the athlete dismisses stays away, even as the time it offers moves, until
+  they change the event's goal times, date or course.
+- **For a goal with a leg untested** (`dashboard_goals.go`), the finish time carries fitness per sport on
+  to the day twice: with the training
+  of the last 6 weeks kept up, and with the plan's weekly hours split by sport
+  as the season outline splits them. It becomes a time by the same rule
+  that turns a goal into training, 7% more training for 1% faster, starting from
+  today's prediction. Fitness is held for 21 days so that a taper doesn't read as
+  getting slower, and the plan's last four weeks are carried on for up to 8 more.
+  All of this is judgement, and the plan line assumes every session is
+  done. No sport is projected to improve by more than 6%. It decides the verdict
+  only when a goal has no tests. Hours a week are
+  the average over 6 weeks, and the plan's best 4 weeks before the event.
+- **Recovery** is one line on today's card. One night counts as poor under 6 h
+  or 1.5 h below usual, or with HRV 15% below usual; a week does at 45 min or
+  10% below.
+
+### Power on a bike without a power meter
+
+`bike_power.go` works out a ride's average power when nothing measured it, each
+time it is read. It is never stored as a measurement.
+
+- **On a trainer with a fixed magnetic brake**, watts rise in a straight line with
+  wheel speed, one line for each lever position. The lines are read off the
+  maker's chart, and one known speed and power sets their height. Such charts can
+  be 50 W or more from a power meter, so what matters is that the known point
+  comes from the same source as the FTP: then rides, laps and zones agree with
+  each other, whatever the true number. The usual level counts from the day it
+  is set, and a change leaves older rides as they were. A ride from before that
+  has no watts until the athlete says which level it was on.
+- **Outdoors** it is the race prediction (`PredictBike`) run backwards, from
+  average speed, climbing and weight, plus 3% lost in the chain. Wind, drafting
+  and stops are not in it, and nothing is given back for descents, so a hilly
+  ride reads high. It is rounded to 5 W and never used to judge a repeat.
+- **While riding**, a session's watts are also shown as a speed at the usual
+  level, and for the road as a heart rate: 69–83% of threshold heart rate for
+  endurance, 84–94% for tempo and 95–105% for threshold. Efforts above that go by
+  feel, as the heart lags behind them.
+
+A ride outdoors gets more room before it differs from the plan, for lights and
+traffic: a repeat may be 25% or 45 s out in length (10% or 10 s otherwise) and 10%
+out in power (3%), and a whole ride 40% out in load (25%) or 25% in distance
+(15%). All of these are judgement.
+
 ### Goal phases
 
 Goals change through the year, so the plan is driven by a **goal timeline**
@@ -351,6 +462,16 @@ and a share of each week. A
 block runs from now to the date that matters most, building toward each event
 on the way, tapering into it and recovering after. The design is in
 [multi-goal-planning.md](multi-goal-planning.md).
+
+A race's own share of the week is split between its legs by its kind
+(`eventMix`), and its goal times then move some of that (`leanMix`). A leg whose
+test is expected to fall short on the day gets 4% more weight for each 1% it is
+short, up to 60% more. A leg that is already fast enough, and has the fitness the
+distance asks for, keeps 60% of its weight. Strength and the other goals keep
+what they had. The split follows new tests, so it eases off as the gap closes; it
+applies to weeks not written yet. A new block also gets a test every 4 weeks or
+so, until 2 weeks before the race, in each sport that is short. The 4%, 60% and
+60% are judgement.
 
 ---
 
@@ -642,8 +763,30 @@ run together, so a lap as long as several counts as that many, unless it is the
 planned warm-up or cool-down or more than 8% slower than the target. It is on
 target if it is with or without the planned rest in its time, since the lap
 does not say whether the rest was taken. These margins are judgement, not
-measured. Laps the watch made every mile or kilometre show nothing about timed
-repeats, and the page says so instead of guessing.
+measured.
+
+The watch may also lap by itself every mile or kilometre inside a repeat. Those
+laps are exact to a few metres, so such laps in a row and the one after them
+count as one, judged as a whole: three miles and the rest of a 30 min run are
+one 30 min lap. The steady part of an easy session is compared the same way,
+within 25% of its length.
+
+When no lap shows a repeat, the activity's recording is searched instead
+(`internal/recording.go`), for runs, rucks, hikes and rides. A repeat is a
+stretch within 10% of its length whose pace (or power, or a trainer's speed) is
+at least 8% above both the easy time beside it and the easy part of the whole
+activity. Heart rate is shown and not searched, as it trails the effort. An easy
+run has no such edge, so its steady part is taken by the clock from the planned
+minutes, and the page says so. Climbs, swims, and road rides without a power
+meter are not searched. These margins are judgement too.
+
+"Calibrate and save" after a treadmill run corrects the run's distance but not
+its laps or recording, so those are scaled by the same amount before their pace
+is judged. This takes the watch to have been out by as much all the way through.
+
+The session's card says how it went in a line, such as "3 of 5 repeats on
+target, 2 slower". It is a remark: the session's status, compliance and the
+planner do not go by it.
 
 ### Linking activities to planned sessions
 

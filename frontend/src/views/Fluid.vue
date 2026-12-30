@@ -5,12 +5,12 @@ import { api, currentUser } from '../lib/api'
 import FluidChart from '../components/FluidChart.vue'
 import InfoTip from '../components/InfoTip.vue'
 
-// Water and caffeine, from the smart coaster.
+// Water and caffeine, from the smart coaster, a phone's widget and this page.
 //
 // Two numbers for today and a daily series behind them. The two are kept
 // visually distinct throughout because they are not the same kind of fact:
-// water is a volume the coaster measured, caffeine is an estimate derived
-// from that volume and an assumed strength.
+// water is a volume, caffeine is an estimate from the drink and an assumed
+// strength.
 
 const { mobile } = useDisplay()
 
@@ -68,22 +68,30 @@ const snack = ref({ show: false, text: '', color: 'success' })
 // Common pours, so the usual case is one tap rather than typing.
 const PRESETS = {
   water: [250, 500, 750],
-  caffeine: [120, 240, 350],
 }
 const presets = computed(() => PRESETS[entry.value.kind] || [])
 
-async function logDrink(ml) {
+// Drip coffee goes by the half cup. The server knows what a cup holds.
+const cups = ref(1)
+const dripName = computed(() => `Drip coffee ${cups.value} ${cups.value > 1 ? 'cups' : 'cup'}`)
+
+function logDrink(ml) {
   const volume = ml ?? Number(entry.value.volume)
   if (!volume || volume <= 0) return
+  return send({ kind: entry.value.kind, volume_ml: volume }, `${volume} ml of ${entry.value.kind}`)
+}
+
+async function send(body, what) {
   saving.value = true
   try {
-    const res = await api.logIntake({ kind: entry.value.kind, volume_ml: volume })
+    const res = await api.logIntake(body)
     entry.value.volume = null
+    cups.value = 1
 
     // Water reports what Garmin did with it. Saying "saved" when the Garmin
     // write failed is the one outcome worth never printing — that is exactly
     // the failure this page exists to make visible.
-    let text = `Logged ${volume} ml of ${entry.value.kind}.`
+    let text = `Logged ${what}.`
     let color = 'success'
     if (res.garmin_error) {
       text = `Saved locally, but Garmin rejected it: ${res.garmin_error}`
@@ -105,6 +113,47 @@ async function logDrink(ml) {
   }
 }
 
+const deleting = ref(0)
+async function remove(d) {
+  const name = d.label || `${Math.round(d.volume_ml)} ml of ${d.kind}`
+  if (!confirm(`Delete ${name} from ${timeOf(d.ended_at)}?`)) return
+  deleting.value = d.id
+  try {
+    const res = await api.deleteDrink(d.id)
+    snack.value = res.garmin_waiting
+      ? { show: true, color: 'warning', text: 'Deleted here. It leaves Garmin once Garmin can be reached.' }
+      : { show: true, color: 'success', text: `Deleted ${name}.` }
+    await load()
+  } catch (e) {
+    snack.value = { show: true, color: 'error', text: e.response?.data?.error || 'Could not delete that.' }
+  } finally {
+    deleting.value = 0
+  }
+}
+
+// --- caffeine per drink --------------------------------------------------
+const strengths = ref({ drip_mg_per_cup: null, espresso_mg_per_shot: null })
+const savingStrengths = ref(false)
+const showStrengths = ref(false)
+watch(data, d => { if (d?.strengths && !showStrengths.value) strengths.value = { ...d.strengths } })
+
+async function saveStrengths() {
+  savingStrengths.value = true
+  try {
+    await api.saveDrinkStrengths({
+      drip_mg_per_cup: Number(strengths.value.drip_mg_per_cup),
+      espresso_mg_per_shot: Number(strengths.value.espresso_mg_per_shot),
+    })
+    showStrengths.value = false
+    snack.value = { show: true, color: 'success', text: 'Saved. Coffees from now on use this.' }
+    await load()
+  } catch (e) {
+    snack.value = { show: true, color: 'error', text: e.response?.data?.error || 'Could not save that.' }
+  } finally {
+    savingStrengths.value = false
+  }
+}
+
 const pushing = ref(false)
 async function pushNow() {
   pushing.value = true
@@ -114,10 +163,12 @@ async function pushNow() {
       show: true,
       color: res.error ? 'error' : 'success',
       text: res.error
-        ? `Push failed: ${res.error}`
-        : `${res.pushed} pushed, ${res.reconciled} already in Garmin.`,
+        ? `Sync failed: ${res.error}`
+        : `Synced with Garmin. ${res.pushed} sent.`,
     }
     await load()
+  } catch (e) {
+    snack.value = { show: true, color: 'error', text: e.response?.data?.error || 'Could not sync.' }
   } finally {
     pushing.value = false
   }
@@ -176,11 +227,12 @@ const RANGES = [
             </div>
             <div v-if="waterFromGarmin" class="text-caption text-medium-emphasis mt-1">
               <v-icon icon="mdi-check-circle-outline" size="12" /> from Garmin —
-              includes anything logged in the Garmin app
+              includes anything logged in the Garmin app<template v-if="today.water_waiting_ml">,
+              plus {{ Math.round(today.water_waiting_ml) }} ml on its way there</template>
             </div>
             <div v-else class="text-caption text-warning mt-1">
-              <v-icon icon="mdi-alert-outline" size="12" /> from the coaster —
-              Garmin unreachable, so water logged in the Garmin app is not counted
+              <v-icon icon="mdi-alert-outline" size="12" /> logged in this app only —
+              Garmin's total for today has not been read
             </div>
           </v-card-text>
         </v-card>
@@ -192,11 +244,10 @@ const RANGES = [
             <div class="d-flex align-center">
               <div class="text-caption text-medium-emphasis">Caffeine today</div>
               <InfoTip title="Where this number comes from" :width="380">
-                Estimated, not measured. The coaster weighs what you drank and
-                multiplies by an assumed strength (about 0.4&nbsp;mg per ml for
-                drip coffee), so it tracks how much coffee you drank rather
-                than how strong it was. The raw grams are stored too, so a
-                better figure can be applied to past days later.
+                Estimated, not measured. Drip coffee counts by the 8&nbsp;oz cup
+                and espresso by the shot, at the strengths set under Caffeine
+                per drink. The coaster, and a coffee entered in ml, use about
+                0.4&nbsp;mg per ml.
               </InfoTip>
             </div>
             <div class="text-h3 mt-1">{{ caffeineMG }}<span class="text-h6"> mg</span></div>
@@ -222,10 +273,9 @@ const RANGES = [
         <div class="d-flex align-center mb-3">
           <span class="text-subtitle-2">Log a drink</span>
           <InfoTip title="Where these go" :width="400">
-            Both are stored here. Water is also pushed to Garmin straight
-            away, by the same path a coaster session takes — so this is the
-            quickest way to check the whole chain is working. Caffeine stays
-            in this app: Garmin has no field for it.
+            Both are stored here. Water is also sent to Garmin straight
+            away, and water logged in Garmin comes back with every sync.
+            Caffeine stays in this app.
           </InfoTip>
           <v-spacer />
           <span v-if="pendingPush" class="text-caption text-warning mr-2">
@@ -233,28 +283,58 @@ const RANGES = [
           </span>
           <v-btn
             v-if="garminEnabled"
-            size="small" variant="text" :loading="pushing"
-            prepend-icon="mdi-cloud-upload-outline" @click="pushNow"
-          >Push to Garmin</v-btn>
+            variant="text" min-height="44" :loading="pushing"
+            prepend-icon="mdi-sync" @click="pushNow"
+          >Sync Garmin</v-btn>
         </div>
 
         <v-btn-toggle
-          v-model="entry.kind" density="compact" variant="outlined"
+          v-model="entry.kind" variant="outlined"
           mandatory class="mb-3"
         >
           <v-btn value="water" size="small" prepend-icon="mdi-cup-water">Water</v-btn>
           <v-btn value="caffeine" size="small" prepend-icon="mdi-coffee">Coffee</v-btn>
         </v-btn-toggle>
 
+        <div v-if="entry.kind === 'caffeine'" class="mb-4">
+          <div class="d-flex flex-wrap ga-2 align-center mb-3">
+            <v-btn icon="mdi-minus" variant="tonal" size="44" aria-label="Half a cup less"
+              :disabled="cups <= 0.5" @click="cups -= 0.5" />
+            <span class="text-center" style="min-width: 64px" aria-live="polite">
+              {{ cups }} {{ cups > 1 ? 'cups' : 'cup' }}
+            </span>
+            <v-btn icon="mdi-plus" variant="tonal" size="44" aria-label="Half a cup more"
+              :disabled="cups >= 10" @click="cups += 0.5" />
+            <v-btn color="warning" variant="flat" min-height="44" :disabled="saving"
+              @click="send({ drink: dripName }, dripName)">Log drip</v-btn>
+          </div>
+          <div class="d-flex flex-wrap ga-2 align-center">
+            <v-btn v-for="s in ['single', 'double']" :key="s" color="warning" variant="tonal"
+              min-height="44" :disabled="saving"
+              @click="send({ drink: `Espresso ${s}` }, `Espresso ${s}`)">{{ s }} shot</v-btn>
+          </div>
+          <v-btn variant="text" min-height="44" class="px-0 mt-1"
+            :append-icon="showStrengths ? 'mdi-chevron-up' : 'mdi-chevron-down'"
+            @click="showStrengths = !showStrengths">Caffeine per drink</v-btn>
+          <form v-if="showStrengths" class="d-flex flex-wrap ga-2 align-center mt-2"
+            @submit.prevent="saveStrengths">
+            <v-text-field v-model="strengths.drip_mg_per_cup" type="number" step="any" label="Drip, 8 oz cup"
+              suffix="mg" variant="outlined" density="compact" hide-details style="min-width: 140px; max-width: 170px" />
+            <v-text-field v-model="strengths.espresso_mg_per_shot" type="number" step="any" label="Espresso shot"
+              suffix="mg" variant="outlined" density="compact" hide-details style="min-width: 140px; max-width: 170px" />
+            <v-btn type="submit" variant="tonal" min-height="44" :loading="savingStrengths">Save</v-btn>
+          </form>
+        </div>
+
         <div class="d-flex flex-wrap ga-2 align-center">
           <v-btn
             v-for="ml in presets" :key="ml"
-            size="small" variant="tonal" :disabled="saving"
+            min-height="44" variant="tonal" :disabled="saving"
             :color="entry.kind === 'water' ? 'info' : 'warning'"
             @click="logDrink(ml)"
           >{{ ml }} ml</v-btn>
 
-          <v-divider vertical class="mx-1" />
+          <v-divider v-if="presets.length" vertical class="mx-1" />
 
           <v-text-field
             v-model="entry.volume" type="number" density="compact"
@@ -263,7 +343,7 @@ const RANGES = [
             @keyup.enter="logDrink()"
           />
           <v-btn
-            size="small" variant="flat" :loading="saving"
+            min-height="44" variant="flat" :loading="saving"
             :color="entry.kind === 'water' ? 'info' : 'warning'"
             :disabled="!entry.volume" @click="logDrink()"
           >Log</v-btn>
@@ -306,11 +386,12 @@ const RANGES = [
         <div v-if="!drinks.length" class="text-body-2 text-medium-emphasis">
           Nothing logged yet today.
         </div>
-        <v-table v-else density="compact">
+        <v-table v-else density="compact" :class="{ narrow: mobile }">
           <thead>
             <tr>
-              <th>Time</th><th>Kind</th><th class="text-right">Volume</th>
-              <th class="text-right">Caffeine</th><th class="text-right">Sips</th>
+              <th>Time</th><th>Kind</th><th v-if="!mobile" class="text-right">Volume</th>
+              <th class="text-right">Caffeine</th><th v-if="!mobile" class="text-right">Sips</th>
+              <th><span class="d-sr-only">Delete</span></th>
             </tr>
           </thead>
           <tbody>
@@ -320,18 +401,23 @@ const RANGES = [
                 <v-chip
                   size="x-small" variant="tonal"
                   :color="d.kind === 'water' ? 'info' : 'warning'"
-                >{{ d.kind }}</v-chip>
+                >{{ d.label || d.kind }}</v-chip>
+                <div v-if="mobile" class="text-caption text-medium-emphasis">{{ Math.round(d.volume_ml) }} ml</div>
               </td>
-              <td class="text-right">{{ Math.round(d.volume_ml) }} ml</td>
+              <td v-if="!mobile" class="text-right">{{ Math.round(d.volume_ml) }} ml</td>
               <td class="text-right">
                 {{ d.caffeine_mg ? Math.round(d.caffeine_mg) + ' mg' : '—' }}
               </td>
-              <td class="text-right text-medium-emphasis">{{ d.sips || '—' }}</td>
+              <td v-if="!mobile" class="text-right text-medium-emphasis">{{ d.sips || '—' }}</td>
+              <td class="text-right">
+                <v-btn icon="mdi-delete-outline" variant="text" size="44" :loading="deleting === d.id"
+                  :disabled="!!deleting" :aria-label="`Delete ${d.label || d.kind}`" @click="remove(d)" />
+              </td>
             </tr>
           </tbody>
         </v-table>
         <div v-if="waterFromGarmin" class="text-caption text-medium-emphasis mt-2">
-          Coaster and manual entries only. Water logged in the Garmin app
+          Drinks logged through this app only. Water logged in the Garmin app
           counts toward the total above but has no per-drink breakdown to show.
         </div>
       </v-card-text>
@@ -349,6 +435,8 @@ const RANGES = [
   display: inline-block; width: 9px; height: 9px;
   border-radius: 2px; margin-right: 5px;
 }
+/* Time, name, caffeine and delete side by side at 360px. */
+.narrow :deep(th), .narrow :deep(td) { padding: 0 4px !important; white-space: nowrap; }
 .key.water { background: #4f9cf9; }
 .key.caffeine { background: #f5a623; }
 </style>

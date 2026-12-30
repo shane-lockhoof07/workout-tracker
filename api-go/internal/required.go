@@ -42,8 +42,7 @@ func legWeekMin(leg SubEvent, legs int) float64 {
 	case "bike":
 		return 105 * math.Pow(leg.DistanceM/20000, 0.56)
 	case "run", "ruck", "hike":
-		// Every 100 m climbed counts as another kilometre on foot.
-		m := 130 * math.Pow((leg.DistanceM+10*leg.ElevGainM)/5000, 0.475)
+		m := 130 * math.Pow(effortM(leg)/5000, 0.475)
 		if legs > 1 {
 			m *= triathlonRunShare
 		}
@@ -52,24 +51,20 @@ func legWeekMin(leg SubEvent, legs int) float64 {
 	return 0
 }
 
+// effortM is a leg on foot as flat metres: every 100 m climbed counts as
+// another kilometre.
+func effortM(leg SubEvent) float64 { return leg.DistanceM + 10*leg.ElevGainM }
+
 // requiredFitness is the fitness, per discipline, of someone training as the
 // event's distance asks, before any target. Every leg's training counts
 // towards the others the way the athlete's own does.
 func requiredFitness(ev Event) map[string]float64 {
-	week := map[string]float64{}
-	for _, se := range ev.SubEvents {
-		week[se.Discipline] += legWeekMin(se, len(ev.SubEvents))
-	}
-	if len(week) == 0 {
-		switch ev.Kind {
-		case "run":
-			week["run"] = legWeekMin(SubEvent{Discipline: "run", DistanceM: defaultRunM}, 1)
-		case "hunt":
-			week["ruck"], week["strength"] = huntRuckWeekMin, huntStrengthWeekMin
-		case "strength":
-			week["strength"] = strengthWeekMin
-		}
-	}
+	return weekFitness(eventWeekMin(ev))
+}
+
+// weekFitness is the fitness, per discipline, that training these minutes a
+// sport every week would hold.
+func weekFitness(week map[string]float64) map[string]float64 {
 	out := map[string]float64{}
 	for sport, minutes := range week {
 		// Endurance weeks are mostly easy with a fifth hard; lifting is moderate.
@@ -87,6 +82,26 @@ func requiredFitness(ev Event) map[string]float64 {
 	return out
 }
 
+// eventWeekMin is the training week, in minutes a sport, that prepares an
+// athlete for the event's distance, before any target.
+func eventWeekMin(ev Event) map[string]float64 {
+	week := map[string]float64{}
+	for _, se := range ev.SubEvents {
+		week[se.Discipline] += legWeekMin(se, len(ev.SubEvents))
+	}
+	if len(week) == 0 {
+		switch ev.Kind {
+		case "run":
+			week["run"] = legWeekMin(SubEvent{Discipline: "run", DistanceM: defaultRunM}, 1)
+		case "hunt":
+			week["ruck"], week["strength"] = huntRuckWeekMin, huntStrengthWeekMin
+		case "strength":
+			week["strength"] = strengthWeekMin
+		}
+	}
+	return week
+}
+
 // targetDemand is how much of the distance's training a target asks for: 1 at
 // the time predicted today, more for a faster one. Without a target or a
 // prediction there is only the distance to go by.
@@ -100,7 +115,13 @@ func targetDemand(predictedS, targetS float64) float64 {
 // timeFitness is the fitness at which an athlete races a distance as well as
 // their test results say; below it the prediction slows. It is apart from
 // requiredFitness because a predicted time must not depend on the time hoped for.
+//
+// An ultra asks for its own distance's fitness when that is more. One level for
+// every run gave a 100 km the same allowance as a 5k.
 func timeFitness(ev Event) float64 {
+	if isUltra(ev) {
+		return math.Max(45, requiredFitness(ev)["run"])
+	}
 	if f := map[string]float64{
 		"triathlon_140.6": 95, "triathlon_70.3": 72, "triathlon_olympic": 52,
 		"triathlon_sprint": 38, "hunt": 68, "run": 45,
