@@ -66,7 +66,7 @@ Withings never needs to reach the app.
 **Planned meals (optional).** The food diary can offer the meals of a
 [meal-planner](https://github.com/shane-lockhoof07/meal-planner). Make a token
 there with `meal-planner ha-token diary`, and a Secret `workout-mealplanner`
-holding `MEALPLANNER_URL` (`http://meal-planner.meal-planner.svc.cluster.local:8080`)
+holding `MEALPLANNER_URL` (`http://web.meal-planner.svc.cluster.local`)
 and `MEALPLANNER_TOKEN`. The API may not reach it until your overlay allows that:
 
 ```yaml
