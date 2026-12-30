@@ -2,11 +2,14 @@
 import { computed, ref, watch } from 'vue'
 import { useDisplay } from 'vuetify'
 import { api, errorText } from '../lib/api'
-import { amount, newID, recentFoods, scaled } from '../lib/diary'
+import { amount, newID, perServing, recentFoods, scaled } from '../lib/diary'
 import BarcodeScanner from './BarcodeScanner.vue'
+import RecipeLines from './RecipeLines.vue'
+import SavedMeal from './SavedMeal.vue'
 
-// Finds a food and how much of it: a search, the foods eaten lately, a barcode,
-// a label typed in, or just the calories. Emits what an entry needs.
+// Finds a food and how much of it: a search, saved meals, the household's
+// recipes, the foods eaten lately, a barcode, a label typed in, or just the
+// calories. Emits what an entry needs.
 //
 // With `foodOnly` it stops at the food: that is for saying what an ingredient
 // of a recipe is.
@@ -14,6 +17,7 @@ const open = defineModel({ type: Boolean })
 const props = defineProps({
   title: { type: String, default: 'Add food' },
   foodOnly: Boolean,
+  ingredient: Boolean, // for a saved meal, so not the place to start another
   // An entry to change the amount of, rather than a new one.
   entry: { type: Object, default: null },
   start: { type: String, default: '' }, // a first search
@@ -28,11 +32,16 @@ const recent = ref(true)
 const busy = ref(false)
 const problem = ref('')
 const food = ref(null)
+const recipes = ref([])
+const recipeProblem = ref('')
+const recipesBusy = ref(false)
+const all = ref({}) // the sections shown in full
 
 watch(open, (v) => {
   if (!v) { step.value = 'closed'; return } // also stops the camera
   problem.value = ''
   foods.value = []
+  recipes.value = []
   q.value = props.start
   if (props.entry) editAmount(props.entry)
   else { step.value = 'search'; search() }
@@ -47,6 +56,8 @@ async function search() {
   const n = ++asked
   const text = q.value?.trim() || ''
   busy.value = true
+  all.value = {}
+  findRecipes(text, n)
   try {
     const got = text ? await api.searchFoods(text) : await recentFoods()
     if (n !== asked) return
@@ -61,6 +72,78 @@ async function search() {
     if (n === asked) busy.value = false
   }
 }
+
+// Apart from the foods, which must not wait for the meal planner.
+async function findRecipes(text, n) {
+  recipeProblem.value = ''
+  recipesBusy.value = false
+  if (!text || props.foodOnly) { recipes.value = []; return }
+  recipesBusy.value = true
+  try {
+    const got = await api.findRecipes(text)
+    if (n !== asked) return
+    recipes.value = got.recipes
+    recipeProblem.value = got.error || ''
+  } catch {
+    if (n === asked) recipes.value = [] // no signal: the foods say so
+  } finally {
+    if (n === asked) recipesBusy.value = false
+  }
+}
+
+const sections = computed(() => {
+  const list = props.foodOnly ? foods.value.filter(f => !perServing(f.food)) : foods.value
+  const own = (f) => recent.value ? f.saved && f.mine : f.food.startsWith('food:')
+  return [
+    { key: 'own', title: recent.value ? 'Your saved meals' : 'Yours and the household’s', items: list.filter(own), few: 5 },
+    { key: 'recipes', title: 'Recipes', items: recipes.value, few: 3 },
+    { key: 'foods', title: recent.value ? 'Eaten lately' : 'Foods', items: list.filter(f => !own(f)), few: 100 },
+  ].filter(s => s.items.length).map(s => ({ ...s, shown: all.value[s.key] ? s.items : s.items.slice(0, s.few) }))
+})
+const atLeast = (f, k) => f.partial?.includes(k) ? '≥ ' : ''
+const each = (f) => scaled(f.per_100g, f.portions[0].grams).energy
+const about = (f) => {
+  const recipe = f.food.startsWith('recipe:')
+  if (!f.per_100g) return f.servings ? `Serves ${f.servings}` : 'Recipe'
+  const parts = [recipe || f.saved ? `${atLeast(f, 'energy')}${amount(each(f))} kcal a serving` : `${amount(f.per_100g.energy)} kcal in 100 g`]
+  if (f.brand) parts.push(f.brand)
+  if (recipe) parts.push('recipe')
+  else if (f.food.startsWith('food:')) parts.push(f.mine ? 'yours' : 'household')
+  return parts.join(' · ')
+}
+
+// --- a recipe -----------------------------------------------------------------
+const lines = ref(false)
+async function chooseRecipe(f) {
+  problem.value = ''
+  lines.value = false
+  step.value = 'looking'
+  let got = f
+  try {
+    const r = await api.recipeFood(f.food)
+    got = { ...f, ...r, portions: [{ label: 'servings', grams: r.serving_grams }] }
+  } catch (e) {
+    if (step.value !== 'looking') return
+    // One eaten lately is known well enough to log.
+    if (!f.per_100g) {
+      step.value = 'search'
+      problem.value = e.response ? errorText(e) : 'No signal, so this recipe cannot be read.'
+      return
+    }
+  }
+  if (step.value === 'looking') choose(got)
+}
+async function recipeCorrected() {
+  const n = count.value
+  await chooseRecipe(food.value)
+  count.value = n
+  lines.value = true
+}
+
+// --- a saved meal ---------------------------------------------------------------
+const building = ref(false)
+const changing = ref('') // the meal to change, '' for a new one
+function build(which = '') { changing.value = which; building.value = true }
 
 function choose(f) {
   problem.value = ''
@@ -77,14 +160,14 @@ const count = ref(1)
 const measure = ref({ label: 'g', grams: 1 })
 const measures = (f) => [{ label: 'g', grams: 1 }, { label: 'oz', grams: 28.3495 }].concat(f?.portions || [])
   .sort((a, b) => (a.label === 'g' ? -2 : a.label === 'oz' ? 1 : 0) - (b.label === 'g' ? -2 : b.label === 'oz' ? 1 : 0))
-const isMeal = computed(() => food.value?.food?.startsWith('meal:'))
+const isMeal = computed(() => perServing(food.value?.food))
 const grams = computed(() => (Number(count.value) || 0) * measure.value.grams)
 const preview = computed(() => scaled(food.value?.per_100g, grams.value))
 
 function editAmount(e) {
   const per = e.amount > 0 ? e.grams / e.amount : 1
   const now = { label: e.measure || 'g', grams: per }
-  food.value = { food: e.food, name: e.name, per_100g: e.per_100g, portions: ['g', 'oz'].includes(now.label) ? [] : [now] }
+  food.value = { food: e.food, name: e.name, per_100g: e.per_100g, partial: e.partial, portions: ['g', 'oz'].includes(now.label) ? [] : [now] }
   measure.value = now
   count.value = Math.round(e.amount * 100) / 100
   step.value = 'amount'
@@ -97,7 +180,7 @@ function setMeasure(m) {
 function addAmount() {
   if (!(grams.value > 0)) return
   done({ food: food.value.food, name: food.value.name, amount: Number(count.value), measure: measure.value.label,
-    grams: grams.value, per_100g: food.value.per_100g })
+    grams: grams.value, per_100g: food.value.per_100g, partial: food.value.partial })
 }
 
 // --- barcodes and labels ----------------------------------------------------
@@ -179,25 +262,27 @@ const back = () => { problem.value = ''; if (props.entry) open.value = false; el
 
         <template v-if="step === 'search'">
           <v-text-field
-            v-model="q" label="Search foods" prepend-inner-icon="mdi-magnify" variant="outlined"
+            v-model="q" :label="foodOnly ? 'Search foods' : 'Search foods and recipes'" prepend-inner-icon="mdi-magnify" variant="outlined"
             clearable hide-details autocomplete="off" :loading="busy" class="mb-3"
           />
           <div class="d-flex flex-wrap ga-2 mb-3">
             <v-btn height="44" variant="tonal" prepend-icon="mdi-barcode-scan" @click="step = 'scan'">Scan</v-btn>
             <v-btn height="44" variant="tonal" prepend-icon="mdi-label-outline" @click="newLabel({ name: q || '' })">From a label</v-btn>
             <v-btn v-if="!foodOnly" height="44" variant="tonal" prepend-icon="mdi-lightning-bolt-outline" @click="startQuick">Quick add</v-btn>
+            <v-btn v-if="!foodOnly && !ingredient" height="44" variant="tonal" prepend-icon="mdi-blender-outline" @click="build()">New meal</v-btn>
           </div>
-          <div v-if="recent && foods.length" class="text-caption text-medium-emphasis">Eaten lately</div>
-          <v-list lines="two" class="bg-transparent">
-            <v-list-item v-for="f in foods" :key="f.food" class="px-1" min-height="52" @click="choose(f)">
-              <v-list-item-title class="wrap">{{ f.name }}</v-list-item-title>
-              <v-list-item-subtitle>
-                {{ amount(f.per_100g.energy) }} kcal in 100 g<template v-if="f.brand"> · {{ f.brand }}</template>
-                <template v-if="f.food.startsWith('food:')"> · {{ f.mine ? 'yours' : 'household' }}</template>
-              </v-list-item-subtitle>
-            </v-list-item>
-          </v-list>
-          <div v-if="!busy && !foods.length && !problem" class="text-body-2 text-medium-emphasis py-4">
+          <div v-if="recipeProblem" class="text-caption text-medium-emphasis mb-2">{{ recipeProblem }}.</div>
+          <template v-for="s in sections" :key="s.key">
+            <div v-if="recent || sections.length > 1" class="text-caption text-medium-emphasis">{{ s.title }}</div>
+            <v-list lines="two" class="bg-transparent">
+              <v-list-item v-for="f in s.shown" :key="f.food" class="px-1" min-height="52" @click="f.food.startsWith('recipe:') ? chooseRecipe(f) : choose(f)">
+                <v-list-item-title class="wrap">{{ f.name }}</v-list-item-title>
+                <v-list-item-subtitle>{{ about(f) }}</v-list-item-subtitle>
+              </v-list-item>
+            </v-list>
+            <v-btn v-if="s.shown.length < s.items.length" variant="text" height="44" class="px-1 mb-2" @click="all = { ...all, [s.key]: true }">All {{ s.items.length }}</v-btn>
+          </template>
+          <div v-if="!busy && !recipesBusy && !sections.length && !problem" class="text-body-2 text-medium-emphasis py-4">
             {{ recent ? 'Search for a food, or scan its barcode. What you eat often will show up here.' : 'Nothing found. Try fewer words, or enter it from its label.' }}
           </div>
         </template>
@@ -234,6 +319,12 @@ const back = () => { problem.value = ''; if (props.entry) open.value = false; el
 
         <template v-else-if="step === 'amount' && food">
           <div class="text-body-1 mb-3">{{ food.name }}</div>
+          <div v-if="food.servings_guessed" class="text-caption text-warning mb-3">
+            The recipe does not say how many it serves; this takes {{ food.servings }}.
+          </div>
+          <div v-if="food.lines && !(food.serving_grams > 0)" class="text-body-2 text-warning mb-3">
+            None of its ingredients could be worked out. Say what they are below.
+          </div>
           <v-text-field
             v-model="count" :label="isMeal ? 'Servings' : 'Amount'" type="number" inputmode="decimal" min="0" step="any"
             variant="outlined" hide-details class="mb-3" @keyup.enter="addAmount"
@@ -247,11 +338,20 @@ const back = () => { problem.value = ''; if (props.entry) open.value = false; el
           </div>
           <div class="d-flex justify-space-between text-center">
             <div v-for="[k, name, unit] in [['energy', 'Energy', 'kcal'], ['protein', 'Protein', 'g'], ['carbs', 'Carbs', 'g'], ['fat', 'Fat', 'g']]" :key="k">
-              <div class="text-h6 mono">{{ amount(preview[k]) }}</div>
+              <div class="text-h6 mono">{{ atLeast(food, k) }}{{ amount(preview[k]) }}</div>
               <div class="text-caption text-medium-emphasis">{{ name }}, {{ unit }}</div>
             </div>
           </div>
           <div class="text-caption text-medium-emphasis mt-2">{{ amount(grams) }} g</div>
+          <template v-if="food.lines">
+            <v-btn variant="text" height="44" class="px-1 mt-1" :append-icon="lines ? 'mdi-chevron-up' : 'mdi-chevron-down'" @click="lines = !lines">
+              Ingredients<template v-if="food.lines.some(l => l.state === 'missing')">, {{ food.lines.filter(l => l.state === 'missing').length }} not counted</template>
+            </v-btn>
+            <RecipeLines v-if="lines" :lines="food.lines" @changed="recipeCorrected" />
+          </template>
+          <v-btn v-if="food.saved && !ingredient" variant="text" height="44" class="px-1 mt-1" prepend-icon="mdi-pencil-outline" @click="build(food.food)">
+            {{ food.mine ? 'Change this meal' : 'Make my own copy' }}
+          </v-btn>
         </template>
       </v-card-text>
 
@@ -263,6 +363,7 @@ const back = () => { problem.value = ''; if (props.entry) open.value = false; el
         <v-btn v-else color="primary" variant="flat" height="48" :disabled="!(grams > 0)" @click="addAmount">{{ entry ? 'Save' : 'Add' }}</v-btn>
       </v-card-actions>
     </v-card>
+    <SavedMeal v-if="!foodOnly && !ingredient" v-model="building" :food="changing" :name="changing ? '' : q || ''" @saved="choose" @deleted="back" />
   </v-dialog>
 </template>
 

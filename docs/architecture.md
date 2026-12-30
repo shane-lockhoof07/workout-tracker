@@ -391,6 +391,17 @@ targets are worked out is in [training-model.md](training-model.md#nutrition-tar
   ingredient's name for every recipe of the household. A meal counts once the
   athlete confirms it, with their servings. Ingredients are counted raw, as
   recipes list them.
+- **Saved meals** (`internal/saved_meals.go`) are foods someone put together once,
+  such as a smoothie. One is kept as a custom food with its list of ingredients,
+  so it is searched, logged and offered without signal like any food. Its
+  nutrients are worked out when it is saved, and what was logged before stays as
+  it was. The household finds each other's meals; changing one that is not yours
+  makes a copy.
+- **Recipes** that were not planned come from Mealie through the meal planner
+  (`GET /api/meals/recipes`, from its v0.10.0), which has the sign-in to it. The
+  API keeps the names for five minutes and reads a recipe's ingredients only when
+  it is chosen. The search asks for them apart from foods, so a planner that is
+  slow or down holds nothing up.
 - **Drinks** are read from the fluid log and added to the day's water and caffeine.
 - **Calories burned** come with Garmin's daily summary, which the sync reads anyway
   (`daily_metrics.total_kcal`, `active_kcal`). The targets follow them.

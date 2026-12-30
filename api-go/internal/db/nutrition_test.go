@@ -186,6 +186,23 @@ func (c *cooked) PlannedMeals(context.Context, string) ([]internal.PlannedMeal, 
 	}}}, nil
 }
 
+func (c *cooked) Recipes(ctx context.Context) ([]internal.Recipe, error) {
+	r, err := c.Recipe(ctx, "rice-and-paste")
+	r.Ingredients = nil
+	return []internal.Recipe{r, {ID: "banana-bread", Name: "Banana bread", Tags: []string{"Snack"}}}, err
+}
+
+func (c *cooked) Recipe(ctx context.Context, id string) (internal.Recipe, error) {
+	m, err := c.PlannedMeals(ctx, "")
+	if err != nil {
+		return internal.Recipe{}, err
+	}
+	if id != "rice-and-paste" {
+		return internal.Recipe{}, internal.ErrNotFound
+	}
+	return internal.Recipe{ID: id, Name: m[0].Name, Tags: []string{"Dinner"}, Servings: m[0].Servings, Ingredients: m[0].Ingredients}, nil
+}
+
 func TestAPlannedMealCountsOnceItIsConfirmed(t *testing.T) {
 	a, s := accessFixture(t)
 	source := &cooked{}

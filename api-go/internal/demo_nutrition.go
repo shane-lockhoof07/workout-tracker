@@ -2,6 +2,7 @@ package internal
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math"
 	"time"
@@ -61,11 +62,48 @@ func NewDemoNutrition(now time.Time) *MemNutrition {
 			_ = m.SaveDiaryEntry(1, e)
 		}
 	}
+	var items []MealItem
+	for _, x := range []struct {
+		food  string
+		grams float64
+	}{
+		{"beverages protein powder whey based", 32}, {"bananas raw", 118}, {"blueberries raw", 74}, {"spinach raw", 30},
+		{"peanut butter smooth style without salt", 16}, {"seeds chia seeds dried", 12}, {"milk reduced fat fluid 2% milkfat", 244},
+	} {
+		if hits := foods.Search(x.food, 1); len(hits) > 0 {
+			items = append(items, MealItem{Food: fmt.Sprintf("usda:%d", hits[0].ID), Name: hits[0].Name, Amount: x.grams, Measure: "g", Grams: x.grams, Per100g: hits[0].Per100g})
+		}
+	}
+	_ = m.SaveCustomFood(mealFood(1, "demo-smoothie", "Protein smoothie", 1, items))
 	return m
 }
 
 // DemoMeals plans the same lunch and dinner every day.
 type DemoMeals struct{}
+
+func (d DemoMeals) Recipes(ctx context.Context) ([]Recipe, error) {
+	planned, err := d.PlannedMeals(ctx, "")
+	out := []Recipe{{ID: "demo-recipe-0", Name: "Overnight oats", Tags: []string{"Breakfast"}, Servings: 2, Ingredients: []nutrition.Ingredient{
+		{Text: "1 cup rolled oats", Food: "rolled oats", Kind: "ml", N: 237},
+		{Text: "1 cup milk", Food: "milk", Kind: "ml", N: 237},
+		{Text: "1/2 cup Greek yogurt", Food: "Greek yogurt", Kind: "ml", N: 118},
+		{Text: "2 tablespoons honey", Food: "honey", Kind: "ml", N: 30},
+	}}}
+	for _, m := range planned {
+		out = append(out, Recipe{ID: fmt.Sprintf("demo-recipe-%d", m.ID), Name: m.Name, Servings: m.Servings, Ingredients: m.Ingredients})
+	}
+	return out, err
+}
+
+func (d DemoMeals) Recipe(ctx context.Context, id string) (Recipe, error) {
+	all, err := d.Recipes(ctx)
+	for _, r := range all {
+		if r.ID == id {
+			return r, nil
+		}
+	}
+	return Recipe{}, errors.Join(err, ErrNotFound)
+}
 
 func (DemoMeals) PlannedMeals(_ context.Context, date string) ([]PlannedMeal, error) {
 	return []PlannedMeal{

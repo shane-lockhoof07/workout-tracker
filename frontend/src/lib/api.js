@@ -456,6 +456,11 @@ export const api = {
   searchFoods: (q) => http.get('/nutrition/foods', { params: { q } }).then(r => r.data.foods),
   saveFood: (id, f) => http.put(`/nutrition/foods/${id}`, f).then(r => r.data),
   deleteFood: (id) => http.delete(`/nutrition/foods/${id}`),
+  // Your own meals to log again, and the household's recipes in Mealie.
+  savedMeal: (food) => http.get('/nutrition/meals', { params: { food } }).then(r => r.data),
+  saveMeal: (id, m) => http.put(`/nutrition/meals/${id}`, m).then(r => r.data),
+  findRecipes: (q) => http.get('/nutrition/recipes', { params: { q } }).then(r => r.data),
+  recipeFood: (food) => http.get(`/nutrition/recipes/${food.slice('recipe:'.length)}`, { timeout: 30000 }).then(r => r.data),
   saveFoodMatch: (m) => http.put('/nutrition/matches', m).then(r => r.data),
   barcode: (code) => http.get(`/nutrition/barcode/${code}`, { timeout: 30000 }).then(r => r.data),
   nutritionProfile: (user) => http.get('/nutrition/profile', { params: { user } }).then(r => r.data.profile),

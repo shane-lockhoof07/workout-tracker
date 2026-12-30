@@ -40,6 +40,10 @@ func (m PlannedMeal) ref() string { return fmt.Sprintf("meal:%s:%d", m.Date, m.I
 // MealSource is where planned meals come from: the planner, or the demo's.
 type MealSource interface {
 	PlannedMeals(ctx context.Context, date string) ([]PlannedMeal, error)
+	// Recipes are all of the household's, without their ingredients.
+	Recipes(ctx context.Context) ([]Recipe, error)
+	// Recipe is ErrNotFound when there is none.
+	Recipe(ctx context.Context, id string) (Recipe, error)
 }
 
 // MealPlanner reads github.com/shane-lockhoof07/meal-planner with one of its
@@ -49,6 +53,10 @@ type MealPlanner struct {
 	http        *http.Client
 	mu          sync.Mutex
 	kept        map[string]keptMeals
+
+	recipesMu sync.Mutex
+	recipes   []Recipe
+	recipesAt time.Time
 }
 
 type keptMeals struct {
@@ -72,22 +80,9 @@ func (p *MealPlanner) PlannedMeals(ctx context.Context, date string) ([]PlannedM
 	if ok && time.Since(k.at) < 5*time.Minute {
 		return k.meals, nil
 	}
-	req, err := http.NewRequestWithContext(ctx, "GET", p.base+"/api/meals?"+url.Values{"from": {date}, "to": {date}}.Encode(), nil)
-	if err != nil {
-		return nil, err
-	}
-	req.Header.Set("Authorization", "Bearer "+p.token)
-	resp, err := p.http.Do(req)
-	if err != nil {
-		return nil, errors.New("the meal planner is not answering")
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("the meal planner answered %d", resp.StatusCode)
-	}
 	var out struct{ Meals []PlannedMeal }
-	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(&out); err != nil {
-		return nil, fmt.Errorf("the meal planner's answer: %w", err)
+	if err := p.get(ctx, "/api/meals?"+url.Values{"from": {date}, "to": {date}}.Encode(), &out); err != nil {
+		return nil, err
 	}
 	p.mu.Lock()
 	defer p.mu.Unlock()
@@ -96,6 +91,29 @@ func (p *MealPlanner) PlannedMeals(ctx context.Context, date string) ([]PlannedM
 	}
 	p.kept[date] = keptMeals{time.Now(), out.Meals}
 	return out.Meals, nil
+}
+
+func (p *MealPlanner) get(ctx context.Context, path string, out any) error {
+	req, err := http.NewRequestWithContext(ctx, "GET", p.base+path, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Authorization", "Bearer "+p.token)
+	resp, err := p.http.Do(req)
+	if err != nil {
+		return errors.New("the meal planner is not answering")
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return fmt.Errorf("the meal planner answered 404: %w", ErrNotFound)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("the meal planner answered %d", resp.StatusCode)
+	}
+	if err := json.NewDecoder(io.LimitReader(resp.Body, 4<<20)).Decode(out); err != nil {
+		return fmt.Errorf("the meal planner's answer: %w", err)
+	}
+	return nil
 }
 
 // usualServings is what the planner takes a recipe to make when it doesn't say.
@@ -207,12 +225,16 @@ func (a *API) mealByRef(ctx context.Context, ref string) (knownFood, error) {
 		if err != nil {
 			return knownFood{}, err
 		}
-		if c.ServingGrams <= 0 {
-			return knownFood{}, ErrNotFound // none of it is known
-		}
-		return knownFood{name: c.Name, per100g: c.per100g, partial: c.Partial, serving: c.ServingGrams}, nil
+		return c.known()
 	}
 	return knownFood{}, ErrNotFound
+}
+
+func (c cookedMeal) known() (knownFood, error) {
+	if c.ServingGrams <= 0 {
+		return knownFood{}, ErrNotFound // none of it is known
+	}
+	return knownFood{name: c.Name, per100g: c.per100g, partial: c.Partial, serving: c.ServingGrams}, nil
 }
 
 // saveFoodMatch corrects what an ingredient is, for every recipe it is in.
@@ -230,8 +252,9 @@ func (a *API) saveFoodMatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if m.Food != "" && m.Food != "none" {
-		if strings.HasPrefix(m.Food, "meal:") {
-			nutritionRefused(w, "food: a planned meal cannot be an ingredient")
+		// A recipe could be made of the very ingredient it stands for.
+		if perServing(m.Food) {
+			nutritionRefused(w, "food: a recipe cannot stand for an ingredient")
 			return
 		}
 		if _, err := a.foodByRef(r.Context(), m.Food); errors.Is(err, ErrNotFound) {

@@ -249,6 +249,10 @@ func (a *API) routeTable() []Route {
 		{"GET", "/api/nutrition/barcode/{id}", AnyUser, a.barcodeFood},
 		// Foods are the household's; the handlers let people change their own.
 		{"GET", "/api/nutrition/foods", AnyUser, a.searchFoods},
+		{"GET", "/api/nutrition/meals", AnyUser, a.savedMeal},
+		{"PUT", "/api/nutrition/meals/{id}", AnyUser, a.saveMeal},
+		{"GET", "/api/nutrition/recipes", AnyUser, a.findRecipes},
+		{"GET", "/api/nutrition/recipes/{id}", AnyUser, a.recipeFood},
 		{"PUT", "/api/nutrition/foods/{id}", AnyUser, a.saveCustomFood},
 		{"DELETE", "/api/nutrition/foods/{id}", AnyUser, a.deleteCustomFood},
 		{"PUT", "/api/fluid/unit", Data, a.saveFluidUnit},
