@@ -10,18 +10,25 @@ import (
 // Preferences returns the athlete's standing planning preferences, empty
 // when none have been set.
 func (s *Store) Preferences(uid int) internal.PlanPreferences {
+	p, err := s.ReadPreferences(uid)
+	if err != nil {
+		log.Printf("db: Preferences(%d): %v", uid, err)
+	}
+	return p
+}
+
+func (s *Store) ReadPreferences(uid int) (internal.PlanPreferences, error) {
 	var raw []byte
 	err := s.conn.QueryRow(`SELECT data FROM plan_preferences WHERE user_id=$1`, uid).Scan(&raw)
 	var p internal.PlanPreferences
 	if err == sql.ErrNoRows {
-		return p
+		return p, nil
 	}
 	if err != nil {
-		log.Printf("db: Preferences(%d): %v", uid, err)
-		return p
+		return p, err
 	}
 	unjson(raw, &p)
-	return p
+	return p, nil
 }
 
 func (s *Store) SavePreferences(uid int, p internal.PlanPreferences) {

@@ -104,7 +104,10 @@ func (a *API) KeepPlan(uid int, synced bool) (string, error) {
 	}
 
 	draft := bw.Draft
-	live := a.liveWeek(uid, next)
+	live, err := a.liveWeek(uid, next)
+	if err != nil {
+		return "", err
+	}
 	switch {
 	case draft == nil && len(live) > 0:
 		return "next week is already planned", nil
@@ -140,21 +143,31 @@ func (a *API) KeepPlan(uid int, synced bool) (string, error) {
 		return "", fmt.Errorf("next week not written: no usable sessions")
 	}
 	// Writing takes minutes. Anything done to the week meanwhile wins.
-	if sessionsKey(a.liveWeek(uid, next), true) != sessionsKey(live, true) {
+	latest, err := a.liveWeek(uid, next)
+	if err != nil {
+		return "", err
+	}
+	if sessionsKey(latest, true) != sessionsKey(live, true) {
 		return "next week was changed while it was being written; left as it is", nil
 	}
 
 	plan := Plan{ID: a.S.NextID(), UserID: uid, WeekStart: next, GeneratedAt: now.Format(time.RFC3339),
 		Tier: 3, Status: "active", Summary: res.Summary, Model: res.Model, CostUSD: res.CostUSD}
-	a.saveFilledWeeks(uid, plan.ID, sessions)
+	if err := a.saveFilledWeeks(uid, plan.ID, sessions); err != nil {
+		return "", err
+	}
 	a.S.SetPlans(uid, append(a.S.Plans(uid), plan))
 
 	// The block is read again for the same reason.
+	saved, err := a.liveWeek(uid, next)
+	if err != nil {
+		return "", err
+	}
 	if b := a.activeBlock(uid); b != nil {
 		if w := b.CurrentWeek(next); w != nil {
 			w.Generated = true
 			w.Draft = &WeekDraft{WrittenAt: plan.GeneratedAt, Shape: shape,
-				Saved: sessionsKey(a.liveWeek(uid, next), true), Rough: res.StubReason != "", Eased: eased, Feedback: said}
+				Saved: sessionsKey(saved, true), Rough: res.StubReason != "", Eased: eased, Feedback: said}
 			a.S.SaveTrainingBlock(uid, *b)
 		}
 	}
@@ -186,10 +199,18 @@ func feedbackKey(b WeekBrief) string {
 }
 
 // liveWeek is the live sessions dated in a week.
-func (a *API) liveWeek(uid int, weekStart string) []PlannedSession {
+func (a *API) liveWeek(uid int, weekStart string) ([]PlannedSession, error) {
+	stored, err := a.S.ReadSessions(uid)
+	if err != nil {
+		return nil, notRead(uid, err)
+	}
+	return weekOf(stored, weekStart), nil
+}
+
+func weekOf(sessions []PlannedSession, weekStart string) []PlannedSession {
 	end := addDays(weekStart, 6)
 	var out []PlannedSession
-	for _, s := range a.sessionsLive(uid) {
+	for _, s := range liveSessions(sessions) {
 		if s.Date >= weekStart && s.Date <= end {
 			out = append(out, s)
 		}

@@ -21,23 +21,16 @@ SELECT user_id, id, COALESCE(plan_id,0), date, COALESCE(start_time,''), sport,
   FROM planned_sessions WHERE user_id=$1`
 
 func (s *Store) Sessions(uid int) []internal.PlannedSession {
-	rows, err := s.conn.Query(sessionSelect+` ORDER BY date, start_time`, uid)
+	out, err := s.ReadSessions(uid)
 	if err != nil {
 		log.Printf("db: Sessions(%d): %v", uid, err)
-		return []internal.PlannedSession{}
-	}
-	defer rows.Close()
-
-	out := []internal.PlannedSession{}
-	for rows.Next() {
-		p, err := scanSession(rows)
-		if err != nil {
-			log.Printf("db: Sessions scan: %v", err)
-			continue
-		}
-		out = append(out, p)
 	}
 	return out
+}
+
+func (s *Store) ReadSessions(uid int) ([]internal.PlannedSession, error) {
+	rows, err := s.conn.Query(sessionSelect+` ORDER BY date, start_time`, uid)
+	return readAll(rows, err, scanSession)
 }
 
 func scanSession(rows *sql.Rows) (internal.PlannedSession, error) {
@@ -148,6 +141,7 @@ SELECT user_id, id, week_start, COALESCE(generated_at,''), tier,
 		}
 		out = append(out, p)
 	}
+	logCut("Plans", uid, rows)
 	return out
 }
 
@@ -192,6 +186,7 @@ func (s *Store) TrainingBlocks(uid int) []internal.TrainingBlock {
 		unjson(raw, &b)
 		out = append(out, b)
 	}
+	logCut("TrainingBlocks", uid, rows)
 	return out
 }
 
@@ -232,6 +227,7 @@ SELECT user_id, id, date, shift_type, COALESCE(start_time,''),
 		}
 		out[sh.Date] = sh
 	}
+	logCut("Shifts", uid, rows)
 	return out
 }
 
@@ -257,27 +253,26 @@ ON CONFLICT (user_id, date) DO UPDATE SET
 // --- calendar blocks --------------------------------------------------------
 
 func (s *Store) Blocks(uid int) []internal.CalendarBlock {
+	out, err := s.ReadBlocks(uid)
+	if err != nil {
+		log.Printf("db: Blocks(%d): %v", uid, err)
+	}
+	return out
+}
+
+func (s *Store) ReadBlocks(uid int) ([]internal.CalendarBlock, error) {
 	rows, err := s.conn.Query(`
 SELECT user_id, id, date, COALESCE(start_time,''), COALESCE(end_time,''),
        busy, COALESCE(label,'')
   FROM calendar_blocks WHERE user_id=$1 ORDER BY date, start_time`, uid)
-	if err != nil {
-		log.Printf("db: Blocks(%d): %v", uid, err)
-		return []internal.CalendarBlock{}
-	}
-	defer rows.Close()
+	return readAll(rows, err, scanCalendarBlock)
+}
 
-	out := []internal.CalendarBlock{}
-	for rows.Next() {
-		var b internal.CalendarBlock
-		if err := rows.Scan(&b.UserID, &b.ID, &b.Date, &b.StartTime,
-			&b.EndTime, &b.Busy, &b.Label); err != nil {
-			log.Printf("db: Blocks scan: %v", err)
-			continue
-		}
-		out = append(out, b)
-	}
-	return out
+func scanCalendarBlock(rows *sql.Rows) (internal.CalendarBlock, error) {
+	var b internal.CalendarBlock
+	err := rows.Scan(&b.UserID, &b.ID, &b.Date, &b.StartTime,
+		&b.EndTime, &b.Busy, &b.Label)
+	return b, err
 }
 
 // SetBlocks replaces the user's calendar blocks. It answers with an error,
@@ -347,5 +342,6 @@ SELECT id, user_id, route, COALESCE(provider,''), COALESCE(model,''),
 		}
 		out = append(out, u)
 	}
+	logCut("Usage", uid, rows)
 	return out
 }

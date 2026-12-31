@@ -22,26 +22,19 @@ const activityCols = `user_id, id, sport, sub_sport, start_time, duration_s,
 // "what have I done recently", and the in-memory store this replaced ordered
 // it that way. Reading ascending here silently reversed the Activities page.
 func (s *Store) Activities(uid int) []internal.Activity {
+	out, err := s.ReadActivities(uid)
+	if err != nil {
+		log.Printf("db: Activities(%d): %v", uid, err)
+	}
+	return out
+}
+
+func (s *Store) ReadActivities(uid int) ([]internal.Activity, error) {
 	rows, err := s.conn.Query(
 		`SELECT `+activityCols+`
            FROM activities WHERE user_id=$1
           ORDER BY start_time DESC`, uid)
-	if err != nil {
-		log.Printf("db: Activities(%d): %v", uid, err)
-		return []internal.Activity{}
-	}
-	defer rows.Close()
-
-	out := []internal.Activity{}
-	for rows.Next() {
-		a, err := scanActivity(rows)
-		if err != nil {
-			log.Printf("db: Activities scan: %v", err)
-			continue
-		}
-		out = append(out, a)
-	}
-	return out
+	return readAll(rows, err, scanActivity)
 }
 
 func scanActivity(rows *sql.Rows) (internal.Activity, error) {
@@ -188,13 +181,7 @@ WHERE user_id=$1 AND id=$2`,
 // --- daily metrics ----------------------------------------------------------
 
 func (s *Store) Metrics(uid int) []internal.DailyMetric {
-	rows, err := s.conn.Query(`
-SELECT user_id, date, COALESCE(hrv_ms,0), COALESCE(resting_hr,0),
-       COALESCE(sleep_h,0), COALESCE(sleep_score,0),
-       COALESCE(body_battery_high,0), COALESCE(stress_avg,0),
-       COALESCE(weight_kg,0), COALESCE(body_fat_pct,0),
-       COALESCE(total_kcal,0), COALESCE(active_kcal,0)
-  FROM daily_metrics WHERE user_id=$1 ORDER BY date`, uid)
+	rows, err := s.conn.Query(metricSelect, uid)
 	if err != nil {
 		log.Printf("db: Metrics(%d): %v", uid, err)
 		return []internal.DailyMetric{}
@@ -203,16 +190,31 @@ SELECT user_id, date, COALESCE(hrv_ms,0), COALESCE(resting_hr,0),
 
 	out := []internal.DailyMetric{}
 	for rows.Next() {
-		var m internal.DailyMetric
-		if err := rows.Scan(&m.UserID, &m.Date, &m.HRVMs, &m.RestingHR,
-			&m.SleepH, &m.SleepScore, &m.BodyBattery, &m.StressAvg,
-			&m.WeightKg, &m.BodyFatPct, &m.TotalKcal, &m.ActiveKcal); err != nil {
+		m, err := scanMetric(rows)
+		if err != nil {
 			log.Printf("db: Metrics scan: %v", err)
 			continue
 		}
 		out = append(out, m)
 	}
+	logCut("Metrics", uid, rows)
 	return out
+}
+
+const metricSelect = `
+SELECT user_id, date, COALESCE(hrv_ms,0), COALESCE(resting_hr,0),
+       COALESCE(sleep_h,0), COALESCE(sleep_score,0),
+       COALESCE(body_battery_high,0), COALESCE(stress_avg,0),
+       COALESCE(weight_kg,0), COALESCE(body_fat_pct,0),
+       COALESCE(total_kcal,0), COALESCE(active_kcal,0)
+  FROM daily_metrics WHERE user_id=$1 ORDER BY date`
+
+func scanMetric(rows *sql.Rows) (internal.DailyMetric, error) {
+	var m internal.DailyMetric
+	err := rows.Scan(&m.UserID, &m.Date, &m.HRVMs, &m.RestingHR,
+		&m.SleepH, &m.SleepScore, &m.BodyBattery, &m.StressAvg,
+		&m.WeightKg, &m.BodyFatPct, &m.TotalKcal, &m.ActiveKcal)
+	return m, err
 }
 
 // SetMetrics replaces the user's metric history.
@@ -251,6 +253,11 @@ ON CONFLICT (user_id, date) DO UPDATE SET
 		}
 		return nil
 	})
+}
+
+func (s *Store) ReadMetrics(uid int) ([]internal.DailyMetric, error) {
+	rows, err := s.conn.Query(metricSelect, uid)
+	return readAll(rows, err, scanMetric)
 }
 
 // Laps are an activity's laps, or none if they have not been read yet.

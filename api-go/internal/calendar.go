@@ -97,21 +97,29 @@ func (a *API) syncCalendar(uid int) (CalendarSync, error) {
 	from := time.Date(y, m, d, 0, 0, 0, 0, time.Local)
 	to := from.AddDate(0, 0, calendarDays)
 	today := from.Format("2006-01-02")
+	// A session missing here is taken off the athlete's calendar.
+	sessions, err := a.S.ReadSessions(uid)
+	if err != nil {
+		return res, notRead(uid, err)
+	}
 	var out struct {
 		Connected bool       `json:"connected"`
 		Busy      []busyTime `json:"busy"`
 		Changed   int        `json:"changed"`
 	}
-	err := a.Garmin.service("POST", "google/sync", uid, nil, map[string]any{
+	err = a.Garmin.service("POST", "google/sync", uid, nil, map[string]any{
 		"start": from.Format(time.RFC3339), "end": to.Format(time.RFC3339),
-		"sessions": calendarSessions(a.S.Sessions(uid), today, to.Format("2006-01-02")),
+		"sessions": calendarSessions(sessions, today, to.Format("2006-01-02")),
 	}, &out)
 	if err != nil || !out.Connected {
 		return res, err
 	}
 
 	oldest := from.AddDate(0, 0, -calendarKeep).Format("2006-01-02")
-	stored := a.S.Blocks(uid)
+	stored, err := a.S.ReadBlocks(uid)
+	if err != nil {
+		return res, notRead(uid, err)
+	}
 	var blocks []CalendarBlock
 	for _, b := range stored {
 		if b.Date >= oldest && b.Date < today {

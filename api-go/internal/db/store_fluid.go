@@ -84,6 +84,7 @@ SELECT id, user_id, session_id, kind, source, volume_ml,
 		}
 		out = append(out, f)
 	}
+	logCut("FluidIntake", uid, rows)
 	return out
 }
 
@@ -118,6 +119,7 @@ SELECT id, session_id, volume_ml,
 		f.UserID = uid
 		out = append(out, f)
 	}
+	logCut("PendingGarminPush", uid, rows)
 	return out
 }
 
@@ -188,6 +190,7 @@ SELECT session_id, to_char(local_date, 'YYYY-MM-DD'), garmin_ml, garmin_before_m
 		}
 		out = append(out, r)
 	}
+	logCut("DrinkRemovals", uid, rows)
 	return out
 }
 
@@ -239,5 +242,6 @@ SELECT to_char(local_date, 'YYYY-MM-DD'), total_ml,
 		}
 		out[d.Date] = d
 	}
+	logCut("GarminHydration", uid, rows)
 	return out
 }

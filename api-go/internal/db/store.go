@@ -237,6 +237,7 @@ SELECT id, username, name, COALESCE(email,''), COALESCE(role,''),
 		u.HomeAltitudeM = internal.Metres(alt)
 		out = append(out, u)
 	}
+	logCut("Users", 0, rows)
 	return out
 }
 

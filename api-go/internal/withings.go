@@ -76,7 +76,7 @@ func (a *API) syncWithings(uid, days int) (int, error) {
 	if len(out.Metrics) == 0 {
 		return 0, nil
 	}
-	return a.mergeDaily(uid, out.Metrics), nil
+	return a.mergeDaily(uid, out.Metrics)
 }
 
 // runWithings is the scheduled read. Recorded when it fails: a scale that

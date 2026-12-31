@@ -11,33 +11,34 @@ import (
 // --- test results -----------------------------------------------------------
 
 func (s *Store) Tests(uid int) []internal.TestResult {
+	out, err := s.ReadTests(uid)
+	if err != nil {
+		log.Printf("db: Tests(%d): %v", uid, err)
+	}
+	return out
+}
+
+func (s *Store) ReadTests(uid int) ([]internal.TestResult, error) {
 	rows, err := s.conn.Query(`
 SELECT user_id, id, kind, date, inputs, derived, display, COALESCE(notes,''),
        COALESCE(conditions,''), applied, COALESCE(caveat,''), archived
   FROM test_results WHERE user_id=$1 ORDER BY date`, uid)
-	if err != nil {
-		log.Printf("db: Tests(%d): %v", uid, err)
-		return []internal.TestResult{}
-	}
-	defer rows.Close()
+	return readAll(rows, err, scanTest)
+}
 
-	out := []internal.TestResult{}
-	for rows.Next() {
-		var t internal.TestResult
-		var kind string
-		var inputs, derived, display []byte
-		if err := rows.Scan(&t.UserID, &t.ID, &kind, &t.Date, &inputs, &derived,
-			&display, &t.Notes, &t.Conditions, &t.Applied, &t.Caveat, &t.Archived); err != nil {
-			log.Printf("db: Tests scan: %v", err)
-			continue
-		}
-		t.Kind = internal.TestKind(kind)
-		unjson(inputs, &t.Inputs)
-		unjson(derived, &t.Derived)
-		unjson(display, &t.Display)
-		out = append(out, t)
+func scanTest(rows *sql.Rows) (internal.TestResult, error) {
+	var t internal.TestResult
+	var kind string
+	var inputs, derived, display []byte
+	if err := rows.Scan(&t.UserID, &t.ID, &kind, &t.Date, &inputs, &derived,
+		&display, &t.Notes, &t.Conditions, &t.Applied, &t.Caveat, &t.Archived); err != nil {
+		return t, err
 	}
-	return out
+	t.Kind = internal.TestKind(kind)
+	unjson(inputs, &t.Inputs)
+	unjson(derived, &t.Derived)
+	unjson(display, &t.Display)
+	return t, nil
 }
 
 func (s *Store) SaveTest(uid int, t internal.TestResult) internal.TestResult {
@@ -75,33 +76,34 @@ func (s *Store) DeleteTest(uid, id int) bool {
 // --- custom protocols -------------------------------------------------------
 
 func (s *Store) CustomProtocols(uid int) []internal.CustomProtocol {
+	out, err := s.ReadCustomProtocols(uid)
+	if err != nil {
+		log.Printf("db: CustomProtocols(%d): %v", uid, err)
+	}
+	return out
+}
+
+func (s *Store) ReadCustomProtocols(uid int) ([]internal.CustomProtocol, error) {
 	rows, err := s.conn.Query(`
 SELECT user_id, id, name, COALESCE(discipline,''), COALESCE(measures,''),
        COALESCE(unit,''), higher_is_better, COALESCE(description,''), steps,
        retest_after_days, kind, pinned, COALESCE(value_type,'')
   FROM custom_protocols WHERE user_id=$1 ORDER BY id`, uid)
-	if err != nil {
-		log.Printf("db: CustomProtocols(%d): %v", uid, err)
-		return []internal.CustomProtocol{}
-	}
-	defer rows.Close()
+	return readAll(rows, err, scanCustomProtocol)
+}
 
-	out := []internal.CustomProtocol{}
-	for rows.Next() {
-		var c internal.CustomProtocol
-		var kind string
-		var steps []byte
-		if err := rows.Scan(&c.UserID, &c.ID, &c.Name, &c.Discipline,
-			&c.Measures, &c.Unit, &c.HigherIsBetter, &c.Description, &steps,
-			&c.RetestAfterDays, &kind, &c.Pinned, &c.ValueType); err != nil {
-			log.Printf("db: CustomProtocols scan: %v", err)
-			continue
-		}
-		c.Kind = internal.TestKind(kind)
-		unjson(steps, &c.Steps)
-		out = append(out, c)
+func scanCustomProtocol(rows *sql.Rows) (internal.CustomProtocol, error) {
+	var c internal.CustomProtocol
+	var kind string
+	var steps []byte
+	if err := rows.Scan(&c.UserID, &c.ID, &c.Name, &c.Discipline,
+		&c.Measures, &c.Unit, &c.HigherIsBetter, &c.Description, &steps,
+		&c.RetestAfterDays, &kind, &c.Pinned, &c.ValueType); err != nil {
+		return c, err
 	}
-	return out
+	c.Kind = internal.TestKind(kind)
+	unjson(steps, &c.Steps)
+	return c, nil
 }
 
 func (s *Store) SaveCustomProtocol(uid int, c internal.CustomProtocol) internal.CustomProtocol {
@@ -188,6 +190,7 @@ func (s *Store) PinnedTests(uid int) []string {
 		}
 		out = append(out, k)
 	}
+	logCut("PinnedTests", uid, rows)
 	return out
 }
 
@@ -210,6 +213,14 @@ func (s *Store) SetPinnedTests(uid int, kinds []string) {
 // --- athlete refs -----------------------------------------------------------
 
 func (s *Store) Refs(uid int) internal.AthleteRefs {
+	r, err := s.ReadRefs(uid)
+	if err != nil {
+		log.Printf("db: Refs(%d): %v", uid, err)
+	}
+	return r
+}
+
+func (s *Store) ReadRefs(uid int) (internal.AthleteRefs, error) {
 	var r internal.AthleteRefs
 	err := s.conn.QueryRow(`
 SELECT run_ref_distance_m, run_ref_time_s, run_exponent, ftp_watts,
@@ -219,10 +230,10 @@ SELECT run_ref_distance_m, run_ref_time_s, run_exponent, ftp_watts,
 		&r.SwimCSSPer100S, &r.WeightKg)
 	// No row is normal for a new athlete: the zero value means "no reference
 	// performance yet", which the predictors already handle.
-	if err != nil && err != sql.ErrNoRows {
-		log.Printf("db: Refs(%d): %v", uid, err)
+	if err == sql.ErrNoRows {
+		err = nil
 	}
-	return r
+	return r, err
 }
 
 func (s *Store) SetRefs(uid int, r internal.AthleteRefs) {
@@ -264,6 +275,7 @@ func (s *Store) Assessments(uid int) []internal.ReadinessAssessment {
 		unjson(raw, &a)
 		out = append(out, a)
 	}
+	logCut("Assessments", uid, rows)
 	return out
 }
 
@@ -285,21 +297,23 @@ ON CONFLICT (user_id, event_id, generated_at) DO UPDATE SET data=EXCLUDED.data`,
 // ArchivedTests returns the kinds of test the user has archived from their
 // library, standard or custom.
 func (s *Store) ArchivedTests(uid int) []string {
-	rows, err := s.conn.Query(
-		`SELECT kind FROM archived_tests WHERE user_id=$1 ORDER BY kind`, uid)
+	out, err := s.ReadArchivedTests(uid)
 	if err != nil {
 		log.Printf("db: ArchivedTests(%d): %v", uid, err)
-		return []string{}
-	}
-	defer rows.Close()
-	out := []string{}
-	for rows.Next() {
-		var k string
-		if err := rows.Scan(&k); err == nil {
-			out = append(out, k)
-		}
 	}
 	return out
+}
+
+func (s *Store) ReadArchivedTests(uid int) ([]string, error) {
+	rows, err := s.conn.Query(
+		`SELECT kind FROM archived_tests WHERE user_id=$1 ORDER BY kind`, uid)
+	return readAll(rows, err, scanText)
+}
+
+func scanText(rows *sql.Rows) (string, error) {
+	var v string
+	err := rows.Scan(&v)
+	return v, err
 }
 
 func (s *Store) SetArchivedTests(uid int, kinds []string) {

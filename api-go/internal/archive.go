@@ -103,15 +103,25 @@ func (a *API) recomputeRefs(uid int, kind TestKind) {
 	for _, k := range group {
 		in[k] = true
 	}
+	// Without all of them the wrong result would set the value, or none would.
+	tests, err := a.readTestsLive(uid)
+	if err != nil {
+		notRead(uid, err) // logged; the value in use stays
+		return
+	}
+	refs, err := a.S.ReadRefs(uid)
+	if err != nil {
+		notRead(uid, err)
+		return
+	}
 	var cands []TestResult
-	for _, t := range a.testsLive(uid) {
+	for _, t := range tests {
 		if in[t.Kind] && t.Applied {
 			cands = append(cands, t)
 		}
 	}
 	sort.SliceStable(cands, func(i, j int) bool { return cands[i].Date < cands[j].Date })
 
-	refs := a.S.Refs(uid)
 	switch group[0] {
 	case TestFTP20:
 		refs.FTPWatts = 0
@@ -154,7 +164,11 @@ func (a *API) archive(w http.ResponseWriter, r *http.Request) {
 	notFound := func() { writeJSON(w, 404, map[string]string{"error": "not found"}) }
 	switch body.Type {
 	case "activity":
-		acts := a.S.Activities(uid)
+		acts, sessions, err := a.readTraining(uid)
+		if err != nil {
+			readFailed(w, uid, err)
+			return
+		}
 		for _, x := range acts {
 			if x.ID != body.ID {
 				continue
@@ -164,7 +178,6 @@ func (a *API) archive(w http.ResponseWriter, r *http.Request) {
 				// An archived activity no longer stands for its planned
 				// session: unlink it, so the session reads as what it now
 				// is — missed, or open to another match.
-				sessions := a.S.Sessions(uid)
 				for i := range sessions {
 					if sessions[i].ID == *x.PlannedSessionID {
 						sessions[i].LinkedActivity = nil
@@ -186,7 +199,11 @@ func (a *API) archive(w http.ResponseWriter, r *http.Request) {
 		notFound()
 
 	case "session":
-		sessions := a.S.Sessions(uid)
+		acts, sessions, err := a.readTraining(uid)
+		if err != nil {
+			readFailed(w, uid, err)
+			return
+		}
 		for i := range sessions {
 			if sessions[i].ID != body.ID {
 				continue
@@ -195,7 +212,6 @@ func (a *API) archive(w http.ResponseWriter, r *http.Request) {
 			if body.Archived && sessions[i].LinkedActivity != nil {
 				// Free the activity it was matched to, so the training still
 				// counts — as unplanned work, or against another session.
-				acts := a.S.Activities(uid)
 				for j := range acts {
 					if acts[j].ID == *sessions[i].LinkedActivity {
 						acts[j].PlannedSessionID = nil
@@ -213,7 +229,12 @@ func (a *API) archive(w http.ResponseWriter, r *http.Request) {
 		notFound()
 
 	case "test_result":
-		for _, t := range a.S.Tests(uid) {
+		tests, err := a.S.ReadTests(uid)
+		if err != nil {
+			readFailed(w, uid, err)
+			return
+		}
+		for _, t := range tests {
 			if t.ID != body.ID {
 				continue
 			}
@@ -278,9 +299,18 @@ func (a *API) archive(w http.ResponseWriter, r *http.Request) {
 // converted (a time is not a distance), so it is refused once results exist:
 // the athlete makes a new test instead, and the old history stays true.
 func (a *API) migrateCustomResults(uid, id int, next CustomProtocol) error {
+	customs, err := a.S.ReadCustomProtocols(uid)
+	if err != nil {
+		return notRead(uid, err)
+	}
+	tests, err := a.S.ReadTests(uid)
+	if err != nil {
+		return notRead(uid, err)
+	}
 	var prev *CustomProtocol
-	for _, c := range a.customs(uid) {
+	for _, c := range customs {
 		if c.ID == id {
+			c.Normalize() // as customs() does
 			cp := c
 			prev = &cp
 		}
@@ -290,7 +320,7 @@ func (a *API) migrateCustomResults(uid, id int, next CustomProtocol) error {
 	}
 	kind := CustomKind(id)
 	var results []TestResult
-	for _, t := range a.S.Tests(uid) {
+	for _, t := range tests {
 		if t.Kind == kind {
 			results = append(results, t)
 		}
