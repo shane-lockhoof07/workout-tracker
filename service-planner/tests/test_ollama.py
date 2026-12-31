@@ -9,7 +9,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from app.providers import (OLLAMA_MAX_CONTEXT, OllamaProvider, Spec, TruncatedResponse,
+from app.providers import (OLLAMA_MAX_CONTEXT, OLLAMA_THINKING_TOKENS, OllamaProvider, Spec, TruncatedResponse,
                            ollama_context)
 
 HUB = {"url": "http://hub:8080", "token": "mh_x", "priority": "interactive"}
@@ -134,3 +134,10 @@ def test_hub_parsed_only_when_complete():
                     "hub": {"url": "http://h/", "token": "mh_secret", "priority": "urgent"}})
     assert s.hub == {"url": "http://h", "token": "mh_secret", "priority": "bulk"}
     assert "mh_secret" not in repr(s)
+
+
+def test_thinking_has_its_own_room():
+    """Ollama counts thinking as output, so it comes on top of the budget."""
+    for effort, extra in (("", 0), ("none", 0), ("high", OLLAMA_THINKING_TOKENS)):
+        _, sent = run(OK, effort=effort)
+        assert sent[0][1]["options"]["num_predict"] == 8000 + extra

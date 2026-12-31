@@ -218,6 +218,15 @@ with the change shown in 8.7 s and 12.2 s (median). With the first wording of
 that rule, `chat.json`, `chat-2.json` and `chat-3.json` stayed at 20, 20 and 8
 right: it asked about no message that said what it wanted.
 
+`chat-6.json` is ten messages that could mean different changes ("Move my swim
+to Friday", in a week with three swims), whose right answer is a question, and
+six plain ones that sound like them. On 2026-12-29, three tries each,
+`gemma4:26b` got 24 of 30 and 18 of 18, always missing "Move my swim to Friday"
+and "Swap my run and my strength session". Go now asks which session is meant
+(`which_session.go`); the file has not been run since. The same night
+`chat-2.json` got 58 of 60. Having the model make the changes with tools instead
+got 27 of 30, 14 of 18 and 43 of 60, so it was left out (#50).
+
 Runs on 2026-12-11 (RTX 2070 8 GB, 48 GB DDR4). `chat-2.json` was written
 before any model saw it; `chat.json` was used while building.
 

@@ -318,8 +318,41 @@ func addedSession(b WeekBrief, s SessionAdd, replaced *PlannedSession, week []Pl
 // claimsChange matches a reply that says a change was or will be made. Only
 // the lists change a week, so without them such a reply is untrue.
 var claimsChange = regexp.MustCompile(`(?i)\b((i\s+(will|have|am going to)|i['’](ll|ve|m going to))\s+(\w+\s+){0,3}?` +
-	`(add|mov|swap|chang|updat|schedul|replac|remov|drop|adjust|set|put|mak|made|modif|shift)|` +
-	`(has|have) been (added|moved|swapped|changed|updated|scheduled|replaced|removed|dropped|adjusted))`)
+	`(add|mov|swap|chang|updat|schedul|replac|remov|drop|adjust|set|put|mak|made|modif|shift|` +
+	`cancel|shorten|reduc|cleared|eased|cut\b|(taken|left)\s+(\w+\s+){0,4}?(out|off)\b)|` +
+	`(has|have) been (added|moved|swapped|changed|updated|scheduled|replaced|removed|dropped|adjusted|cancell?ed|cleared|shortened|reduced)|` +
+	`(is|are) now (added|moved|swapped|replaced|removed|dropped|cancell?ed|gone))`)
+
+// claimsPast matches the same said in the past tense or in a word: "I removed
+// all runs", "Moved the swim to Friday", "Done!". claimsMaybe is what may also
+// be how the week was built ("I added a rest day because you race"), so it
+// only counts in a sentence that gives no reason.
+var (
+	claimsPast = regexp.MustCompile(`(?i)(^\W*(ok(ay)?|sure|got it|all)?\W*done\b|` +
+		`(^\W*|\bi\s+((just|also|then)\s+)?|^\W*(ok(ay)?|sure|got it)\W+)` +
+		`(removed|dropped|moved|swapped|replaced|rescheduled|changed|updated|cancell?ed|cleared|took out)\b)`)
+	claimsMaybe = regexp.MustCompile(`(?i)(^\W*|\bi\s+((just|also|then)\s+)?)(added|adjusted|shortened|reduced|eased|cut|scheduled|put|made)\b`)
+	givesReason = regexp.MustCompile(`(?i)\b(because|since|so|as|to (keep|give|let|allow|avoid|help|build|leave|protect))\b`)
+	supposes    = regexp.MustCompile(`(?i)\b(if|when|unless|before|until|once|had|wish|whether)\s+(\w+\s+)?$`)
+	sentenceEnd = regexp.MustCompile(`[.!?]+(\s+|$)|\n+`)
+)
+
+// claimsDone is whether a reply says a change was or will be made.
+func claimsDone(reply string) bool {
+	if claimsChange.MatchString(reply) {
+		return true
+	}
+	for _, s := range sentenceEnd.Split(reply, -1) {
+		at := claimsPast.FindStringIndex(s)
+		if at == nil && !givesReason.MatchString(s) {
+			at = claimsMaybe.FindStringIndex(s)
+		}
+		if at != nil && !supposes.MatchString(s[:at[0]]) {
+			return true
+		}
+	}
+	return false
+}
 
 // deniesMaking matches a reply that says a session cannot be created, which
 // the app can always do. Asked on 2026-12-22 to recreate a swim, the model
@@ -346,7 +379,7 @@ func honestReply(adj *WeekAdjust) string {
 		return strings.Join(adj.Skipped, " ")
 	case len(adj.Workouts) > 0:
 		return noMatchText
-	case claimsChange.MatchString(reply):
+	case claimsDone(reply):
 		return noChangeText
 	case deniesMaking.MatchString(reply):
 		return canMakeText

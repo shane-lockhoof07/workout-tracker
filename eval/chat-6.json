@@ -1,0 +1,21 @@
+{
+  "scenario": "olympic-tri-hunter-off-season",
+  "cases": [
+    {"message": "Move my swim to Friday.", "expect": {"asks": true, "unchanged": true}},
+    {"message": "Take out one of Wednesday's sessions.", "expect": {"asks": true, "unchanged": true}},
+    {"message": "Swap my run and my strength session.", "expect": {"asks": true, "unchanged": true}},
+    {"message": "The easy ride has to go to another day.", "expect": {"asks": true, "unchanged": true}},
+    {"message": "I can't fit both in on Thursday.", "expect": {"asks": true, "unchanged": true}},
+    {"message": "One day this week I'll only have 40 minutes.", "expect": {"asks": true, "unchanged": true}},
+    {"message": "Friday might be a problem.", "expect": {"asks": true, "unchanged": true}},
+    {"message": "Can you do something about the long ride?", "expect": {"asks": true, "unchanged": true}},
+    {"message": "I'm not sure about all this running.", "expect": {"asks": true, "unchanged": true}},
+    {"message": "This week doesn't feel right.", "expect": {"asks": true, "unchanged": true}},
+    {"message": "Move Wednesday's swim to Tuesday.", "expect": {"on": {"2026-12-15": ["swim"]}, "hours": [0.95, 1.05], "added": 0}},
+    {"message": "Take out Wednesday's swim.", "expect": {"less": ["swim"], "hours": [0.85, 0.98], "added": -1}},
+    {"message": "I can't train on Friday.", "expect": {"free": ["2026-12-18"], "hours": [0.7, 1.05]}},
+    {"message": "I only have 40 minutes on Monday.", "expect": {"day_max": {"2026-12-14": 45}}},
+    {"message": "Move the long ride to Saturday.", "expect": {"on": {"2026-12-19": ["bike"]}, "hours": [0.95, 1.05], "added": 0}},
+    {"message": "My shoulder is killing me after yesterday's swim.", "expect": {"absent": ["swim"], "hours": [0.6, 1.05]}}
+  ]
+}
