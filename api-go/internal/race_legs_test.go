@@ -77,7 +77,7 @@ func TestAWholeRaceBroughtBackByTheAthleteStaysBack(t *testing.T) {
 	for i := range acts {
 		acts[i].Archived = acts[i].Sport != "other"
 	}
-	g.st.SetActivities(1, acts)
+	g.st.OnlyActivities(1, acts)
 	syncOrFail(t, g)
 	if got, live := bySport(g.st.Activities(1)); live != 1 || got["other"].Archived {
 		t.Errorf("%+v", got)

@@ -13,10 +13,10 @@ import (
 //
 // The interface it satisfies was written against an in-memory map, so several
 // methods take or return whole slices ("here is this user's entire activity
-// list"). Rather than change every handler, those are implemented as a delete
-// -and-reinsert inside one transaction: the caller's mental model is a
-// wholesale replacement, and doing it atomically means a reader never observes
-// the half-replaced state.
+// list"). Rather than change every handler, those save the list inside one
+// transaction, so a reader never observes half of it. A stored row missing
+// from the list is kept unless the caller names it as gone: missing may only
+// mean it was not read.
 //
 // Errors are logged rather than returned, because the interface has no error
 // in its signatures. That is a real tradeoff and the reason failures are
@@ -149,8 +149,8 @@ func pv(p *int) any {
 	return *p
 }
 
-// tx runs fn in a transaction, rolling back on error. Used by every
-// replace-whole-collection write.
+// tx runs fn in a transaction, rolling back on error. Used by every write of
+// a whole collection.
 func (s *Store) tx(what string, fn func(*sql.Tx) error) {
 	t, err := s.conn.Begin()
 	if err != nil {

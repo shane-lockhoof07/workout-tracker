@@ -325,7 +325,7 @@ func (a *API) matchWatch(uid, phoneID, watchID int) error {
 	acts[mi] = joined(acts[mi], acts[wi])
 	acts = slices.Delete(acts, wi, wi+1)
 	SortActivities(acts)
-	a.S.SetActivities(uid, acts)
+	a.S.ReplaceActivities(uid, acts, []int{watchID})
 	return nil
 }
 

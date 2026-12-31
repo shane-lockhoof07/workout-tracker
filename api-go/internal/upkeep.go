@@ -156,7 +156,7 @@ func (a *API) KeepPlan(uid int, synced bool) (string, error) {
 	if err := a.saveFilledWeeks(uid, plan.ID, sessions); err != nil {
 		return "", err
 	}
-	a.S.SetPlans(uid, append(a.S.Plans(uid), plan))
+	a.S.AddPlan(uid, plan)
 
 	// The block is read again for the same reason.
 	saved, err := a.liveWeek(uid, next)

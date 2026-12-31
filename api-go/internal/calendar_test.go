@@ -36,7 +36,7 @@ func calendarApp(t *testing.T, now time.Time, answer map[string]any) (*internal.
 	t.Cleanup(srv.Close)
 	st := demo.NewStore(now, nil)
 	st.SetNow(now)
-	st.SetSessions(1, nil)
+	st.OnlySessions(1, nil)
 	return &internal.API{S: st, Garmin: &internal.GarminClient{BaseURL: srv.URL, HTTP: srv.Client()}}, st, got
 }
 
@@ -85,7 +85,7 @@ func TestOnlyWorkStillInThePlanGoesOnTheCalendar(t *testing.T) {
 	}
 	noTime := s(7, "2026-12-23", "planned", false)
 	noTime.StartTime = ""
-	st.SetSessions(1, []internal.PlannedSession{s(1, "2026-12-22", "planned", false), s(2, "2026-12-21", "completed", false),
+	st.OnlySessions(1, []internal.PlannedSession{s(1, "2026-12-22", "planned", false), s(2, "2026-12-21", "completed", false),
 		s(3, "2026-12-21", "missed", false), s(4, "2026-12-22", "planned", true), s(5, "2026-12-20", "completed", false),
 		s(6, "2027-06-01", "planned", false), noTime})
 	if _, err := a.SyncCalendar(1); err != nil {

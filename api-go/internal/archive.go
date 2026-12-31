@@ -260,29 +260,11 @@ func (a *API) archive(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		set := map[string]bool{}
-		for _, k := range a.S.ArchivedTests(uid) {
-			set[k] = true
-		}
 		if body.Archived {
-			set[body.Kind] = true
 			// An archived test cannot also be pinned to the dashboard.
-			var pins []string
-			for _, p := range a.S.PinnedTests(uid) {
-				if p != body.Kind {
-					pins = append(pins, p)
-				}
-			}
-			a.S.SetPinnedTests(uid, pins)
-		} else {
-			delete(set, body.Kind)
+			a.S.SetTestPinned(uid, body.Kind, false)
 		}
-		kinds := make([]string, 0, len(set))
-		for k := range set {
-			kinds = append(kinds, k)
-		}
-		sort.Strings(kinds)
-		a.S.SetArchivedTests(uid, kinds)
+		a.S.SetTestArchived(uid, body.Kind, body.Archived)
 		a.recomputeRefs(uid, kind)
 		writeJSON(w, 200, map[string]any{"kind": body.Kind, "archived": body.Archived})
 

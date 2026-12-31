@@ -46,8 +46,8 @@ func TestUsersNeverSeeEachOthersData(t *testing.T) {
 }
 
 func TestWritingOneUserDoesNotDisturbTheOther(t *testing.T) {
-	// SetActivities replaces a user's whole list. A missing WHERE would wipe
-	// the other person's history entirely.
+	// These write and delete by id, and ids are not unique across people. A
+	// missing WHERE would reach into the other person's history.
 	s := testStore(t)
 	s.SeedUsers()
 	now := time.Now().UTC()
@@ -58,8 +58,8 @@ func TestWritingOneUserDoesNotDisturbTheOther(t *testing.T) {
 		{ID: 200, UserID: 2, Sport: "swim", StartTime: now, DurationS: 1800}})
 
 	// Rewrite user 1 entirely.
-	s.SetActivities(1, []internal.Activity{
-		{ID: 102, UserID: 1, Sport: "ruck", StartTime: now, DurationS: 5400}})
+	s.ReplaceActivities(1, []internal.Activity{
+		{ID: 102, UserID: 1, Sport: "ruck", StartTime: now, DurationS: 5400}}, []int{100, 200})
 
 	if n := len(s.Activities(2)); n != 1 {
 		t.Errorf("rewriting user 1 left user 2 with %d activities, want 1", n)
@@ -86,7 +86,7 @@ func TestEveryEntityIsScopedPerUser(t *testing.T) {
 			{UserID: uid, Date: "2026-09-01", SleepH: float64(6 + uid)}})
 		s.SetRefs(uid, internal.AthleteRefs{WeightKg: float64(70 + uid)})
 		s.SetShift(uid, internal.Shift{Date: "2026-09-07", ShiftType: "day12"})
-		s.SetPinnedTests(uid, []string{"cooper"})
+		s.SetTestPinned(uid, "cooper", true)
 		s.SaveTrainingBlock(uid, internal.TrainingBlock{
 			Name: "block", Weeks: []internal.BlockWeek{{Index: 1, WeekStart: "2026-09-07"}}})
 		s.SaveAssessment(uid, internal.ReadinessAssessment{

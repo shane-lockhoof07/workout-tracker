@@ -9,6 +9,7 @@ import (
 	"math"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -27,7 +28,11 @@ type Store interface {
 	Metrics(userID int) []DailyMetric
 	Plans(userID int) []Plan
 	Sessions(userID int) []PlannedSession
+	// SetSessions saves these sessions and leaves any others as they are.
+	// ReplaceSessions also deletes the ones named in gone. SetActivities and
+	// ReplaceActivities are the same for activities.
 	SetSessions(userID int, s []PlannedSession)
+	ReplaceSessions(userID int, s []PlannedSession, gone []int)
 	Shifts(userID int) map[string]Shift
 	SetShift(userID int, s Shift)
 	// SetWorkHours saves an athlete's working day and usual training week,
@@ -54,6 +59,7 @@ type Store interface {
 	DismissFix(userID int, d DismissedFix) error
 	RestoreFix(userID, eventID int, fix string) error
 	SetActivities(userID int, a []Activity)
+	ReplaceActivities(userID int, a []Activity, gone []int)
 	SetMetrics(userID int, m []DailyMetric)
 	NextID() int
 	Tests(userID int) []TestResult
@@ -61,15 +67,15 @@ type Store interface {
 	SaveCustomProtocol(userID int, c CustomProtocol) CustomProtocol
 	DeleteCustomProtocol(userID int, id int) bool
 	PinnedTests(userID int) []string
-	SetPinnedTests(userID int, kinds []string)
+	SetTestPinned(userID int, kind string, pinned bool)
 	// ArchivedTests are whole tests, standard or custom, taken out of the
 	// library; their results are kept but treated as archived.
 	ArchivedTests(userID int) []string
-	SetArchivedTests(userID int, kinds []string)
+	SetTestArchived(userID int, kind string, archived bool)
 	// Preferences are the athlete's standing instructions to the planner.
 	Preferences(userID int) PlanPreferences
 	SavePreferences(userID int, p PlanPreferences)
-	SetPlans(userID int, p []Plan)
+	AddPlan(userID int, p Plan)
 	TrainingBlocks(userID int) []TrainingBlock
 	SaveTrainingBlock(userID int, b TrainingBlock) TrainingBlock
 	SaveTest(userID int, t TestResult) TestResult
@@ -950,6 +956,7 @@ func (a *API) applyPlan(w http.ResponseWriter, r *http.Request) {
 	}
 	var out []PlannedSession
 	kept := map[int]bool{}
+	var gone []int
 	for _, s := range existing {
 		if u, ok := updated[s.ID]; ok {
 			out = append(out, u)
@@ -958,6 +965,8 @@ func (a *API) applyPlan(w http.ResponseWriter, r *http.Request) {
 			// Archived sessions are carried through untouched: a plan
 			// rewriting their week neither sees nor replaces them.
 			out = append(out, s)
+		} else {
+			gone = append(gone, s.ID)
 		}
 	}
 	// Anything newly added by the planner.
@@ -966,7 +975,7 @@ func (a *API) applyPlan(w http.ResponseWriter, r *http.Request) {
 			out = append(out, s)
 		}
 	}
-	a.S.SetSessions(uid, out)
+	a.S.ReplaceSessions(uid, out, gone)
 	writeJSON(w, 200, map[string]any{"ok": true, "sessions": out})
 }
 
@@ -1837,7 +1846,7 @@ func (a *API) regenerateWeeks(c Call, block *TrainingBlock, ev *Event,
 		if err := a.saveFilledWeeks(uid, plan.ID, all); err != nil {
 			return 0 // logged; the weeks stay as they were
 		}
-		a.S.SetPlans(uid, append(a.S.Plans(uid), plan))
+		a.S.AddPlan(uid, plan)
 		a.S.SaveTrainingBlock(uid, *block)
 	}
 	return done
@@ -2643,18 +2652,18 @@ func (a *API) restartBlock(w http.ResponseWriter, r *http.Request) {
 	now := a.S.Now()
 	today := now.Format("2006-01-02")
 	var kept []PlannedSession
-	cleared := 0
+	var cleared []int
 	for _, sess := range sessions {
 		if sess.Date > today && sess.Status == "planned" && !sess.Archived {
-			cleared++
+			cleared = append(cleared, sess.ID)
 			continue
 		}
 		kept = append(kept, sess)
 	}
-	a.S.SetSessions(uid, kept)
+	a.S.ReplaceSessions(uid, kept, cleared)
 
 	writeJSON(w, 200, map[string]any{
-		"block": saved, "cleared_sessions": cleared,
+		"block": saved, "cleared_sessions": len(cleared),
 		"note": "Past sessions kept as history. Build the first week from the schedule.",
 	})
 }
@@ -3511,7 +3520,7 @@ func (a *API) onboardingComplete(w http.ResponseWriter, r *http.Request) {
 		sessions = append(sessions, s)
 	}
 	a.S.SetSessions(uid, sessions)
-	a.S.SetPlans(uid, append(a.S.Plans(uid), plan))
+	a.S.AddPlan(uid, plan)
 
 	score, warnings := EvaluateWeek(body.Sessions, RuleContext{Shifts: a.S.Shifts(uid)})
 
@@ -3587,7 +3596,7 @@ func (a *API) fillBlockAndSaveOpts(uid, blockID int, replacePlanned bool) FillBl
 			res.Problems = append(res.Problems, err.Error())
 			return res
 		}
-		a.S.SetPlans(uid, append(a.S.Plans(uid), plan))
+		a.S.AddPlan(uid, plan)
 		// Persist the Generated flags fillBlock set.
 		a.S.SaveTrainingBlock(uid, *block)
 	}
@@ -3790,18 +3799,8 @@ func (a *API) pinProtocol(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": err.Error()})
 		return
 	}
-	cur := a.S.PinnedTests(uid)
-	out := make([]string, 0, len(cur)+1)
-	for _, k := range cur {
-		if k != body.Kind {
-			out = append(out, k)
-		}
-	}
-	if body.Pinned {
-		out = append(out, body.Kind)
-	}
-	a.S.SetPinnedTests(uid, out)
-	writeJSON(w, 200, map[string]any{"pinned": out})
+	a.S.SetTestPinned(uid, body.Kind, body.Pinned)
+	writeJSON(w, 200, map[string]any{"pinned": a.S.PinnedTests(uid)})
 }
 
 func (a *API) tests(w http.ResponseWriter, r *http.Request) {
@@ -4094,7 +4093,7 @@ func (a *API) editSession(w http.ResponseWriter, r *http.Request) {
 
 	if body.Delete {
 		sessions = append(sessions[:idx], sessions[idx+1:]...)
-		a.S.SetSessions(uid, sessions)
+		a.S.ReplaceSessions(uid, sessions, []int{body.SessionID})
 		score, warnings := EvaluateWeek(currentWeekOfDate(sessions, sessions[0].Date), RuleContext{Shifts: a.S.Shifts(uid)})
 		writeJSON(w, 200, map[string]any{
 			"ok": true, "deleted": true, "sessions": sessions,
@@ -4818,8 +4817,14 @@ func (a *API) generateWeek(w http.ResponseWriter, r *http.Request) {
 	final := append(setup.others, setup.kept...)
 	final = append(final, sessions...)
 	SortSessions(final)
-	a.S.SetSessions(uid, final)
-	a.S.SetPlans(uid, append(a.S.Plans(uid), plan))
+	var gone []int
+	for _, s := range setup.inWeek {
+		if !slices.ContainsFunc(setup.kept, func(k PlannedSession) bool { return k.ID == s.ID }) {
+			gone = append(gone, s.ID)
+		}
+	}
+	a.S.ReplaceSessions(uid, final, gone)
+	a.S.AddPlan(uid, plan)
 
 	resp["saved"] = true
 	writeJSON(w, 200, resp)
@@ -5262,6 +5267,7 @@ func (a *API) saveFilledWeeks(uid int, planID int, sessions []PlannedSession) er
 
 	refs := a.S.Refs(uid)
 	var keep []PlannedSession
+	var gone []int
 	for _, s := range stored {
 		d, err := time.Parse("2006-01-02", s.Date)
 		if err != nil {
@@ -5276,6 +5282,8 @@ func (a *API) saveFilledWeeks(uid int, planID int, sessions []PlannedSession) er
 		past := s.Date < a.S.Now().Format("2006-01-02")
 		if !inTouched || done || past || s.Archived {
 			keep = append(keep, s)
+		} else {
+			gone = append(gone, s.ID)
 		}
 	}
 
@@ -5293,7 +5301,7 @@ func (a *API) saveFilledWeeks(uid int, planID int, sessions []PlannedSession) er
 		keep = append(keep, *s)
 	}
 	SortSessions(keep)
-	a.S.SetSessions(uid, keep)
+	a.S.ReplaceSessions(uid, keep, gone)
 	return nil
 }
 

@@ -63,16 +63,21 @@ func sessionArgs(uid int, p internal.PlannedSession) []any {
 		ns(p.LinkNote), p.DistanceM, p.Archived, ns(p.TestKind), ns(p.Recipe)}
 }
 
-// SetSessions makes the stored sessions equal to ss, writing only what
-// changed (see syncByID). The Garmin poll calls it every hour.
+// SetSessions saves ss, writing only what changed (see syncByID). Sessions
+// that are not among them stay. The Garmin poll calls it every hour.
 func (s *Store) SetSessions(uid int, ss []internal.PlannedSession) {
+	s.ReplaceSessions(uid, ss, nil)
+}
+
+// ReplaceSessions is SetSessions that also deletes the ones named in gone.
+func (s *Store) ReplaceSessions(uid int, ss []internal.PlannedSession, gone []int) {
 	s.tx(fmt.Sprintf("SetSessions(%d)", uid), func(t *sql.Tx) error {
-		_, err := syncSessions(t, uid, ss)
+		_, err := syncSessions(t, uid, ss, gone)
 		return err
 	})
 }
 
-func syncSessions(t *sql.Tx, uid int, ss []internal.PlannedSession) (syncResult, error) {
+func syncSessions(t *sql.Tx, uid int, ss []internal.PlannedSession, gone []int) (syncResult, error) {
 	rows, err := t.Query(sessionSelect+` FOR UPDATE`, uid)
 	if err != nil {
 		return syncResult{}, fmt.Errorf("reading current rows: %w", err)
@@ -95,7 +100,7 @@ func syncSessions(t *sql.Tx, uid int, ss []internal.PlannedSession) (syncResult,
 		args := sessionArgs(uid, p)
 		want[i] = syncRow{ID: p.ID, Args: args, Fingerprint: fingerprint(args)}
 	}
-	return syncByID(t, "planned_sessions", uid, current, want, `
+	return syncByID(t, "planned_sessions", uid, current, want, gone, `
 INSERT INTO planned_sessions (user_id, id, plan_id, date, start_time, sport,
     duration_min, intensity, title, description, rationale, vectors, key,
     status, venue, blocks, planned_strength, shared_with_user_id,
@@ -145,23 +150,15 @@ SELECT user_id, id, week_start, COALESCE(generated_at,''), tier,
 	return out
 }
 
-func (s *Store) SetPlans(uid int, ps []internal.Plan) {
-	s.tx(fmt.Sprintf("SetPlans(%d)", uid), func(t *sql.Tx) error {
-		if _, err := t.Exec(`DELETE FROM plans WHERE user_id=$1`, uid); err != nil {
-			return fmt.Errorf("clearing: %w", err)
-		}
-		for _, p := range ps {
-			if _, err := t.Exec(`
+func (s *Store) AddPlan(uid int, p internal.Plan) {
+	if _, err := s.conn.Exec(`
 INSERT INTO plans (user_id, id, week_start, generated_at, tier, model, summary,
                    cost_usd, status)
 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-				uid, p.ID, p.WeekStart, ns(p.GeneratedAt), p.Tier, ns(p.Model),
-				ns(p.Summary), p.CostUSD, ns(p.Status)); err != nil {
-				return fmt.Errorf("insert plan id=%d: %w", p.ID, err)
-			}
-		}
-		return nil
-	})
+		uid, p.ID, p.WeekStart, ns(p.GeneratedAt), p.Tier, ns(p.Model),
+		ns(p.Summary), p.CostUSD, ns(p.Status)); err != nil {
+		log.Printf("db: AddPlan(%d,%d): %v", uid, p.ID, err)
+	}
 }
 
 // --- training blocks --------------------------------------------------------

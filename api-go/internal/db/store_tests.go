@@ -194,20 +194,14 @@ func (s *Store) PinnedTests(uid int) []string {
 	return out
 }
 
-func (s *Store) SetPinnedTests(uid int, kinds []string) {
-	s.tx(fmt.Sprintf("SetPinnedTests(%d)", uid), func(t *sql.Tx) error {
-		if _, err := t.Exec(`DELETE FROM pinned_tests WHERE user_id=$1`, uid); err != nil {
-			return fmt.Errorf("clearing: %w", err)
-		}
-		for _, k := range kinds {
-			if _, err := t.Exec(
-				`INSERT INTO pinned_tests (user_id, kind) VALUES ($1,$2)
-                 ON CONFLICT DO NOTHING`, uid, k); err != nil {
-				return fmt.Errorf("insert pin %q: %w", k, err)
-			}
-		}
-		return nil
-	})
+func (s *Store) SetTestPinned(uid int, kind string, on bool) {
+	q := `DELETE FROM pinned_tests WHERE user_id=$1 AND kind=$2`
+	if on {
+		q = `INSERT INTO pinned_tests (user_id, kind) VALUES ($1,$2) ON CONFLICT DO NOTHING`
+	}
+	if _, err := s.conn.Exec(q, uid, kind); err != nil {
+		log.Printf("db: SetTestPinned(%d,%s): %v", uid, kind, err)
+	}
 }
 
 // --- athlete refs -----------------------------------------------------------
@@ -316,17 +310,12 @@ func scanText(rows *sql.Rows) (string, error) {
 	return v, err
 }
 
-func (s *Store) SetArchivedTests(uid int, kinds []string) {
-	s.tx(fmt.Sprintf("SetArchivedTests(%d)", uid), func(t *sql.Tx) error {
-		if _, err := t.Exec(`DELETE FROM archived_tests WHERE user_id=$1`, uid); err != nil {
-			return fmt.Errorf("clearing: %w", err)
-		}
-		for _, k := range kinds {
-			if _, err := t.Exec(`INSERT INTO archived_tests (user_id, kind) VALUES ($1,$2)
-                 ON CONFLICT DO NOTHING`, uid, k); err != nil {
-				return fmt.Errorf("insert %q: %w", k, err)
-			}
-		}
-		return nil
-	})
+func (s *Store) SetTestArchived(uid int, kind string, on bool) {
+	q := `DELETE FROM archived_tests WHERE user_id=$1 AND kind=$2`
+	if on {
+		q = `INSERT INTO archived_tests (user_id, kind) VALUES ($1,$2) ON CONFLICT DO NOTHING`
+	}
+	if _, err := s.conn.Exec(q, uid, kind); err != nil {
+		log.Printf("db: SetTestArchived(%d,%s): %v", uid, kind, err)
+	}
 }
