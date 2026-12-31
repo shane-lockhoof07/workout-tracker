@@ -270,8 +270,9 @@ func withLegs(incoming []GarminActivity) []GarminActivity {
 // its hours are not counted twice. The legs are what the load model can use:
 // the whole is six hours of no sport in particular. It stays on record, and
 // this happens only when a leg is new, so an athlete who brings the whole
-// back and archives the legs instead keeps it that way.
-func archiveSplitRaces(acts []Activity, incoming []GarminActivity, had map[int64]bool) {
+// back and archives the legs instead keeps it that way. It says whether it
+// archived any.
+func archiveSplitRaces(acts []Activity, incoming []GarminActivity, had map[int64]bool) bool {
 	split := map[int64]bool{}
 	for _, ga := range incoming {
 		for _, leg := range ga.Legs {
@@ -280,11 +281,13 @@ func archiveSplitRaces(acts []Activity, incoming []GarminActivity, had map[int64
 			}
 		}
 	}
+	archived := false
 	for i := range acts {
-		if split[acts[i].GarminActivityID] {
-			acts[i].Archived = true
+		if split[acts[i].GarminActivityID] && !acts[i].Archived {
+			acts[i].Archived, archived = true, true
 		}
 	}
+	return archived
 }
 
 // garminIDs is the set of Garmin ids already stored.

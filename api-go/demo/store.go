@@ -81,6 +81,25 @@ func (m *MemStore) Activities(uid int) []internal.Activity {
 	return m.s.Activities[uid]
 }
 
+func (m *MemStore) FindActivities(uid int, f internal.ActivityFilter) ([]internal.Activity, error) {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	out := []internal.Activity{}
+	for _, x := range m.s.Activities[uid] {
+		if f.Limit > 0 && len(out) == f.Limit {
+			break
+		}
+		if !f.Match(x) {
+			continue
+		}
+		if f.Brief {
+			x.Vectors, x.Contrib, x.StrengthSets = internal.Vectors{}, nil, nil
+		}
+		out = append(out, x)
+	}
+	return out, nil
+}
+
 func (m *MemStore) Metrics(uid int) []internal.DailyMetric {
 	m.mu.RLock()
 	defer m.mu.RUnlock()

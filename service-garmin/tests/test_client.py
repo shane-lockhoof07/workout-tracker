@@ -8,11 +8,13 @@ Faking an authenticated client exercises every attribute access that only
 happens after a successful login, without needing credentials.
 """
 
-from datetime import date
+import time
+from datetime import date, timedelta
 from unittest.mock import MagicMock
 
 import pytest
 
+from app import client as client_module
 from app.client import GarminClient
 
 
@@ -91,6 +93,46 @@ def test_rest_sets_are_excluded(client):
     assert len(sets) == 1, "rest sets carry no information"
     assert sets[0]["weight_kg"] == 61.0, "grams should convert to kilograms"
     assert sets[0]["exercise"] == "Barbell Bench Press"
+
+
+def test_an_older_sessions_sets_are_read_once_a_day_and_a_recent_ones_every_time(client, monkeypatch):
+    now = [time.time()]
+    monkeypatch.setattr(client_module.time, "time", lambda: now[0])
+    monkeypatch.setattr(client_module.time, "sleep", lambda s: now.__setitem__(0, now[0] + s))
+    reads = []
+
+    def sets_of(aid):
+        reads.append(aid)
+        return {"exerciseSets": [{"setType": "ACTIVE", "repetitionCount": 5, "weight": 60000}]}
+
+    client.api.get_activity_exercise_sets.side_effect = sets_of
+    today = date.today()
+
+    def sync():
+        reads.clear()
+        acts = [{"sport": "strength", "garmin_activity_id": aid, "start_time": f"{day.isoformat()}T18:00:00"}
+                for aid, day in ((1, today), (2, today - timedelta(days=40)))]
+        acts.append({"sport": "run", "garmin_activity_id": 3, "start_time": f"{today.isoformat()}T06:00:00"})
+        return [client.add_sets(a, days=3).get("strength_sets") for a in acts]
+
+    first = sync()
+    assert reads == [1, 2] and first[0] and first[1] and first[2] is None
+    now[0] += 3600
+    assert sync() == first and reads == [1], "an hour later the old session is not read again"
+    now[0] += 23 * 3600
+    assert sync() == first and reads == [1, 2], "a correction to an old session arrives within a day"
+
+
+def test_sets_that_could_not_be_read_do_not_replace_the_ones_that_were(client, monkeypatch):
+    monkeypatch.setattr(client_module, "MIN_REQUEST_INTERVAL_S", 0)
+    lift = {"sport": "strength", "garmin_activity_id": 1, "start_time": f"{date.today().isoformat()}T18:00:00"}
+    client.api.get_activity_exercise_sets.side_effect = RuntimeError("503")
+    assert "strength_sets" not in client.add_sets(dict(lift), days=3)
+    client.api.get_activity_exercise_sets.side_effect = None
+    client.api.get_activity_exercise_sets.return_value = {"exerciseSets": [{"setType": "ACTIVE", "repetitionCount": 5}]}
+    sets = client.add_sets(dict(lift), days=3)["strength_sets"]
+    client.api.get_activity_exercise_sets.side_effect = RuntimeError("503")
+    assert client.add_sets(dict(lift), days=3)["strength_sets"] == sets
 
 
 def test_laps_keep_what_a_set_is_compared_on(client):

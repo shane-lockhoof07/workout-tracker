@@ -25,6 +25,9 @@ type Store interface {
 	EditReads
 	Users() []User
 	Activities(userID int) []Activity
+	// FindActivities is the part of that list a filter asks for, in the same
+	// order. Unlike Activities it says when the read failed or was cut short.
+	FindActivities(userID int, f ActivityFilter) ([]Activity, error)
 	Metrics(userID int) []DailyMetric
 	Plans(userID int) []Plan
 	Sessions(userID int) []PlannedSession
@@ -212,6 +215,8 @@ type API struct {
 	// Notify sends phone notifications; nil without a database. See notify.go.
 	Notify   *Notifier
 	training sync.Map // user id -> *sync.Mutex; see trainingLock
+	// whole is the API this is a view of, nil when it is not one (read_once.go).
+	whole *API
 }
 
 // redactor builds a per-request redactor. Constructed per call rather than
@@ -341,39 +346,25 @@ func weekHours(acts []Activity) float64 {
 
 func (a *API) activities(w http.ResponseWriter, r *http.Request) {
 	uid := userID(r)
-	acts := a.activitiesLive(uid)
+	f := ActivityFilter{Sport: r.URL.Query().Get("sport"), Limit: 60}
 	// Archived activities are listed only when asked for — to review or
 	// restore them — and come back marked.
 	switch r.URL.Query().Get("archived") {
 	case "include":
-		acts = a.S.Activities(uid)
 	case "only":
-		var only []Activity
-		for _, x := range a.S.Activities(uid) {
-			if x.Archived {
-				only = append(only, x)
-			}
-		}
-		acts = only
+		f.Archived = new(true)
+	default:
+		f.Archived = new(false)
 	}
-
-	if s := r.URL.Query().Get("sport"); s != "" {
-		var f []Activity
-		for _, act := range acts {
-			if act.Sport == s {
-				f = append(f, act)
-			}
-		}
-		acts = f
-	}
-	limit := 60
 	if v := r.URL.Query().Get("limit"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 {
-			limit = n
+			f.Limit = n
 		}
 	}
-	if len(acts) > limit {
-		acts = acts[:limit]
+	acts, err := a.S.FindActivities(uid, f)
+	if err != nil {
+		activitiesFailed(w, uid, err)
+		return
 	}
 	writeJSON(w, 200, a.withPower(uid, acts))
 }
@@ -389,13 +380,10 @@ func (a *API) activityDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	acts := a.S.Activities(uid)
-	var found *Activity
-	for i := range acts {
-		if acts[i].ID == id {
-			found = &acts[i]
-			break
-		}
+	found, err := a.activityByID(uid, id)
+	if err != nil {
+		activitiesFailed(w, uid, err)
+		return
 	}
 	if found == nil {
 		writeJSON(w, 404, map[string]string{"error": "not found"})
@@ -1270,9 +1258,7 @@ func (a *API) reconcile(w http.ResponseWriter, r *http.Request) {
 
 	if r.Method == http.MethodPost {
 		// Apply against the full slices so ids resolve, then persist.
-		acts, sessions = ApplyReconcile(res, acts, sessions)
-		a.S.SetActivities(uid, acts)
-		a.S.SetSessions(uid, sessions)
+		a.saveReconciled(uid, res, acts, sessions)
 	}
 
 	writeJSON(w, 200, map[string]any{
@@ -2114,9 +2100,12 @@ func (a *API) syncGarmin(uid, days int) (added, updated, metrics, linked int, er
 		added++
 	}
 
-	archiveSplitRaces(existing, incoming, had)
-	SortActivities(existing)
-	a.S.SetActivities(uid, existing)
+	archived := archiveSplitRaces(existing, incoming, had)
+	// Most polls bring nothing new, and then there is nothing to save.
+	if added > 0 || updated > 0 || archived {
+		SortActivities(existing)
+		a.S.SetActivities(uid, existing)
+	}
 	unlock() // the next call waits on Garmin
 
 	if daily, derr := a.Garmin.Daily(uid, days); derr == nil {
@@ -2151,9 +2140,7 @@ func (a *API) syncGarmin(uid, days int) (added, updated, metrics, linked int, er
 		}
 	}
 	rec := Reconcile(aw, sw, now)
-	existing, sessions = ApplyReconcile(rec, existing, sessions)
-	a.S.SetActivities(uid, existing)
-	a.S.SetSessions(uid, sessions)
+	a.saveReconciled(uid, rec, existing, sessions)
 	unlock() // laps wait on Garmin too
 	a.readNewLaps(uid)
 
@@ -3140,7 +3127,7 @@ func (a *API) onboardingState(w http.ResponseWriter, r *http.Request) {
 	uid := userID(r)
 	now := a.S.Now()
 
-	acts := a.activitiesLive(uid)
+	acts := a.activitiesBrief(uid)
 	since := now.AddDate(0, 0, -56)
 	recent := 0
 	for _, x := range acts {
