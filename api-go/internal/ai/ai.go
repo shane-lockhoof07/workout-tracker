@@ -68,7 +68,7 @@ type HubSpec struct {
 // interactiveRoutes are the ones someone is waiting on at the screen. The
 // rest (the weekly assessment, revisions, predictions) run unattended and
 // queue as bulk, behind anyone who is waiting.
-var interactiveRoutes = map[string]bool{"week": true, "chat": true, "onboard": true, "block": true}
+var interactiveRoutes = map[string]bool{"week": true, "chat": true, "onboard": true, "block": true, "meal": true}
 
 // Background is added to a route's name by a call nobody is waiting for: the
 // same settings, queued as bulk.
@@ -92,6 +92,11 @@ const (
 	LocalEffort = "none"
 )
 
+// LocalModels are the routes with another local model than LocalModel. "meal"
+// is a short question from someone holding a phone, so a small fast one: the
+// one the meal planner uses for questions while cooking.
+var LocalModels = map[string]string{"meal": "qwen3.5:4b"}
+
 // RouteDefaults is a route's built-in model choice on a cloud provider, used
 // when an admin gives the route one without naming a model.
 type RouteDefaults struct {
@@ -101,7 +106,7 @@ type RouteDefaults struct {
 // DefaultsFor is the model and effort a route uses on a kind of provider.
 func DefaultsFor(route, kind string) (model, effort string) {
 	if kind == KindOllama {
-		return LocalModel, LocalEffort
+		return or(LocalModels[route], LocalModel), LocalEffort
 	}
 	d := Routes[route]
 	return d.Model, d.Effort
@@ -127,6 +132,7 @@ var Routes = map[string]RouteDefaults{
 	"week":       {"claude-sonnet-5-5", "high", "Writing one week of sessions."},
 	"chat":       {"claude-sonnet-5-5", "medium", "The replan conversation, per message."},
 	"prediction": {"claude-sonnet-5-5", "medium", "Reviewing race predictions, weekly."},
+	"meal":       {"claude-haiku-5-5", "low", "Reading what was different about a meal, for the food diary."},
 	"adjust":     {"claude-haiku-5-5", "low", "Small adjustments (currently unused)."},
 }
 

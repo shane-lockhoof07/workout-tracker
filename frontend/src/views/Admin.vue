@@ -61,7 +61,7 @@ function routeDefault(r) {
   const e = routeEdits.value[r.route]
   const kind = ai.value.providers.find(p => p.id === e.provider_id)?.kind
   const local = kind ? kind === 'ollama' : !e.model.startsWith('claude-')
-  return local ? ai.value.local_default : { model: r.default.Model, effort: r.default.Effort }
+  return local ? { ...ai.value.local_default, model: r.local_model } : { model: r.default.Model, effort: r.default.Effort }
 }
 const testDefault = (p) => p.kind === 'ollama' ? ai.value.local_default.model : 'claude-haiku-5-5'
 // 'none' turns a local model's thinking off (Ollama); the cloud ignores it.

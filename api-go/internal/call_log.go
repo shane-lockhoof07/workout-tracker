@@ -138,6 +138,12 @@ func (a *API) RecordCalls(calls []ModelCall) {
 	if a.Calls == nil || len(calls) == 0 {
 		return
 	}
+	// A diary its owner keeps private is not for admins to read here either.
+	for i := range calls {
+		if c := &calls[i]; c.Route == mealRoute && !a.diaryShared(c.UserID) {
+			c.Prompt, c.Response = "", ""
+		}
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if err := a.Calls.SaveCalls(ctx, calls); err != nil {

@@ -14,7 +14,7 @@ func TestOllamaIsAKind(t *testing.T) {
 // Someone at the screen goes ahead of the unattended weekly work.
 func TestHubPriority(t *testing.T) {
 	for route, want := range map[string]string{"week": "interactive", "chat": "interactive",
-		"onboard": "interactive", "block": "interactive", "assessment": "bulk",
+		"onboard": "interactive", "block": "interactive", "meal": "interactive", "assessment": "bulk",
 		"revision": "bulk", "prediction": "bulk",
 		"week" + Background: "bulk"} {
 		if got := HubPriority(route); got != want {

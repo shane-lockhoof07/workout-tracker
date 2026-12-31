@@ -22,7 +22,7 @@ const props = defineProps({
   entry: { type: Object, default: null },
   start: { type: String, default: '' }, // a first search
 })
-const emit = defineEmits(['pick', 'remove'])
+const emit = defineEmits(['pick', 'remove', 'adjust'])
 const { mobile } = useDisplay()
 
 const step = ref('search') // search | scan | label | quick | amount
@@ -349,6 +349,10 @@ const back = () => { problem.value = ''; if (props.entry) open.value = false; el
             </v-btn>
             <RecipeLines v-if="lines" :lines="food.lines" @changed="recipeCorrected" />
           </template>
+          <v-btn
+            v-if="entry && isMeal && !ingredient" variant="text" height="44" class="px-1 mt-1" prepend-icon="mdi-message-text-outline"
+            @click="emit('adjust', entry); open = false"
+          >Ate it differently</v-btn>
           <v-btn v-if="food.saved && !ingredient" variant="text" height="44" class="px-1 mt-1" prepend-icon="mdi-pencil-outline" @click="build(food.food)">
             {{ food.mine ? 'Change this meal' : 'Make my own copy' }}
           </v-btn>

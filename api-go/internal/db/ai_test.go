@@ -257,7 +257,11 @@ func TestEveryRouteDefaultsToALocalModel(t *testing.T) {
 		t.Helper()
 		for _, route := range ai.RouteNames() {
 			specs, err := a.AI.Attempts(ctx, route)
-			if err != nil || len(specs) != 1 || specs[0].Kind != ai.KindOllama || specs[0].Model != ai.LocalModel ||
+			model := ai.LocalModel
+			if route == "meal" {
+				model = "qwen3.5:4b" // a quick question, so a quick model
+			}
+			if err != nil || len(specs) != 1 || specs[0].Kind != ai.KindOllama || specs[0].Model != model ||
 				specs[0].Effort != ai.LocalEffort || specs[0].APIKey != "" || (specs[0].Hub != nil) != hub {
 				t.Errorf("%s, %s: %+v %v", how, route, specs, err)
 			}

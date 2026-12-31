@@ -74,6 +74,7 @@ func (a *API) aiFail(w http.ResponseWriter, what string, err error) {
 type routeView struct {
 	ai.Route
 	Default     ai.RouteDefaults `json:"default"` // on a cloud provider
+	LocalModel  string           `json:"local_model"`
 	Description string           `json:"description"`
 	// What actually runs now, without keys.
 	Effective []string `json:"effective"`
@@ -99,6 +100,7 @@ func (a *API) aiSettings(w http.ResponseWriter, r *http.Request) {
 	for _, name := range ai.RouteNames() {
 		def := ai.Routes[name]
 		rv := routeView{Route: ai.Route{Route: name}, Default: def, Description: def.Description}
+		rv.LocalModel, _ = ai.DefaultsFor(name, ai.KindOllama)
 		if stored, err := a.AI.StoredRoute(ctx, name); err != nil {
 			a.aiFail(w, "routes", err)
 			return

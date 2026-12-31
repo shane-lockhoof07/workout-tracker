@@ -7,7 +7,7 @@ import RecipeLines from './RecipeLines.vue'
 // Lunch and dinner from the meal planner, waiting for "yes, I ate that, this
 // much". Nothing counts before that.
 const props = defineProps({ date: { type: String, required: true } })
-const emit = defineEmits(['changed'])
+const emit = defineEmits(['changed', 'adjust'])
 
 const data = ref(null)
 const servings = ref({})
@@ -77,6 +77,10 @@ async function corrected() {
               <v-btn color="primary" variant="flat" height="44" @click="eat(m)">I ate this</v-btn>
             </template>
             <v-btn variant="text" height="44" class="px-1" @click="skip(m)">Did not eat it</v-btn>
+            <v-btn
+              v-if="m.lines.length" variant="text" height="44" class="px-1" prepend-icon="mdi-message-text-outline"
+              @click="emit('adjust', { ...entryOf(m), amount: servings[m.food] })"
+            >Ate it differently</v-btn>
           </div>
           <v-btn
             variant="text" height="44" class="px-1 mt-1" :append-icon="shown === m.food ? 'mdi-chevron-up' : 'mdi-chevron-down'"

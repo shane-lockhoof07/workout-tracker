@@ -37,6 +37,11 @@ type MealItem struct {
 	Grams   float64         `json:"grams"`
 	Per100g nutrition.Facts `json:"per_100g"`
 	Partial []string        `json:"partial,omitempty"`
+	// As and State are only for a meal eaten another way (meal_chat.go): the
+	// food it is counted as, and "guess", "missing" or "none" as in
+	// nutrition.Line, "" when sure.
+	As    string `json:"as,omitempty"`
+	State string `json:"state,omitempty"`
 }
 
 // SavedMeal is a meal as the phone sends it, and gets it back for changing.

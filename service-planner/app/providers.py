@@ -421,6 +421,8 @@ class OllamaProvider:
     # gives the whole request 12 minutes; past this the request is withdrawn
     # and the app writes the week with its built-in planner.
     HUB_DEADLINE_S = 600
+    # Somebody holding a phone gives up sooner, and can do it by hand.
+    ROUTE_DEADLINE_S = {"meal": 120}
 
     def __init__(self, post: Callable[..., Any] | None = None,
                  clock: Callable[[], float] = time.monotonic) -> None:
@@ -456,7 +458,7 @@ class OllamaProvider:
 
         model-hub runs one call at a time on the GPU, so this can wait behind
         other apps' work, or, for a big model in the day, until its nightly
-        window. Past HUB_DEADLINE_S the request is withdrawn.
+        window. Past its deadline the request is withdrawn.
         """
         url, token = hub["url"], hub["token"]
         kind = route if route and route.replace("_", "").isalnum() else "plan"
@@ -467,7 +469,7 @@ class OllamaProvider:
         rid = req.get("id")
         if not rid:
             raise RuntimeError("model-hub: no request id")
-        deadline = self._clock() + self.HUB_DEADLINE_S
+        deadline = self._clock() + self.ROUTE_DEADLINE_S.get(route, self.HUB_DEADLINE_S)
         state = req
         while state.get("state") in ("queued", "running", None):
             left = deadline - self._clock()
@@ -489,6 +491,19 @@ class OllamaProvider:
         if state.get("result_gone") or not isinstance(state.get("result"), dict):
             raise RuntimeError("model-hub: result gone")
         return state["result"]
+
+    # What model-hub keeps loaded anyway.
+    KEPT_MODEL = "gemma4:26b"
+    # Minutes model-hub keeps a stand-in after the last question.
+    STAND_IN_MINUTES = 5
+
+    def warm(self, spec: Spec) -> bool:
+        """Have model-hub load a small model in the usual one's place."""
+        if not spec.hub or spec.model == self.KEPT_MODEL:
+            return False
+        self._http("PUT", f"{spec.hub['url']}/api/stand-in",
+                   {"model": spec.model, "minutes": self.STAND_IN_MINUTES}, spec.hub["token"], timeout=15)
+        return True
 
     def generate(
         self, *, system: str, prompt: str, schema: dict[str, Any],
@@ -560,6 +575,13 @@ def parse_attempts(ai: dict[str, Any] | None) -> list[Spec]:
     if not isinstance(raw, list) or not raw:
         raise NotConfigured("no AI provider is configured for this route")
     return [Spec.parse(a) for a in raw[:3]]
+
+
+def warm(ai: dict[str, Any] | None) -> bool:
+    """Load the first attempt's model early, where something can. False: nothing to do."""
+    spec = parse_attempts(ai)[0]
+    provider = PROVIDERS[spec.kind]
+    return isinstance(provider, OllamaProvider) and provider.warm(spec)
 
 
 def call(route: str, *, system: str, prompt: str, schema: dict[str, Any],

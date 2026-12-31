@@ -26,7 +26,8 @@ weeks ahead, adapting when life gets in the way.
   without signal, and joined with the watch's recording of the same workout.
 - **Food diary** with some 50 nutrients: search USDA's foods, scan a barcode, save
   meals to log again, or confirm and search the recipes of a
-  [meal planner](https://github.com/shane-lockhoof07/meal-planner).
+  [meal planner](https://github.com/shane-lockhoof07/meal-planner). Ate it differently?
+  Say so in words and a small local model reads what changed.
   Targets follow the day's training and the calories Garmin measures. Private unless you share it.
 - **Weekly report** on Sunday at 9 AM, with a notification on the phone
   through ntfy.

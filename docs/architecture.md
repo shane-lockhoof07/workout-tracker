@@ -80,12 +80,17 @@ its backup, or by naming a Claude model, which uses `ANTHROPIC_API_KEY` if
 the server has one. Local calls cost nothing and the spend limit does not stop
 them.
 
+One route has a smaller default, `qwen3.5:4b`: `meal`, which reads what somebody
+says was different about a meal while they wait, phone in hand. Pull that model,
+or name another for the route in the admin page.
+
 A route given a cloud provider but no model uses:
 
 | Route | Cloud model | Why |
 |---|---|---|
 | assessment, block, onboard, revision | Opus 5.5 | rare calls whose answer sets weeks or months of direction |
 | week, chat, prediction | Sonnet 5.5 | frequent, inside an envelope the formulas already fixed |
+| meal | Haiku 5.5 | one short message, read as changes |
 | adjust | Haiku 5.5 | not used at present |
 
 In the split planner, writing and choosing a week's workouts (`/write`,
@@ -101,10 +106,13 @@ with a 4k window, too small for a week prompt) and can turn a model's thinking
 off (effort `none`). With `MODELHUB_URL` and `MODELHUB_TOKEN` set, Ollama calls
 go through model-hub, the household GPU queue: it runs them one at a time,
 keeps big models to their nightly window, wakes the GPU machine and logs each
-call as a job. The athlete's routes (week, chat, onboard, block) queue as
+call as a job. The athlete's routes (week, chat, onboard, block, meal) queue as
 `interactive`, the unattended ones as `bulk`. A call still waiting after ten
 minutes is withdrawn and the app uses its built-in planner. An `interactive`
-call to a model held for its nightly window is withdrawn at once.
+call to a model held for its nightly window is withdrawn at once. A `meal` call
+waits two minutes at most, and when someone starts to type one, model-hub is
+asked to load its model in the usual one's place for five minutes
+(`PUT /api/stand-in`).
 
 **Call log.** Every attempt at a model call is kept in `model_calls`
 (`internal/call_log.go`): the prompt as sent (names already removed), the raw
@@ -117,6 +125,8 @@ days unless pinned. Admins read it through the API; there is no page for it yet:
 - `GET /api/admin/ai/calls?user=&route=&status=&trace=&before=&limit=` lists
   calls, without prompts or replies
 - `GET /api/admin/ai/calls/{id}` is one call in full
+- the prompts and replies of `meal` calls are left out unless the athlete shares
+  their food diary, since admins may not read it otherwise
 - `PUT /api/admin/ai/calls/{id}/pin` with `{"pinned": true}` keeps it
 
 `model_usage` remains the accounting that spend limits use.
@@ -391,6 +401,13 @@ targets are worked out is in [training-model.md](training-model.md#nutrition-tar
   ingredient's name for every recipe of the household. A meal counts once the
   athlete confirms it, with their servings. Ingredients are counted raw, as
   recipes list them.
+- **Eaten differently** (`internal/meal_chat.go`, `MealChat.vue`). A planned meal
+  or recipe can be changed for one entry, in words ("2 tortillas, no pico de
+  gallo") or by hand. The model only names lines, foods and the amounts that were
+  said; Go finds each food, weighs it, adds up and says what it changed. Something
+  without an amount is asked about, not guessed. The outcome is shown first and
+  sent as a normal diary entry with its `items`, so saving needs no model. The
+  recipe, and what the household said its ingredients are, stay as they were.
 - **Saved meals** (`internal/saved_meals.go`) are foods someone put together once,
   such as a smoothie. One is kept as a custom food with its list of ingredients,
   so it is searched, logged and offered without signal like any food. Its

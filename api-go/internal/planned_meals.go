@@ -137,6 +137,7 @@ type cookedMeal struct {
 	Skipped bool   `json:"skipped"`
 
 	per100g nutrition.Facts
+	names   []string // what the recipe calls each of Lines
 }
 
 func (a *API) cook(m PlannedMeal) (cookedMeal, error) {
@@ -154,6 +155,9 @@ func (a *API) cook(m PlannedMeal) (cookedMeal, error) {
 	})
 	c := cookedMeal{Food: m.ref(), Type: m.Type, Name: m.Name, Leftovers: m.Leftovers, Servings: m.Servings,
 		Partial: r.Partial, Lines: r.Lines, per100g: r.Per100g}
+	for _, in := range m.Ingredients {
+		c.names = append(c.names, in.Food)
+	}
 	if c.Partial == nil {
 		c.Partial = []string{}
 	}
@@ -206,28 +210,26 @@ func (a *API) plannedMeals(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"connected": true, "meals": out})
 }
 
-// mealByRef finds the planned meal "meal:<date>:<id>" names.
-func (a *API) mealByRef(ctx context.Context, ref string) (knownFood, error) {
+// cookedByRef finds the planned meal "meal:<date>:<id>" names, or a recipe.
+func (a *API) cookedByRef(ctx context.Context, ref string) (cookedMeal, error) {
+	if id, ok := strings.CutPrefix(ref, recipePrefix); ok {
+		return a.cookRecipe(ctx, id)
+	}
 	date, id, _ := strings.Cut(strings.TrimPrefix(ref, "meal:"), ":")
 	n, err := strconv.ParseInt(id, 10, 64)
 	if err != nil || !validDay(date) || a.Meals == nil {
-		return knownFood{}, ErrNotFound
+		return cookedMeal{}, ErrNotFound
 	}
 	meals, err := a.Meals.PlannedMeals(ctx, date)
 	if err != nil {
-		return knownFood{}, err
+		return cookedMeal{}, err
 	}
 	for _, m := range meals {
-		if m.ID != n {
-			continue
+		if m.ID == n {
+			return a.cook(m)
 		}
-		c, err := a.cook(m)
-		if err != nil {
-			return knownFood{}, err
-		}
-		return c.known()
 	}
-	return knownFood{}, ErrNotFound
+	return cookedMeal{}, ErrNotFound
 }
 
 func (c cookedMeal) known() (knownFood, error) {

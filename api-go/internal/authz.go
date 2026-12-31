@@ -245,6 +245,9 @@ func (a *API) routeTable() []Route {
 		{"GET", "/api/nutrition/profile", Self, a.nutritionProfile},
 		{"PUT", "/api/nutrition/profile", Self, a.saveNutritionProfile},
 		{"GET", "/api/nutrition/planned", Self, a.plannedMeals},
+		// Self: what is asked is about one's own diary.
+		{"POST", "/api/nutrition/adjust", Self, a.adjustMeal},
+		{"POST", "/api/nutrition/adjust/ready", Self, a.readyMealChat},
 		{"PUT", "/api/nutrition/matches", AnyUser, a.saveFoodMatch},
 		{"GET", "/api/nutrition/barcode/{id}", AnyUser, a.barcodeFood},
 		// Foods are the household's; the handlers let people change their own.
