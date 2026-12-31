@@ -223,11 +223,15 @@ func (a *API) saveTrainingTimes(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": err.Error()})
 		return
 	}
+	p, err := a.S.ReadPreferences(uid)
+	if err != nil {
+		readFailed(w, uid, err)
+		return
+	}
 	if err := a.S.SetWorkHours(uid, f.WorkStart, f.WorkEnd, f.TypicalWeeklyHours); err != nil {
 		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "Could not save"})
 		return
 	}
-	p := a.S.Preferences(uid)
 	p.TrainingTimes = nil
 	if len(f.Weekday)+len(f.Weekend) > 0 {
 		p.TrainingTimes = &TrainingTimes{Weekday: f.Weekday, Weekend: f.Weekend}

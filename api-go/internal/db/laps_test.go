@@ -39,7 +39,7 @@ func TestLapsBelongToOneActivityAndGoWithIt(t *testing.T) {
 	if got, err := s.Recording(2, 7); err != nil || got != nil {
 		t.Errorf("someone else's recording: %+v %v", got, err)
 	}
-	s.SetActivities(1, nil)
+	s.ReplaceActivities(1, nil, []int{7})
 	if got, _ := s.Recording(1, 7); got != nil {
 		t.Errorf("recording left behind: %+v", got)
 	}

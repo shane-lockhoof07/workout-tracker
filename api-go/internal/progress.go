@@ -369,7 +369,12 @@ func keepShares(was, now []StrengthBlock) {
 func (a *API) refreshWeights(uid int) {
 	user := a.userByID(uid)
 	lifts := testedLifts(a.performanceFor(uid, user), finishedLogs(a.workoutLogs(uid)))
-	sessions := slices.Clone(a.S.Sessions(uid))
+	stored, err := a.S.ReadSessions(uid)
+	if err != nil {
+		notRead(uid, err) // logged; the next workout brings them up to date
+		return
+	}
+	sessions := slices.Clone(stored)
 	today, changed := a.S.Now().Format("2006-01-02"), false
 	for i := range sessions {
 		s := &sessions[i]
@@ -414,7 +419,7 @@ func (a *API) refreshWeights(uid int) {
 	block, drafts := a.activeBlock(uid), []int{}
 	if block != nil {
 		for i, w := range block.Weeks {
-			if w.Draft != nil && w.Draft.Saved == sessionsKey(a.liveWeek(uid, w.WeekStart), true) {
+			if w.Draft != nil && w.Draft.Saved == sessionsKey(weekOf(stored, w.WeekStart), true) {
 				drafts = append(drafts, i)
 			}
 		}
@@ -423,9 +428,14 @@ func (a *API) refreshWeights(uid int) {
 	if len(drafts) == 0 {
 		return
 	}
+	saved, err := a.S.ReadSessions(uid)
+	if err != nil {
+		notRead(uid, err) // the drafts read as edited, and are left alone
+		return
+	}
 	for _, i := range drafts {
 		d := *block.Weeks[i].Draft
-		d.Saved = sessionsKey(a.liveWeek(uid, block.Weeks[i].WeekStart), true)
+		d.Saved = sessionsKey(weekOf(saved, block.Weeks[i].WeekStart), true)
 		block.Weeks[i].Draft = &d
 	}
 	a.S.SaveTrainingBlock(uid, *block)

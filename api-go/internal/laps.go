@@ -713,12 +713,10 @@ func (a *API) activityLaps(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, map[string]string{"error": "id: must be an activity's number"})
 		return
 	}
-	var act *Activity
-	for _, x := range a.S.Activities(uid) {
-		if x.ID == id {
-			act = &x
-			break
-		}
+	act, err := a.activityByID(uid, id)
+	if err != nil {
+		activitiesFailed(w, uid, err)
+		return
 	}
 	if act == nil {
 		writeJSON(w, http.StatusNotFound, map[string]string{"error": "not found"})
@@ -818,8 +816,12 @@ func (a *API) readNewLaps(uid int) {
 	for _, s := range a.sessionsLive(uid) {
 		sessions[s.ID] = s
 	}
-	for _, act := range a.activitiesLive(uid) {
-		if act.StartTime.Before(since) || act.PlannedSessionID == nil || act.GarminActivityID == 0 {
+	acts, err := a.S.FindActivities(uid, ActivityFilter{Since: since, Archived: new(false)})
+	if err != nil {
+		log.Printf("laps: reading user %d's activities after a sync: %v", uid, err)
+	}
+	for _, act := range acts {
+		if act.PlannedSessionID == nil || act.GarminActivityID == 0 {
 			continue
 		}
 		s, ok := sessions[*act.PlannedSessionID]

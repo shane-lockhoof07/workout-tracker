@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"strings"
 	"time"
 
 	"workout-tracker/internal"
@@ -16,32 +17,72 @@ const activityCols = `user_id, id, sport, sub_sport, start_time, duration_s,
     pack_weight_kg, vectors, contrib, strength_sets, planned_session_id,
     link_confidence, link_source, garmin_activity_id, archived`
 
+// activityBriefCols is the same columns with the JSON ones left out.
+var activityBriefCols = strings.Replace(activityCols, "vectors, contrib, strength_sets", "NULL, NULL, NULL", 1)
+
 // Activities returns the user's activities, newest first.
 //
 // Descending deliberately, matching SortActivities: every view of this list is
 // "what have I done recently", and the in-memory store this replaced ordered
 // it that way. Reading ascending here silently reversed the Activities page.
 func (s *Store) Activities(uid int) []internal.Activity {
+	out, err := s.ReadActivities(uid)
+	if err != nil {
+		log.Printf("db: Activities(%d): %v", uid, err)
+	}
+	return out
+}
+
+func (s *Store) ReadActivities(uid int) ([]internal.Activity, error) {
 	rows, err := s.conn.Query(
 		`SELECT `+activityCols+`
            FROM activities WHERE user_id=$1
           ORDER BY start_time DESC`, uid)
+	return readAll(rows, err, scanActivity)
+}
+
+// FindActivities is the part of that list a filter asks for. Anything that
+// keeps the answer from being complete is an error, never a shorter list.
+func (s *Store) FindActivities(uid int, f internal.ActivityFilter) ([]internal.Activity, error) {
+	cols, where, args := activityCols, `user_id=$1`, []any{uid}
+	if f.Brief {
+		cols = activityBriefCols
+	}
+	and := func(cond string, v any) {
+		args = append(args, v)
+		where += fmt.Sprintf(` AND %s$%d`, cond, len(args))
+	}
+	if f.ID != 0 {
+		and(`id=`, f.ID)
+	}
+	if f.Sport != "" {
+		and(`sport=`, f.Sport)
+	}
+	if !f.Since.IsZero() {
+		and(`start_time>=`, f.Since)
+	}
+	if f.Archived != nil {
+		and(`archived=`, *f.Archived)
+	}
+	limit := ""
+	if f.Limit > 0 {
+		args = append(args, f.Limit)
+		limit = fmt.Sprintf(` LIMIT $%d`, len(args))
+	}
+	rows, err := s.conn.Query(`SELECT `+cols+` FROM activities WHERE `+where+` ORDER BY start_time DESC`+limit, args...)
 	if err != nil {
-		log.Printf("db: Activities(%d): %v", uid, err)
-		return []internal.Activity{}
+		return nil, err
 	}
 	defer rows.Close()
-
 	out := []internal.Activity{}
 	for rows.Next() {
 		a, err := scanActivity(rows)
 		if err != nil {
-			log.Printf("db: Activities scan: %v", err)
-			continue
+			return nil, err
 		}
 		out = append(out, a)
 	}
-	return out
+	return out, rows.Err()
 }
 
 func scanActivity(rows *sql.Rows) (internal.Activity, error) {
@@ -84,8 +125,8 @@ func scanActivity(rows *sql.Rows) (internal.Activity, error) {
 	return a, nil
 }
 
-// SetActivities makes the stored list equal to acts, writing only the rows
-// that differ.
+// SetActivities saves acts, writing only the rows that differ. Activities that
+// are not among them stay.
 //
 // Callers hand over the complete list (the interface has no notion of what
 // changed), and the hourly Garmin poll calls this with every activity even
@@ -93,16 +134,20 @@ func scanActivity(rows *sql.Rows) (internal.Activity, error) {
 // about a thousand rows per user per hour, which bloated the table for no
 // change at all. Now the stored rows are read inside the same transaction,
 // compared on exactly the values that would be written, and only new or
-// changed rows are upserted; rows absent from acts are deleted, so the
-// replace-the-whole-list semantics are unchanged.
+// changed rows are upserted.
 func (s *Store) SetActivities(uid int, acts []internal.Activity) {
+	s.ReplaceActivities(uid, acts, nil)
+}
+
+// ReplaceActivities is SetActivities that also deletes the ones named in gone.
+func (s *Store) ReplaceActivities(uid int, acts []internal.Activity, gone []int) {
 	s.tx(fmt.Sprintf("SetActivities(%d)", uid), func(t *sql.Tx) error {
-		_, err := syncActivities(t, uid, acts)
+		_, err := syncActivities(t, uid, acts, gone)
 		return err
 	})
 }
 
-func syncActivities(t *sql.Tx, uid int, acts []internal.Activity) (syncResult, error) {
+func syncActivities(t *sql.Tx, uid int, acts []internal.Activity, gone []int) (syncResult, error) {
 	rows, err := t.Query(`SELECT `+activityCols+` FROM activities WHERE user_id=$1 FOR UPDATE`, uid)
 	if err != nil {
 		return syncResult{}, fmt.Errorf("reading current rows: %w", err)
@@ -124,7 +169,7 @@ func syncActivities(t *sql.Tx, uid int, acts []internal.Activity) (syncResult, e
 	for i, a := range acts {
 		want[i] = syncRow{ID: a.ID, Args: activityArgs(uid, a), Fingerprint: activityFingerprint(uid, a)}
 	}
-	return syncByID(t, "activities", uid, current, want, `INSERT INTO activities (`+activityCols+`)
+	return syncByID(t, "activities", uid, current, want, gone, `INSERT INTO activities (`+activityCols+`)
 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)
 ON CONFLICT (user_id, id) DO UPDATE SET
     sport=EXCLUDED.sport, sub_sport=EXCLUDED.sub_sport,
@@ -188,13 +233,7 @@ WHERE user_id=$1 AND id=$2`,
 // --- daily metrics ----------------------------------------------------------
 
 func (s *Store) Metrics(uid int) []internal.DailyMetric {
-	rows, err := s.conn.Query(`
-SELECT user_id, date, COALESCE(hrv_ms,0), COALESCE(resting_hr,0),
-       COALESCE(sleep_h,0), COALESCE(sleep_score,0),
-       COALESCE(body_battery_high,0), COALESCE(stress_avg,0),
-       COALESCE(weight_kg,0), COALESCE(body_fat_pct,0),
-       COALESCE(total_kcal,0), COALESCE(active_kcal,0)
-  FROM daily_metrics WHERE user_id=$1 ORDER BY date`, uid)
+	rows, err := s.conn.Query(metricSelect, uid)
 	if err != nil {
 		log.Printf("db: Metrics(%d): %v", uid, err)
 		return []internal.DailyMetric{}
@@ -203,16 +242,31 @@ SELECT user_id, date, COALESCE(hrv_ms,0), COALESCE(resting_hr,0),
 
 	out := []internal.DailyMetric{}
 	for rows.Next() {
-		var m internal.DailyMetric
-		if err := rows.Scan(&m.UserID, &m.Date, &m.HRVMs, &m.RestingHR,
-			&m.SleepH, &m.SleepScore, &m.BodyBattery, &m.StressAvg,
-			&m.WeightKg, &m.BodyFatPct, &m.TotalKcal, &m.ActiveKcal); err != nil {
+		m, err := scanMetric(rows)
+		if err != nil {
 			log.Printf("db: Metrics scan: %v", err)
 			continue
 		}
 		out = append(out, m)
 	}
+	logCut("Metrics", uid, rows)
 	return out
+}
+
+const metricSelect = `
+SELECT user_id, date, COALESCE(hrv_ms,0), COALESCE(resting_hr,0),
+       COALESCE(sleep_h,0), COALESCE(sleep_score,0),
+       COALESCE(body_battery_high,0), COALESCE(stress_avg,0),
+       COALESCE(weight_kg,0), COALESCE(body_fat_pct,0),
+       COALESCE(total_kcal,0), COALESCE(active_kcal,0)
+  FROM daily_metrics WHERE user_id=$1 ORDER BY date`
+
+func scanMetric(rows *sql.Rows) (internal.DailyMetric, error) {
+	var m internal.DailyMetric
+	err := rows.Scan(&m.UserID, &m.Date, &m.HRVMs, &m.RestingHR,
+		&m.SleepH, &m.SleepScore, &m.BodyBattery, &m.StressAvg,
+		&m.WeightKg, &m.BodyFatPct, &m.TotalKcal, &m.ActiveKcal)
+	return m, err
 }
 
 // SetMetrics replaces the user's metric history.
@@ -220,9 +274,44 @@ SELECT user_id, date, COALESCE(hrv_ms,0), COALESCE(resting_hr,0),
 // Upsert rather than delete-and-replace: a Garmin sync fetches a trailing
 // window (30 days on the nightly run), and deleting everything first would
 // throw away the older history that the window does not cover.
+//
+// Days that are already stored as given are left alone: the hourly poll hands
+// over every day on record to change the last three.
 func (s *Store) SetMetrics(uid int, ms []internal.DailyMetric) {
 	s.tx(fmt.Sprintf("SetMetrics(%d)", uid), func(t *sql.Tx) error {
-		stmt, err := t.Prepare(`
+		_, err := syncMetrics(t, uid, ms)
+		return err
+	})
+}
+
+func syncMetrics(t *sql.Tx, uid int, ms []internal.DailyMetric) (written int, err error) {
+	rows, err := t.Query(metricSelect, uid)
+	if err != nil {
+		return 0, fmt.Errorf("reading current days: %w", err)
+	}
+	defer rows.Close()
+	current := map[string]internal.DailyMetric{}
+	for rows.Next() {
+		m, err := scanMetric(rows)
+		if err != nil {
+			return 0, fmt.Errorf("scanning current days: %w", err)
+		}
+		current[m.Date] = m
+	}
+	if err := rows.Err(); err != nil {
+		return 0, fmt.Errorf("reading current days: %w", err)
+	}
+	var changed []internal.DailyMetric
+	for _, m := range ms {
+		m.UserID = uid
+		if was, ok := current[m.Date]; !ok || was != m {
+			changed = append(changed, m)
+		}
+	}
+	if len(changed) == 0 {
+		return 0, nil
+	}
+	stmt, err := t.Prepare(`
 INSERT INTO daily_metrics (user_id, date, hrv_ms, resting_hr, sleep_h,
                            sleep_score, body_battery_high, stress_avg,
                            weight_kg, body_fat_pct, total_kcal, active_kcal)
@@ -237,20 +326,24 @@ ON CONFLICT (user_id, date) DO UPDATE SET
     weight_kg=COALESCE(NULLIF(EXCLUDED.weight_kg,0), daily_metrics.weight_kg),
     body_fat_pct=COALESCE(NULLIF(EXCLUDED.body_fat_pct,0), daily_metrics.body_fat_pct),
     total_kcal=EXCLUDED.total_kcal, active_kcal=EXCLUDED.active_kcal`)
-		if err != nil {
-			return fmt.Errorf("preparing: %w", err)
-		}
-		defer stmt.Close()
+	if err != nil {
+		return 0, fmt.Errorf("preparing: %w", err)
+	}
+	defer stmt.Close()
 
-		for _, m := range ms {
-			if _, err := stmt.Exec(uid, m.Date, m.HRVMs, m.RestingHR, m.SleepH,
-				m.SleepScore, m.BodyBattery, m.StressAvg,
-				m.WeightKg, m.BodyFatPct, m.TotalKcal, m.ActiveKcal); err != nil {
-				return fmt.Errorf("upsert %s: %w", m.Date, err)
-			}
+	for _, m := range changed {
+		if _, err := stmt.Exec(uid, m.Date, m.HRVMs, m.RestingHR, m.SleepH,
+			m.SleepScore, m.BodyBattery, m.StressAvg,
+			m.WeightKg, m.BodyFatPct, m.TotalKcal, m.ActiveKcal); err != nil {
+			return 0, fmt.Errorf("upsert %s: %w", m.Date, err)
 		}
-		return nil
-	})
+	}
+	return len(changed), nil
+}
+
+func (s *Store) ReadMetrics(uid int) ([]internal.DailyMetric, error) {
+	rows, err := s.conn.Query(metricSelect, uid)
+	return readAll(rows, err, scanMetric)
 }
 
 // Laps are an activity's laps, or none if they have not been read yet.

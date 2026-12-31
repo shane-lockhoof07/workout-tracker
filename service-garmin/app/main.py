@@ -250,12 +250,10 @@ def activities(user_id: int, days: int = 30, limit: int = 100) -> dict[str, Any]
     out = client.activities(start=0, limit=limit)
 
     # Strength sessions carry per-set data worth pulling, but it is an extra
-    # request each — only fetch for the sessions that have it.
+    # request each — only fetch for the sessions that have it, and `days` says
+    # how far back they are read every time.
     for a in out:
-        if a["sport"] == "strength" and a.get("garmin_activity_id"):
-            sets = client.strength_sets(a["garmin_activity_id"])
-            if sets:
-                a["strength_sets"] = sets
+        client.add_sets(a, days)
         client.add_legs(a)
     return {"activities": out, "count": len(out)}
 

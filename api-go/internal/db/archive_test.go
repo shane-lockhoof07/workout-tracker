@@ -113,7 +113,8 @@ func TestArchivedSessionsSurviveRewrites(t *testing.T) {
 
 func TestArchivingAWholeTestUnpinsIt(t *testing.T) {
 	a, s := archiveAPI(t)
-	s.SetPinnedTests(1, []string{"css", "ftp_20"})
+	s.SetTestPinned(1, "css", true)
+	s.SetTestPinned(1, "ftp_20", true)
 	if code := post(t, a, "/api/archive", `{"type":"test","kind":"css","archived":true}`); code != 200 {
 		t.Fatalf("archive returned %d", code)
 	}

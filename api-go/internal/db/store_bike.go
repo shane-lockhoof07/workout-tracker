@@ -10,18 +10,25 @@ import (
 
 // BikeSetup is the athlete's trainer, or the zero value.
 func (s *Store) BikeSetup(uid int) internal.BikeSetup {
+	b, err := s.ReadBikeSetup(uid)
+	if err != nil {
+		log.Printf("db: BikeSetup(%d): %v", uid, err)
+	}
+	return b
+}
+
+func (s *Store) ReadBikeSetup(uid int) (internal.BikeSetup, error) {
 	var raw []byte
 	var b internal.BikeSetup
 	err := s.conn.QueryRow(`SELECT data FROM bike_setups WHERE user_id=$1`, uid).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
-		return b
+		return b, nil
 	}
 	if err != nil {
-		log.Printf("db: BikeSetup(%d): %v", uid, err)
-		return b
+		return b, err
 	}
 	unjson(raw, &b)
-	return b
+	return b, nil
 }
 
 func (s *Store) SaveBikeSetup(uid int, b internal.BikeSetup) error {

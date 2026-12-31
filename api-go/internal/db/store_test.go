@@ -13,7 +13,7 @@ import (
 // a column name that does not match the struct, a JSONB round-trip that loses
 // a nested field, an ON CONFLICT clause naming the wrong constraint. Set
 // TEST_DATABASE_URL to run them.
-func testStore(t *testing.T) *Store {
+func testStore(t testing.TB) *Store {
 	t.Helper()
 	dsn := os.Getenv("TEST_DATABASE_URL")
 	if dsn == "" {
@@ -177,10 +177,14 @@ func TestActivityRoundTrip(t *testing.T) {
 		t.Errorf("unlinked activity has PlannedSessionID = %v", *b.PlannedSessionID)
 	}
 
-	// SetActivities replaces wholesale.
+	// Leaving one out keeps it; only naming it deletes it.
 	s.SetActivities(1, acts[:1])
-	if n := len(s.Activities(1)); n != 1 {
-		t.Errorf("after replace: %d activities, want 1", n)
+	if n := len(s.Activities(1)); n != len(acts) {
+		t.Errorf("after saving one: %d activities, want %d", n, len(acts))
+	}
+	s.ReplaceActivities(1, acts[:1], []int{acts[1].ID})
+	if n := len(s.Activities(1)); n != len(acts)-1 {
+		t.Errorf("after deleting one: %d activities, want %d", n, len(acts)-1)
 	}
 
 	// A user with no data gets an empty slice, never nil — nil marshals to
@@ -489,7 +493,8 @@ func TestCustomProtocolCascade(t *testing.T) {
 		Derived: map[string]float64{"pace": 2.85},
 		Display: map[string]string{"time": "28:30"},
 	})
-	s.SetPinnedTests(1, []string{string(c.Kind), "cooper"})
+	s.SetTestPinned(1, string(c.Kind), true)
+	s.SetTestPinned(1, "cooper", true)
 
 	if n := len(s.Tests(1)); n != 1 {
 		t.Fatalf("got %d tests", n)
