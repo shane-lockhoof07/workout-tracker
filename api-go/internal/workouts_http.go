@@ -349,7 +349,10 @@ func (a *API) saveWorkout(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": "No sets are ticked off yet"})
 			return
 		}
-		in = a.finishWorkout(uid, in)
+		if in, err = a.finishWorkout(uid, in); err != nil {
+			readFailed(w, uid, err)
+			return
+		}
 	}
 	if err := a.Workouts.SaveWorkoutLog(uid, in); err != nil {
 		workoutsFailed(w, err)
@@ -369,7 +372,12 @@ func (a *API) discardWorkout(w http.ResponseWriter, r *http.Request) {
 	}
 	uid := userID(r)
 	defer a.trainingLock(uid)()
-	for _, l := range a.workoutLogs(uid) {
+	logs, err := a.Workouts.ListWorkoutLogs(uid)
+	if err != nil { // it might be a finished one
+		workoutsFailed(w, err)
+		return
+	}
+	for _, l := range logs {
 		if l.ID == r.PathValue("id") && l.FinishedAt != nil {
 			writeJSON(w, http.StatusConflict, map[string]string{"error": "That workout is finished"})
 			return
@@ -408,7 +416,10 @@ func (a *API) matchWorkout(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		} else if slices.ContainsFunc(u.Candidates, func(c Activity) bool { return c.ID == in.ActivityID }) {
-			a.matchWatch(uid, u.Log.ActivityID, in.ActivityID)
+			if err := a.matchWatch(uid, u.Log.ActivityID, in.ActivityID); err != nil {
+				readFailed(w, uid, err)
+				return
+			}
 		} else {
 			break
 		}

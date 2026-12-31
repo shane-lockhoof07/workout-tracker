@@ -28,12 +28,12 @@ func TestRealDataResyncWritesNothing(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ra, err := syncActivities(tx, u.ID, acts)
+		ra, err := syncActivities(tx, u.ID, acts, nil)
 		if err != nil {
 			tx.Rollback()
 			t.Fatalf("user %d activities: %v", u.ID, err)
 		}
-		rs, err := syncSessions(tx, u.ID, sessions)
+		rs, err := syncSessions(tx, u.ID, sessions, nil)
 		tx.Rollback()
 		if err != nil {
 			t.Fatalf("user %d sessions: %v", u.ID, err)

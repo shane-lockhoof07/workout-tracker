@@ -9,6 +9,7 @@ import (
 	"math"
 	"net/http"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -21,12 +22,17 @@ import (
 // Store is the interface the handlers need. In the demo it is backed by
 // in-memory generated data; in production it is Postgres.
 type Store interface {
+	EditReads
 	Users() []User
 	Activities(userID int) []Activity
 	Metrics(userID int) []DailyMetric
 	Plans(userID int) []Plan
 	Sessions(userID int) []PlannedSession
+	// SetSessions saves these sessions and leaves any others as they are.
+	// ReplaceSessions also deletes the ones named in gone. SetActivities and
+	// ReplaceActivities are the same for activities.
 	SetSessions(userID int, s []PlannedSession)
+	ReplaceSessions(userID int, s []PlannedSession, gone []int)
 	Shifts(userID int) map[string]Shift
 	SetShift(userID int, s Shift)
 	// SetWorkHours saves an athlete's working day and usual training week,
@@ -53,6 +59,7 @@ type Store interface {
 	DismissFix(userID int, d DismissedFix) error
 	RestoreFix(userID, eventID int, fix string) error
 	SetActivities(userID int, a []Activity)
+	ReplaceActivities(userID int, a []Activity, gone []int)
 	SetMetrics(userID int, m []DailyMetric)
 	NextID() int
 	Tests(userID int) []TestResult
@@ -60,15 +67,15 @@ type Store interface {
 	SaveCustomProtocol(userID int, c CustomProtocol) CustomProtocol
 	DeleteCustomProtocol(userID int, id int) bool
 	PinnedTests(userID int) []string
-	SetPinnedTests(userID int, kinds []string)
+	SetTestPinned(userID int, kind string, pinned bool)
 	// ArchivedTests are whole tests, standard or custom, taken out of the
 	// library; their results are kept but treated as archived.
 	ArchivedTests(userID int) []string
-	SetArchivedTests(userID int, kinds []string)
+	SetTestArchived(userID int, kind string, archived bool)
 	// Preferences are the athlete's standing instructions to the planner.
 	Preferences(userID int) PlanPreferences
 	SavePreferences(userID int, p PlanPreferences)
-	SetPlans(userID int, p []Plan)
+	AddPlan(userID int, p Plan)
 	TrainingBlocks(userID int) []TrainingBlock
 	SaveTrainingBlock(userID int, b TrainingBlock) TrainingBlock
 	SaveTest(userID int, t TestResult) TestResult
@@ -586,7 +593,11 @@ func (a *API) moveSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sessions := a.S.Sessions(uid)
+	sessions, err := a.S.ReadSessions(uid)
+	if err != nil {
+		readFailed(w, uid, err)
+		return
+	}
 	for i := range sessions {
 		if sessions[i].ID == body.SessionID {
 			sessions[i].Date = body.Date
@@ -934,13 +945,18 @@ func (a *API) applyPlan(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	existing := a.S.Sessions(uid)
+	existing, err := a.S.ReadSessions(uid)
+	if err != nil {
+		readFailed(w, uid, err)
+		return
+	}
 	updated := map[int]PlannedSession{}
 	for _, s := range body.Sessions {
 		updated[s.ID] = s
 	}
 	var out []PlannedSession
 	kept := map[int]bool{}
+	var gone []int
 	for _, s := range existing {
 		if u, ok := updated[s.ID]; ok {
 			out = append(out, u)
@@ -949,6 +965,8 @@ func (a *API) applyPlan(w http.ResponseWriter, r *http.Request) {
 			// Archived sessions are carried through untouched: a plan
 			// rewriting their week neither sees nor replaces them.
 			out = append(out, s)
+		} else {
+			gone = append(gone, s.ID)
 		}
 	}
 	// Anything newly added by the planner.
@@ -957,7 +975,7 @@ func (a *API) applyPlan(w http.ResponseWriter, r *http.Request) {
 			out = append(out, s)
 		}
 	}
-	a.S.SetSessions(uid, out)
+	a.S.ReplaceSessions(uid, out, gone)
 	writeJSON(w, 200, map[string]any{"ok": true, "sessions": out})
 }
 
@@ -1230,14 +1248,17 @@ func (a *API) reconcile(w http.ResponseWriter, r *http.Request) {
 	}
 	fromS := from.Format("2006-01-02")
 
-	acts := a.S.Activities(uid)
+	acts, sessions, err := a.readTraining(uid)
+	if err != nil {
+		readFailed(w, uid, err)
+		return
+	}
 	var window []Activity
 	for _, x := range acts {
 		if LocalDate(x.StartTime) >= fromS {
 			window = append(window, x)
 		}
 	}
-	sessions := a.S.Sessions(uid)
 	var sWindow []PlannedSession
 	for _, x := range sessions {
 		if x.Date >= fromS {
@@ -1278,8 +1299,11 @@ func (a *API) link(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	acts := a.S.Activities(uid)
-	sessions := a.S.Sessions(uid)
+	acts, sessions, err := a.readTraining(uid)
+	if err != nil {
+		readFailed(w, uid, err)
+		return
+	}
 
 	ai := -1
 	for i := range acts {
@@ -1462,8 +1486,10 @@ func (a *API) assessAll(c Call) ([]ReadinessAssessment, error) {
 	now := a.S.Now()
 
 	// 1. Reconcile, so compliance is real.
-	acts := a.S.Activities(uid)
-	sessions := a.S.Sessions(uid)
+	acts, sessions, err := a.readTraining(uid)
+	if err != nil {
+		return nil, notRead(uid, err)
+	}
 	fromS := now.AddDate(0, 0, -28).Format("2006-01-02")
 	var aw []Activity
 	for _, x := range acts {
@@ -1817,8 +1843,10 @@ func (a *API) regenerateWeeks(c Call, block *TrainingBlock, ev *Event,
 			Tier:        3, Status: "active",
 			Summary: fmt.Sprintf("%d week(s) revised after the weekly assessment", done),
 		}
-		a.saveFilledWeeks(uid, plan.ID, all)
-		a.S.SetPlans(uid, append(a.S.Plans(uid), plan))
+		if err := a.saveFilledWeeks(uid, plan.ID, all); err != nil {
+			return 0 // logged; the weeks stay as they were
+		}
+		a.S.AddPlan(uid, plan)
 		a.S.SaveTrainingBlock(uid, *block)
 	}
 	return done
@@ -1970,11 +1998,20 @@ func (a *API) syncGarmin(uid, days int) (added, updated, metrics, linked int, er
 		return 0, 0, 0, 0, err
 	}
 
-	refs := a.S.Refs(uid)
+	refs, err := a.S.ReadRefs(uid)
+	if err != nil {
+		return 0, 0, 0, 0, notRead(uid, err)
+	}
 	unlock := a.trainingLock(uid)
 	defer unlock()
-	existing := a.S.Activities(uid)
-	phone := a.phoneActivities(uid)
+	existing, err := a.S.ReadActivities(uid)
+	if err != nil {
+		return 0, 0, 0, 0, notRead(uid, err)
+	}
+	phone, err := a.phoneActivities(uid)
+	if err != nil {
+		return 0, 0, 0, 0, notRead(uid, err)
+	}
 	had := garminIDs(existing)
 	// Built from the stored activities rather than an in-memory map, so a
 	// restart does not lose the mapping and re-add everything as new. Scoped
@@ -2083,7 +2120,9 @@ func (a *API) syncGarmin(uid, days int) (added, updated, metrics, linked int, er
 	unlock() // the next call waits on Garmin
 
 	if daily, derr := a.Garmin.Daily(uid, days); derr == nil {
-		metrics = a.mergeDaily(uid, daily)
+		if metrics, err = a.mergeDaily(uid, daily); err != nil {
+			return added, updated, 0, 0, err
+		}
 	}
 	if gerr := a.syncGear(uid, added > 0); gerr != nil {
 		log.Printf("garmin: reading user %d's gear: %v", uid, gerr) // the last read stands
@@ -2093,9 +2132,11 @@ func (a *API) syncGarmin(uid, days int) (added, updated, metrics, linked int, er
 	// planned sessions without waiting for anything else.
 	unlock = a.trainingLock(uid)
 	defer unlock()
-	existing = a.S.Activities(uid) // a workout may have been finished meanwhile
+	existing, sessions, err := a.readTraining(uid) // a workout may have been finished meanwhile
+	if err != nil {
+		return added, updated, metrics, 0, notRead(uid, err)
+	}
 	now := a.S.Now()
-	sessions := a.S.Sessions(uid)
 	fromS := now.AddDate(0, 0, -days).Format("2006-01-02")
 	var aw []Activity
 	for _, x := range existing {
@@ -2119,8 +2160,11 @@ func (a *API) syncGarmin(uid, days int) (added, updated, metrics, linked int, er
 	return added, updated, metrics, len(rec.Linked), nil
 }
 
-func (a *API) mergeDaily(uid int, rows []GarminDaily) int {
-	existing := a.S.Metrics(uid)
+func (a *API) mergeDaily(uid int, rows []GarminDaily) (int, error) {
+	existing, err := a.S.ReadMetrics(uid)
+	if err != nil {
+		return 0, notRead(uid, err)
+	}
 	byDate := map[string]int{}
 	for i, m := range existing {
 		byDate[m.Date] = i
@@ -2173,7 +2217,7 @@ func (a *API) mergeDaily(uid int, rows []GarminDaily) int {
 	}
 	a.S.SetMetrics(uid, existing)
 	a.syncTestsFromGarmin(uid, existing)
-	return n
+	return n, nil
 }
 
 // syncTestsFromGarmin turns Garmin measurements into tracked test results.
@@ -2188,7 +2232,17 @@ func (a *API) mergeDaily(uid int, rows []GarminDaily) int {
 // through ApplyTestToRefs like any other — so a weight change moves the ruck
 // load curve and power-to-weight through the same path a typed one would.
 func (a *API) syncTestsFromGarmin(uid int, metrics []DailyMetric) {
-	created := SyncTestsFromMetrics(metrics, a.S.Tests(uid), a.S.NextID)
+	tests, err := a.S.ReadTests(uid)
+	if err != nil {
+		notRead(uid, err) // logged; the next sync finds them again
+		return
+	}
+	refs, err := a.S.ReadRefs(uid)
+	if err != nil {
+		notRead(uid, err)
+		return
+	}
+	created := SyncTestsFromMetrics(metrics, tests, a.S.NextID)
 	if len(created) == 0 {
 		return
 	}
@@ -2205,7 +2259,6 @@ func (a *API) syncTestsFromGarmin(uid int, metrics []DailyMetric) {
 			newest[t.Kind] = t
 		}
 	}
-	refs := a.S.Refs(uid)
 	var changes []string
 	for _, t := range newest {
 		updated, ch := ApplyTestToRefs(refs, t)
@@ -2247,18 +2300,31 @@ func (a *API) garminBackfill(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// GET drains whatever is ready.
+	// GET drains whatever is ready. Reading comes first: a batch is handed
+	// over once, and would be lost if there were nothing to add it to.
+	unlock := a.trainingLock(uid)
+	defer unlock()
+	existing, err := a.S.ReadActivities(uid)
+	if err != nil {
+		readFailed(w, uid, err)
+		return
+	}
+	phone, err := a.phoneActivities(uid)
+	if err != nil {
+		readFailed(w, uid, err)
+		return
+	}
+	refs, err := a.S.ReadRefs(uid)
+	if err != nil {
+		readFailed(w, uid, err)
+		return
+	}
 	batch, more, err := a.Garmin.Drain(uid, 500)
 	if err != nil {
 		writeJSON(w, 502, map[string]string{"error": err.Error()})
 		return
 	}
 
-	refs := a.S.Refs(uid)
-	unlock := a.trainingLock(uid)
-	defer unlock()
-	existing := a.S.Activities(uid)
-	phone := a.phoneActivities(uid)
 	had := garminIDs(existing)
 	seen := map[int64]bool{}
 	// Sport plus start time as well as the id, for the same reason as the
@@ -2356,9 +2422,21 @@ func (a *API) garminImport(w http.ResponseWriter, r *http.Request) {
 	}
 
 	defer a.trainingLock(uid)()
-	refs := a.S.Refs(uid)
-	existing := a.S.Activities(uid)
-	phone := a.phoneActivities(uid)
+	refs, err := a.S.ReadRefs(uid)
+	if err != nil {
+		readFailed(w, uid, err)
+		return
+	}
+	existing, sessions, err := a.readTraining(uid)
+	if err != nil {
+		readFailed(w, uid, err)
+		return
+	}
+	phone, err := a.phoneActivities(uid)
+	if err != nil {
+		readFailed(w, uid, err)
+		return
+	}
 	had := garminIDs(existing)
 	byGarmin := map[int64]bool{}
 	for _, x := range existing {
@@ -2405,7 +2483,6 @@ func (a *API) garminImport(w http.ResponseWriter, r *http.Request) {
 
 	// Reconcile so imported activities resolve their planned sessions.
 	now := a.S.Now()
-	sessions := a.S.Sessions(uid)
 	rec := Reconcile(existing, sessions, now)
 	existing, sessions = ApplyReconcile(rec, existing, sessions)
 	a.S.SetActivities(uid, existing)
@@ -2543,6 +2620,13 @@ func (a *API) restartBlock(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// Read before anything is saved, so that a failure leaves the old plan whole.
+	sessions, err := a.S.ReadSessions(uid)
+	if err != nil {
+		readFailed(w, uid, err)
+		return
+	}
+
 	// Retire any active block.
 	existing := a.S.TrainingBlocks(uid)
 	for i := range existing {
@@ -2567,20 +2651,19 @@ func (a *API) restartBlock(w http.ResponseWriter, r *http.Request) {
 	// would rewrite the compliance record and the fitness that depends on it.
 	now := a.S.Now()
 	today := now.Format("2006-01-02")
-	sessions := a.S.Sessions(uid)
 	var kept []PlannedSession
-	cleared := 0
+	var cleared []int
 	for _, sess := range sessions {
 		if sess.Date > today && sess.Status == "planned" && !sess.Archived {
-			cleared++
+			cleared = append(cleared, sess.ID)
 			continue
 		}
 		kept = append(kept, sess)
 	}
-	a.S.SetSessions(uid, kept)
+	a.S.ReplaceSessions(uid, kept, cleared)
 
 	writeJSON(w, 200, map[string]any{
-		"block": saved, "cleared_sessions": cleared,
+		"block": saved, "cleared_sessions": len(cleared),
 		"note": "Past sessions kept as history. Build the first week from the schedule.",
 	})
 }
@@ -3405,6 +3488,11 @@ func (a *API) onboardingComplete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	sessions, err := a.S.ReadSessions(uid)
+	if err != nil {
+		readFailed(w, uid, err)
+		return
+	}
 	if err := a.saveOnboardingFocus(uid, body.Preferences); err != nil {
 		writeJSON(w, 400, map[string]string{"error": err.Error()})
 		return
@@ -3421,7 +3509,6 @@ func (a *API) onboardingComplete(w http.ResponseWriter, r *http.Request) {
 		Tier:        3, Status: "active", Summary: body.Summary,
 	}
 
-	sessions := a.S.Sessions(uid)
 	for _, s := range body.Sessions {
 		s.ID = a.S.NextID()
 		s.UserID, s.PlanID = uid, plan.ID
@@ -3433,7 +3520,7 @@ func (a *API) onboardingComplete(w http.ResponseWriter, r *http.Request) {
 		sessions = append(sessions, s)
 	}
 	a.S.SetSessions(uid, sessions)
-	a.S.SetPlans(uid, append(a.S.Plans(uid), plan))
+	a.S.AddPlan(uid, plan)
 
 	score, warnings := EvaluateWeek(body.Sessions, RuleContext{Shifts: a.S.Shifts(uid)})
 
@@ -3505,8 +3592,11 @@ func (a *API) fillBlockAndSaveOpts(uid, blockID int, replacePlanned bool) FillBl
 			Summary: fmt.Sprintf("%d weeks generated from the block", res.WeeksFilled),
 			CostUSD: res.CostUSD,
 		}
-		a.saveFilledWeeks(uid, plan.ID, res.Sessions)
-		a.S.SetPlans(uid, append(a.S.Plans(uid), plan))
+		if err := a.saveFilledWeeks(uid, plan.ID, res.Sessions); err != nil {
+			res.Problems = append(res.Problems, err.Error())
+			return res
+		}
+		a.S.AddPlan(uid, plan)
 		// Persist the Generated flags fillBlock set.
 		a.S.SaveTrainingBlock(uid, *block)
 	}
@@ -3679,7 +3769,10 @@ func (a *API) customProtocolDetail(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		c.ID, c.UserID = id, uid
-		if err := a.migrateCustomResults(uid, id, c); err != nil {
+		if err := a.migrateCustomResults(uid, id, c); errors.Is(err, errNotRead) {
+			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+			return
+		} else if err != nil {
 			writeJSON(w, 400, map[string]string{"error": err.Error()})
 			return
 		}
@@ -3706,18 +3799,8 @@ func (a *API) pinProtocol(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, 400, map[string]string{"error": err.Error()})
 		return
 	}
-	cur := a.S.PinnedTests(uid)
-	out := make([]string, 0, len(cur)+1)
-	for _, k := range cur {
-		if k != body.Kind {
-			out = append(out, k)
-		}
-	}
-	if body.Pinned {
-		out = append(out, body.Kind)
-	}
-	a.S.SetPinnedTests(uid, out)
-	writeJSON(w, 200, map[string]any{"pinned": out})
+	a.S.SetTestPinned(uid, body.Kind, body.Pinned)
+	writeJSON(w, 200, map[string]any{"pinned": a.S.PinnedTests(uid)})
 }
 
 func (a *API) tests(w http.ResponseWriter, r *http.Request) {
@@ -3782,7 +3865,12 @@ func (a *API) tests(w http.ResponseWriter, r *http.Request) {
 
 		var changes []string
 		if body.Apply && len(proto.Updates) > 0 {
-			refs, ch := ApplyTestToRefs(a.S.Refs(uid), t)
+			was, err := a.S.ReadRefs(uid)
+			if err != nil {
+				readFailed(w, uid, err)
+				return
+			}
+			refs, ch := ApplyTestToRefs(was, t)
 			a.S.SetRefs(uid, refs)
 			changes = ch
 			t.Applied = true
@@ -3808,8 +3896,17 @@ func (a *API) tests(w http.ResponseWriter, r *http.Request) {
 // refitRunExponent fits the run exponent to the time trials on record, and
 // says so when it changed.
 func (a *API) refitRunExponent(uid int) []string {
-	exp, n, fitted := FitRiegelExponent(a.testsLive(uid))
-	refs := a.S.Refs(uid)
+	tests, err := a.readTestsLive(uid)
+	if err != nil {
+		notRead(uid, err) // logged; the exponent in use stays
+		return nil
+	}
+	refs, err := a.S.ReadRefs(uid)
+	if err != nil {
+		notRead(uid, err)
+		return nil
+	}
+	exp, n, fitted := FitRiegelExponent(tests)
 	if !fitted || refs.RunExponent == exp {
 		return nil
 	}
@@ -3976,7 +4073,11 @@ func (a *API) editSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	sessions := a.S.Sessions(uid)
+	sessions, err := a.S.ReadSessions(uid)
+	if err != nil {
+		readFailed(w, uid, err)
+		return
+	}
 	refs := a.S.Refs(uid)
 	idx := -1
 	for i := range sessions {
@@ -3992,7 +4093,7 @@ func (a *API) editSession(w http.ResponseWriter, r *http.Request) {
 
 	if body.Delete {
 		sessions = append(sessions[:idx], sessions[idx+1:]...)
-		a.S.SetSessions(uid, sessions)
+		a.S.ReplaceSessions(uid, sessions, []int{body.SessionID})
 		score, warnings := EvaluateWeek(currentWeekOfDate(sessions, sessions[0].Date), RuleContext{Shifts: a.S.Shifts(uid)})
 		writeJSON(w, 200, map[string]any{
 			"ok": true, "deleted": true, "sessions": sessions,
@@ -4397,7 +4498,10 @@ func (a *API) prepareWeekPlan(uid int, weekStart string) (*weekPlanSetup, error)
 		}
 	}
 
-	all := a.S.Sessions(uid)
+	all, err := a.S.ReadSessions(uid)
+	if err != nil {
+		return nil, notRead(uid, err)
+	}
 	var existing []PlannedSession
 	for _, ps := range all {
 		// Archived sessions ride along untouched — kept when the week is
@@ -4513,6 +4617,10 @@ func (a *API) generateWeek(w http.ResponseWriter, r *http.Request) {
 	json.NewDecoder(r.Body).Decode(&body)
 
 	setup, err := a.prepareWeekPlan(uid, body.WeekStart)
+	if errors.Is(err, errNotRead) {
+		writeJSON(w, http.StatusInternalServerError, map[string]string{"error": err.Error()})
+		return
+	}
 	if err != nil {
 		writeJSON(w, 400, map[string]string{"error": err.Error()})
 		return
@@ -4709,8 +4817,14 @@ func (a *API) generateWeek(w http.ResponseWriter, r *http.Request) {
 	final := append(setup.others, setup.kept...)
 	final = append(final, sessions...)
 	SortSessions(final)
-	a.S.SetSessions(uid, final)
-	a.S.SetPlans(uid, append(a.S.Plans(uid), plan))
+	var gone []int
+	for _, s := range setup.inWeek {
+		if !slices.ContainsFunc(setup.kept, func(k PlannedSession) bool { return k.ID == s.ID }) {
+			gone = append(gone, s.ID)
+		}
+	}
+	a.S.ReplaceSessions(uid, final, gone)
+	a.S.AddPlan(uid, plan)
 
 	resp["saved"] = true
 	writeJSON(w, 200, resp)
@@ -5013,7 +5127,12 @@ func (a *API) fillBlockOpts(uid int, block *TrainingBlock, ev *Event,
 	acts := a.activitiesLive(uid)
 	shifts := a.S.Shifts(uid)
 	calBlocks := a.S.Blocks(uid)
-	existing := a.sessionsLive(uid)
+	stored, err := a.S.ReadSessions(uid)
+	if err != nil { // a week that could not be read would look empty, and be replaced
+		out.Problems = append(out.Problems, notRead(uid, err).Error())
+		return out
+	}
+	existing := liveSessions(stored)
 
 	// Index what is already on the calendar, so weeks holding real work are
 	// left alone.
@@ -5130,9 +5249,13 @@ func (a *API) fillBlockOpts(uid int, block *TrainingBlock, ev *Event,
 //
 // Planned sessions in the affected weeks are replaced; completed ones and
 // everything outside those weeks are kept.
-func (a *API) saveFilledWeeks(uid int, planID int, sessions []PlannedSession) {
+func (a *API) saveFilledWeeks(uid int, planID int, sessions []PlannedSession) error {
 	if len(sessions) == 0 {
-		return
+		return nil
+	}
+	stored, err := a.S.ReadSessions(uid)
+	if err != nil {
+		return notRead(uid, err)
 	}
 	touched := map[string]bool{}
 	for _, s := range sessions {
@@ -5144,7 +5267,8 @@ func (a *API) saveFilledWeeks(uid int, planID int, sessions []PlannedSession) {
 
 	refs := a.S.Refs(uid)
 	var keep []PlannedSession
-	for _, s := range a.S.Sessions(uid) {
+	var gone []int
+	for _, s := range stored {
 		d, err := time.Parse("2006-01-02", s.Date)
 		if err != nil {
 			keep = append(keep, s)
@@ -5158,6 +5282,8 @@ func (a *API) saveFilledWeeks(uid int, planID int, sessions []PlannedSession) {
 		past := s.Date < a.S.Now().Format("2006-01-02")
 		if !inTouched || done || past || s.Archived {
 			keep = append(keep, s)
+		} else {
+			gone = append(gone, s.ID)
 		}
 	}
 
@@ -5175,7 +5301,8 @@ func (a *API) saveFilledWeeks(uid int, planID int, sessions []PlannedSession) {
 		keep = append(keep, *s)
 	}
 	SortSessions(keep)
-	a.S.SetSessions(uid, keep)
+	a.S.ReplaceSessions(uid, keep, gone)
+	return nil
 }
 
 // fillPlan generates sessions for every remaining week of the active block.

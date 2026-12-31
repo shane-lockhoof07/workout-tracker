@@ -30,9 +30,9 @@ func TestLapsAreReadFromGarminOnceAndComparedWithTheSession(t *testing.T) {
 	now := time.Date(2026, 12, 21, 9, 0, 0, 0, time.Local)
 	st := demo.NewStore(now, nil)
 	five := 5
-	st.SetActivities(1, []internal.Activity{{ID: 7, UserID: 1, Sport: "run", StartTime: now, GarminActivityID: 900, PlannedSessionID: &five},
+	st.OnlyActivities(1, []internal.Activity{{ID: 7, UserID: 1, Sport: "run", StartTime: now, GarminActivityID: 900, PlannedSessionID: &five},
 		{ID: 8, UserID: 1, Sport: "run", StartTime: now}})
-	st.SetSessions(1, []internal.PlannedSession{{ID: 5, UserID: 1, Sport: "run", Date: "2026-12-21",
+	st.OnlySessions(1, []internal.PlannedSession{{ID: 5, UserID: 1, Sport: "run", Date: "2026-12-21",
 		Description: "- main set, 5 min: 5 min at threshold (7:04–7:17 /mi)"}})
 	a := &internal.API{S: st, Garmin: &internal.GarminClient{BaseURL: srv.URL, HTTP: srv.Client()}}
 	get := func(id string) (int, string) {
@@ -93,8 +93,8 @@ func TestTheRecordingIsReadOnlyWhenTheLapsDoNotShowTheRepeats(t *testing.T) {
 	now := time.Date(2026, 12, 21, 9, 0, 0, 0, time.Local)
 	st := demo.NewStore(now, nil)
 	five := 5
-	st.SetActivities(1, []internal.Activity{{ID: 7, UserID: 1, Sport: "run", StartTime: now, GarminActivityID: 900, PlannedSessionID: &five}})
-	st.SetSessions(1, []internal.PlannedSession{{ID: 5, UserID: 1, Sport: "run", Date: "2026-12-21",
+	st.OnlyActivities(1, []internal.Activity{{ID: 7, UserID: 1, Sport: "run", StartTime: now, GarminActivityID: 900, PlannedSessionID: &five}})
+	st.OnlySessions(1, []internal.PlannedSession{{ID: 5, UserID: 1, Sport: "run", Date: "2026-12-21",
 		Description: "- settle in, 5 min: very easy\n- steady part, 30 min: easy, 9:30–10:30 /mi\n- finish, 5 min: easy"}})
 	a := &internal.API{S: st, Garmin: &internal.GarminClient{BaseURL: srv.URL, HTTP: srv.Client()}}
 	get := func() string {
@@ -130,10 +130,10 @@ func TestASyncedWorkoutGetsANoteAndKeepsItsStatus(t *testing.T) {
 	st := demo.NewStore(now, nil)
 	five, six, seven, eight := 5, 6, 7, 8
 	const text = "- settle in, 5 min: very easy\n- steady part, 20 min: easy, 8:25–9:16 /mi\n- finish, 5 min: easy"
-	st.SetActivities(1, []internal.Activity{
+	st.OnlyActivities(1, []internal.Activity{
 		{ID: 7, UserID: 1, Sport: "run", StartTime: now.Add(-2 * time.Hour), GarminActivityID: 900, PlannedSessionID: &five},
 		{ID: 8, UserID: 1, Sport: "run", StartTime: now.AddDate(0, 0, -4), GarminActivityID: 800, PlannedSessionID: &six}})
-	st.SetSessions(1, []internal.PlannedSession{
+	st.OnlySessions(1, []internal.PlannedSession{
 		{ID: 5, UserID: 1, Sport: "run", Date: "2026-12-21", Status: "completed", LinkedActivity: &seven, Description: text},
 		{ID: 6, UserID: 1, Sport: "run", Date: "2026-12-17", Status: "completed", LinkedActivity: &eight, Description: text}})
 	a := &internal.API{S: st, Garmin: &internal.GarminClient{BaseURL: srv.URL, HTTP: srv.Client()}}

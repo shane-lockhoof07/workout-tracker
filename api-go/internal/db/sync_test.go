@@ -7,14 +7,14 @@ import (
 	"workout-tracker/internal"
 )
 
-func syncActs(t *testing.T, s *Store, uid int, acts []internal.Activity) syncResult {
+func syncActs(t *testing.T, s *Store, uid int, acts []internal.Activity, gone ...int) syncResult {
 	t.Helper()
 	var res syncResult
 	tx, err := s.conn.Begin()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res, err = syncActivities(tx, uid, acts); err != nil {
+	if res, err = syncActivities(tx, uid, acts, gone); err != nil {
 		tx.Rollback()
 		t.Fatalf("sync: %v", err)
 	}
@@ -71,7 +71,7 @@ func TestSyncActivitiesWritesOnlyChanges(t *testing.T) {
 	repl := acts[1]
 	repl.ID = 4
 	acts = []internal.Activity{acts[0], acts[2], repl}
-	if r := syncActs(t, s, 1, acts); r.Deleted != 1 || r.Inserted != 1 || r.Unchanged != 2 {
+	if r := syncActs(t, s, 1, acts, 2); r.Deleted != 1 || r.Inserted != 1 || r.Unchanged != 2 {
 		t.Fatalf("replace: %+v", r)
 	}
 
@@ -92,7 +92,10 @@ func TestSyncActivitiesWritesOnlyChanges(t *testing.T) {
 	// Another user's rows are never touched.
 	other := sampleActivities(2)
 	syncActs(t, s, 2, other)
-	if r := syncActs(t, s, 1, nil); r.Deleted != 3 {
+	if r := syncActs(t, s, 1, nil); r.Deleted != 0 {
+		t.Fatalf("an empty list deleted: %+v", r)
+	}
+	if r := syncActs(t, s, 1, nil, 1, 3, 4); r.Deleted != 3 {
 		t.Fatalf("clearing user 1: %+v", r)
 	}
 	if len(s.Activities(2)) != 3 {
@@ -115,7 +118,7 @@ func TestSyncSessionsWritesOnlyChanges(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer tx.Rollback()
-		r, err := syncSessions(tx, 1, s.Sessions(1))
+		r, err := syncSessions(tx, 1, s.Sessions(1), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -126,6 +129,10 @@ func TestSyncSessionsWritesOnlyChanges(t *testing.T) {
 	}
 	ss[1].Status = "completed"
 	s.SetSessions(1, ss[1:])
+	if n := len(s.Sessions(1)); n != 2 {
+		t.Fatalf("a session left out of the list was deleted: %d stored", n)
+	}
+	s.ReplaceSessions(1, ss[1:], []int{10})
 	got := s.Sessions(1)
 	if len(got) != 1 || got[0].ID != 11 || got[0].Status != "completed" {
 		t.Fatalf("sessions after replace: %+v", got)

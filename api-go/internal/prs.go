@@ -716,19 +716,26 @@ func (a *API) prTrackers(uid int) ([]PRTracker, error) {
 // allTests is every test result, archived ones included, with the results
 // logged on linked PRs beside them.
 func (a *API) allTests(uid int) []TestResult {
-	tests := slices.Clone(a.S.Tests(uid))
+	tests, err := a.withPRResults(uid, slices.Clone(a.S.Tests(uid)))
+	if err != nil {
+		// Tests still work without them.
+		log.Printf("prs: reading results for tests: %v", err)
+	}
+	return tests
+}
+
+// withPRResults adds the results logged on linked PRs to tests.
+func (a *API) withPRResults(uid int, tests []TestResult) ([]TestResult, error) {
 	if a.PRs == nil {
-		return tests
+		return tests, nil
 	}
 	results, err := a.PRs.ListPRResults(uid)
-	if err == nil && len(results) == 0 {
-		return tests
+	if err != nil || len(results) == 0 {
+		return tests, err
 	}
-	trackers, terr := a.prTrackers(uid)
-	if err != nil || terr != nil {
-		// Tests still work without them.
-		log.Printf("prs: reading results for tests: %v %v", err, terr)
-		return tests
+	trackers, err := a.prTrackers(uid)
+	if err != nil {
+		return tests, err
 	}
 	customs, own := a.customs(uid), tests
 	for _, t := range trackers {
@@ -741,5 +748,5 @@ func (a *API) allTests(uid int) []TestResult {
 			}
 		}
 	}
-	return tests
+	return tests, nil
 }

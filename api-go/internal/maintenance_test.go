@@ -33,7 +33,7 @@ func (g *garage) did(acts ...internal.Activity) {
 	for i := range acts {
 		acts[i].ID, acts[i].UserID = 500+i, 1
 	}
-	g.st.SetActivities(1, acts)
+	g.st.OnlyActivities(1, acts)
 }
 
 func ride(day int, miles float64, garminID int64) internal.Activity {

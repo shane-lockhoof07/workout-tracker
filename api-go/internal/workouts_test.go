@@ -45,8 +45,8 @@ func newGym(t *testing.T) *gym {
 	t.Cleanup(garmin.Close)
 	g.a = &internal.API{S: g.st, Workouts: internal.NewMemWorkouts(),
 		Garmin: &internal.GarminClient{BaseURL: garmin.URL, HTTP: garmin.Client()}}
-	g.st.SetActivities(1, nil)
-	g.st.SetSessions(1, []internal.PlannedSession{{ID: 501, UserID: 1, Date: internal.LocalDate(g.start), StartTime: "12:00",
+	g.st.OnlyActivities(1, nil)
+	g.st.OnlySessions(1, []internal.PlannedSession{{ID: 501, UserID: 1, Date: internal.LocalDate(g.start), StartTime: "12:00",
 		Sport: "strength", DurationMin: 60, Intensity: "hard", Title: "Heavy deadlift", Description: "Warm up first", Status: "planned",
 		Blocks: []internal.StrengthBlock{
 			{ID: 1, Label: "A", Kind: "straight", Rounds: 4, RestS: 180, Exercises: []internal.BlockExercise{
@@ -234,7 +234,7 @@ func TestAnUnclearMatchIsTheAthletes(t *testing.T) {
 
 func TestTheScreenOffersLastTimesWeight(t *testing.T) {
 	g := newGym(t)
-	g.st.SetActivities(1, []internal.Activity{{ID: 1, UserID: 1, Sport: "strength", StartTime: g.start.AddDate(0, 0, -7),
+	g.st.OnlyActivities(1, []internal.Activity{{ID: 1, UserID: 1, Sport: "strength", StartTime: g.start.AddDate(0, 0, -7),
 		StrengthSets: []internal.StrengthSet{{Exercise: "step ups", Reps: 10, WeightKg: 20}, {Exercise: "Deadlift", Reps: 5, WeightKg: 90}}}})
 	l := g.log(0, false)
 	if s := l.Exercises[1]; s.Last == nil || s.Sets[1].WeightKg != 20 || !s.Each || s.Group == "" || s.Tag != "B1" {
@@ -260,7 +260,7 @@ func TestTrainingAdaptsToTheLog(t *testing.T) {
 		Description: "- main movements, 30 min: Back squat, 5 sets of 3 at 200 lb (80% of your max), 3 min rest. Drive up hard",
 		Blocks: []internal.StrengthBlock{{ID: 1, Label: "A", Rounds: 5, Exercises: []internal.BlockExercise{
 			{Name: "Back squat", Reps: "3", WeightLb: 200, Share: 0.8}, {Name: "Back squat", Reps: "3", WeightLb: 111}}}}}
-	g.st.SetSessions(1, append(g.st.Sessions(1), ahead))
+	g.st.OnlySessions(1, append(g.st.Sessions(1), ahead))
 	ss := g.st.Sessions(1)
 	for i := range ss {
 		if ss[i].ID == 501 {
@@ -269,7 +269,7 @@ func TestTrainingAdaptsToTheLog(t *testing.T) {
 				{Name: "Step-up", Reps: "8"}}}, {ID: 3, Label: "C", Rounds: 1, Exercises: []internal.BlockExercise{{Name: "Plank", Reps: "40s"}}}}
 		}
 	}
-	g.st.SetSessions(1, ss)
+	g.st.OnlySessions(1, ss)
 	next := func() internal.PlannedSession {
 		for _, s := range g.st.Sessions(1) {
 			if s.ID == 502 {
@@ -351,7 +351,7 @@ func TestSupersetsMadeOnThePhone(t *testing.T) {
 	ss := g.st.Sessions(1)
 	long := strings.Repeat("Superset with a long name ", 6) // 156 bytes
 	ss[0].Blocks[1].Label = long + "/é" + strings.Repeat("é", 60)
-	g.st.SetSessions(1, ss)
+	g.st.OnlySessions(1, ss)
 	l = g.log(0, false)
 	if tag := l.Exercises[1].Tag; len(tag) > 100 || !strings.HasPrefix(long, tag) {
 		t.Errorf("tag %q", tag)
