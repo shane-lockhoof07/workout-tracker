@@ -54,7 +54,7 @@ func TestADismissedSuggestionStaysAwayUntilTheGoalChanges(t *testing.T) {
 	for i := range 16 {
 		weeks = append(weeks, internal.BlockWeek{Index: i + 1, WeekStart: time.Date(2026, 3, 8+7*i, 0, 0, 0, 0, time.UTC).Format("2006-01-02"), Phase: internal.PhaseBuild, Hours: 6})
 	}
-	st.SetSessions(1, nil)
+	st.OnlySessions(1, nil)
 	st.SaveTrainingBlock(1, internal.TrainingBlock{Status: "active", StartDate: "2026-03-08", Weeks: weeks})
 	send(h.SetEventGoal, ev.ID, `{"targets":[{"target_time_s":7200}]}`)
 

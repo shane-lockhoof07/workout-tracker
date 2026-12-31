@@ -159,7 +159,10 @@ func (p *PlanPreferences) Normalize() error {
 
 // rememberFocusChoice stores an answer to a focus conflict.
 func (a *API) rememberFocusChoice(uid int, c FocusChoice) error {
-	p := a.S.Preferences(uid)
+	p, err := a.S.ReadPreferences(uid)
+	if err != nil {
+		return notRead(uid, err)
+	}
 	p.FocusChoices = append(p.FocusChoices, c)
 	if err := p.Normalize(); err != nil {
 		return err
@@ -176,7 +179,10 @@ func (a *API) saveOnboardingFocus(uid int, chosen *PlanPreferences) error {
 	if chosen == nil {
 		return nil
 	}
-	p := a.S.Preferences(uid)
+	p, err := a.S.ReadPreferences(uid)
+	if err != nil {
+		return notRead(uid, err)
+	}
 	if len(p.SportWeights) > 0 || p.StrengthStyle != "" {
 		return nil
 	}
@@ -252,7 +258,13 @@ func (a *API) preferences(w http.ResponseWriter, r *http.Request) {
 	uid := userID(r)
 	switch r.Method {
 	case http.MethodGet:
-		writeJSON(w, 200, a.S.Preferences(uid))
+		// The form saves the whole of what it was given.
+		p, err := a.S.ReadPreferences(uid)
+		if err != nil {
+			readFailed(w, uid, err)
+			return
+		}
+		writeJSON(w, 200, p)
 	case http.MethodPut, http.MethodPost:
 		var p PlanPreferences
 		if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
@@ -264,7 +276,12 @@ func (a *API) preferences(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		// This form does not show the training times, so it cannot change them.
-		p.TrainingTimes = a.S.Preferences(uid).TrainingTimes
+		was, err := a.S.ReadPreferences(uid)
+		if err != nil {
+			readFailed(w, uid, err)
+			return
+		}
+		p.TrainingTimes = was.TrainingTimes
 		p.UpdatedAt = a.S.Now().Format(time.RFC3339)
 		a.S.SavePreferences(uid, p)
 		writeJSON(w, 200, p)

@@ -319,13 +319,22 @@ func (a *API) bikeSetup(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadRequest, map[string]string{"error": msg})
 			return
 		}
-		b.Levels = b.since(a.S.BikeSetup(uid), a.S.Now().Format("2006-01-02"))
+		was, err := a.S.ReadBikeSetup(uid)
+		if err != nil {
+			readFailed(w, uid, err)
+			return
+		}
+		b.Levels = b.since(was, a.S.Now().Format("2006-01-02"))
 		if err := a.S.SaveBikeSetup(uid, b); err != nil {
 			writeJSON(w, http.StatusInternalServerError, map[string]string{"error": "The setup could not be saved"})
 			return
 		}
 	}
-	b := a.S.BikeSetup(uid)
+	b, err := a.S.ReadBikeSetup(uid) // the form saves the whole of it
+	if err != nil {
+		readFailed(w, uid, err)
+		return
+	}
 	edits := a.S.RideEdits(uid)
 	level := func(x Activity) int {
 		if l := b.levelFor(x, edits[x.ID]); l > 0 {

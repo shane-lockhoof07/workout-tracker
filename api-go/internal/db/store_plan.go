@@ -21,23 +21,16 @@ SELECT user_id, id, COALESCE(plan_id,0), date, COALESCE(start_time,''), sport,
   FROM planned_sessions WHERE user_id=$1`
 
 func (s *Store) Sessions(uid int) []internal.PlannedSession {
-	rows, err := s.conn.Query(sessionSelect+` ORDER BY date, start_time`, uid)
+	out, err := s.ReadSessions(uid)
 	if err != nil {
 		log.Printf("db: Sessions(%d): %v", uid, err)
-		return []internal.PlannedSession{}
-	}
-	defer rows.Close()
-
-	out := []internal.PlannedSession{}
-	for rows.Next() {
-		p, err := scanSession(rows)
-		if err != nil {
-			log.Printf("db: Sessions scan: %v", err)
-			continue
-		}
-		out = append(out, p)
 	}
 	return out
+}
+
+func (s *Store) ReadSessions(uid int) ([]internal.PlannedSession, error) {
+	rows, err := s.conn.Query(sessionSelect+` ORDER BY date, start_time`, uid)
+	return readAll(rows, err, scanSession)
 }
 
 func scanSession(rows *sql.Rows) (internal.PlannedSession, error) {
@@ -70,16 +63,21 @@ func sessionArgs(uid int, p internal.PlannedSession) []any {
 		ns(p.LinkNote), p.DistanceM, p.Archived, ns(p.TestKind), ns(p.Recipe)}
 }
 
-// SetSessions makes the stored sessions equal to ss, writing only what
-// changed (see syncByID). The Garmin poll calls it every hour.
+// SetSessions saves ss, writing only what changed (see syncByID). Sessions
+// that are not among them stay. The Garmin poll calls it every hour.
 func (s *Store) SetSessions(uid int, ss []internal.PlannedSession) {
+	s.ReplaceSessions(uid, ss, nil)
+}
+
+// ReplaceSessions is SetSessions that also deletes the ones named in gone.
+func (s *Store) ReplaceSessions(uid int, ss []internal.PlannedSession, gone []int) {
 	s.tx(fmt.Sprintf("SetSessions(%d)", uid), func(t *sql.Tx) error {
-		_, err := syncSessions(t, uid, ss)
+		_, err := syncSessions(t, uid, ss, gone)
 		return err
 	})
 }
 
-func syncSessions(t *sql.Tx, uid int, ss []internal.PlannedSession) (syncResult, error) {
+func syncSessions(t *sql.Tx, uid int, ss []internal.PlannedSession, gone []int) (syncResult, error) {
 	rows, err := t.Query(sessionSelect+` FOR UPDATE`, uid)
 	if err != nil {
 		return syncResult{}, fmt.Errorf("reading current rows: %w", err)
@@ -102,7 +100,7 @@ func syncSessions(t *sql.Tx, uid int, ss []internal.PlannedSession) (syncResult,
 		args := sessionArgs(uid, p)
 		want[i] = syncRow{ID: p.ID, Args: args, Fingerprint: fingerprint(args)}
 	}
-	return syncByID(t, "planned_sessions", uid, current, want, `
+	return syncByID(t, "planned_sessions", uid, current, want, gone, `
 INSERT INTO planned_sessions (user_id, id, plan_id, date, start_time, sport,
     duration_min, intensity, title, description, rationale, vectors, key,
     status, venue, blocks, planned_strength, shared_with_user_id,
@@ -148,26 +146,19 @@ SELECT user_id, id, week_start, COALESCE(generated_at,''), tier,
 		}
 		out = append(out, p)
 	}
+	logCut("Plans", uid, rows)
 	return out
 }
 
-func (s *Store) SetPlans(uid int, ps []internal.Plan) {
-	s.tx(fmt.Sprintf("SetPlans(%d)", uid), func(t *sql.Tx) error {
-		if _, err := t.Exec(`DELETE FROM plans WHERE user_id=$1`, uid); err != nil {
-			return fmt.Errorf("clearing: %w", err)
-		}
-		for _, p := range ps {
-			if _, err := t.Exec(`
+func (s *Store) AddPlan(uid int, p internal.Plan) {
+	if _, err := s.conn.Exec(`
 INSERT INTO plans (user_id, id, week_start, generated_at, tier, model, summary,
                    cost_usd, status)
 VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-				uid, p.ID, p.WeekStart, ns(p.GeneratedAt), p.Tier, ns(p.Model),
-				ns(p.Summary), p.CostUSD, ns(p.Status)); err != nil {
-				return fmt.Errorf("insert plan id=%d: %w", p.ID, err)
-			}
-		}
-		return nil
-	})
+		uid, p.ID, p.WeekStart, ns(p.GeneratedAt), p.Tier, ns(p.Model),
+		ns(p.Summary), p.CostUSD, ns(p.Status)); err != nil {
+		log.Printf("db: AddPlan(%d,%d): %v", uid, p.ID, err)
+	}
 }
 
 // --- training blocks --------------------------------------------------------
@@ -192,6 +183,7 @@ func (s *Store) TrainingBlocks(uid int) []internal.TrainingBlock {
 		unjson(raw, &b)
 		out = append(out, b)
 	}
+	logCut("TrainingBlocks", uid, rows)
 	return out
 }
 
@@ -232,6 +224,7 @@ SELECT user_id, id, date, shift_type, COALESCE(start_time,''),
 		}
 		out[sh.Date] = sh
 	}
+	logCut("Shifts", uid, rows)
 	return out
 }
 
@@ -257,27 +250,26 @@ ON CONFLICT (user_id, date) DO UPDATE SET
 // --- calendar blocks --------------------------------------------------------
 
 func (s *Store) Blocks(uid int) []internal.CalendarBlock {
+	out, err := s.ReadBlocks(uid)
+	if err != nil {
+		log.Printf("db: Blocks(%d): %v", uid, err)
+	}
+	return out
+}
+
+func (s *Store) ReadBlocks(uid int) ([]internal.CalendarBlock, error) {
 	rows, err := s.conn.Query(`
 SELECT user_id, id, date, COALESCE(start_time,''), COALESCE(end_time,''),
        busy, COALESCE(label,'')
   FROM calendar_blocks WHERE user_id=$1 ORDER BY date, start_time`, uid)
-	if err != nil {
-		log.Printf("db: Blocks(%d): %v", uid, err)
-		return []internal.CalendarBlock{}
-	}
-	defer rows.Close()
+	return readAll(rows, err, scanCalendarBlock)
+}
 
-	out := []internal.CalendarBlock{}
-	for rows.Next() {
-		var b internal.CalendarBlock
-		if err := rows.Scan(&b.UserID, &b.ID, &b.Date, &b.StartTime,
-			&b.EndTime, &b.Busy, &b.Label); err != nil {
-			log.Printf("db: Blocks scan: %v", err)
-			continue
-		}
-		out = append(out, b)
-	}
-	return out
+func scanCalendarBlock(rows *sql.Rows) (internal.CalendarBlock, error) {
+	var b internal.CalendarBlock
+	err := rows.Scan(&b.UserID, &b.ID, &b.Date, &b.StartTime,
+		&b.EndTime, &b.Busy, &b.Label)
+	return b, err
 }
 
 // SetBlocks replaces the user's calendar blocks. It answers with an error,
@@ -347,5 +339,6 @@ SELECT id, user_id, route, COALESCE(provider,''), COALESCE(model,''),
 		}
 		out = append(out, u)
 	}
+	logCut("Usage", uid, rows)
 	return out
 }

@@ -211,14 +211,21 @@ func sameWorkout(a, b Activity) bool {
 }
 
 // phoneActivities are the ids of activities that came from the phone.
-func (a *API) phoneActivities(uid int) map[int]bool {
+func (a *API) phoneActivities(uid int) (map[int]bool, error) {
 	out := map[int]bool{}
-	for _, l := range a.workoutLogs(uid) {
+	if a.Workouts == nil {
+		return out, nil
+	}
+	logs, err := a.Workouts.ListWorkoutLogs(uid)
+	if err != nil {
+		return nil, err
+	}
+	for _, l := range logs {
 		if l.ActivityID != 0 {
 			out[l.ActivityID] = true
 		}
 	}
-	return out
+	return out, nil
 }
 
 // joinWatch puts a new watch recording onto the phone's activity for the same
@@ -294,12 +301,15 @@ func (a *API) unmatched(uid int, logs []WorkoutLog) []UnmatchedWorkout {
 
 // matchWatch joins a log's activity to the watch recording the athlete chose.
 // The caller holds the athlete's lock and has checked both exist.
-func (a *API) matchWatch(uid, phoneID, watchID int) {
-	acts := slices.Clone(a.S.Activities(uid))
+func (a *API) matchWatch(uid, phoneID, watchID int) error {
+	acts, sessions, err := a.readTraining(uid)
+	if err != nil {
+		return err
+	}
+	acts, sessions = slices.Clone(acts), slices.Clone(sessions)
 	mi := slices.IndexFunc(acts, func(x Activity) bool { return x.ID == phoneID })
 	wi := slices.IndexFunc(acts, func(x Activity) bool { return x.ID == watchID })
 	if prev := acts[wi].PlannedSessionID; prev != nil {
-		sessions := slices.Clone(a.S.Sessions(uid))
 		for i := range sessions {
 			if sessions[i].ID != *prev {
 				continue
@@ -315,7 +325,8 @@ func (a *API) matchWatch(uid, phoneID, watchID int) {
 	acts[mi] = joined(acts[mi], acts[wi])
 	acts = slices.Delete(acts, wi, wi+1)
 	SortActivities(acts)
-	a.S.SetActivities(uid, acts)
+	a.S.ReplaceActivities(uid, acts, []int{watchID})
+	return nil
 }
 
 // releaseSession undoes a session's link to an activity.
@@ -384,18 +395,25 @@ func doneShare(l WorkoutLog) (status, note string) {
 // finishWorkout turns a finished log into an activity, or joins it to the
 // watch's if that arrived first, and marks the planned session done. The
 // caller holds the athlete's lock.
-func (a *API) finishWorkout(uid int, l WorkoutLog) WorkoutLog {
-	acts := slices.Clone(a.S.Activities(uid))
+func (a *API) finishWorkout(uid int, l WorkoutLog) (WorkoutLog, error) {
+	acts, sessions, err := a.readTraining(uid)
+	if err != nil {
+		return l, err
+	}
+	phone, err := a.phoneActivities(uid)
+	if err != nil {
+		return l, err
+	}
+	acts, sessions = slices.Clone(acts), slices.Clone(sessions)
 	mine := Activity{UserID: uid, Sport: "strength", StartTime: l.StartedAt.Local(),
 		DurationS: max(60, int(logEnd(l).Sub(l.StartedAt).Seconds())),
 		Name:      l.Title, Intensity: "moderate", LinkSource: "none", StrengthSets: logSets(l)}
-	if s := a.sessionByID(uid, l.SessionID); s != nil && s.Intensity != "" {
-		mine.Intensity = s.Intensity
+	if i := slices.IndexFunc(sessions, func(s PlannedSession) bool { return s.ID == l.SessionID && l.SessionID != 0 }); i >= 0 && sessions[i].Intensity != "" {
+		mine.Intensity = sessions[i].Intensity
 	}
 	mine.Vectors = ScoreVectors(mine.Sport, mine.Intensity, mine.DurationS/60, 0, a.S.Refs(uid).WeightKg, 0)
 	mine.Contrib = ScoreContrib(mine.Sport, mine.Vectors)
 
-	phone := a.phoneActivities(uid)
 	at, watches := -1, 0
 	for i, x := range acts {
 		if x.Sport != "strength" || x.Archived || phone[x.ID] {
@@ -421,14 +439,13 @@ func (a *API) finishWorkout(uid int, l WorkoutLog) WorkoutLog {
 		at = len(acts) - 1
 	}
 	l.ActivityID = mine.ID
-	a.linkLog(uid, l, acts, at)
-	return l
+	a.linkLog(uid, l, acts, sessions, at)
+	return l, nil
 }
 
 // linkLog ties the log's activity to its planned session, taking the session
 // over from any other activity, and saves both.
-func (a *API) linkLog(uid int, l WorkoutLog, acts []Activity, at int) {
-	sessions := slices.Clone(a.S.Sessions(uid))
+func (a *API) linkLog(uid int, l WorkoutLog, acts []Activity, sessions []PlannedSession, at int) {
 	si := slices.IndexFunc(sessions, func(s PlannedSession) bool { return s.ID == l.SessionID && l.SessionID != 0 })
 	if si >= 0 {
 		id, sid := acts[at].ID, sessions[si].ID

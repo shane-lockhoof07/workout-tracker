@@ -38,6 +38,7 @@ SELECT user_id, id, name, kind, date, COALESCE(end_date,''),
 		unjson(lifts, &e.GoalLifts)
 		out = append(out, e)
 	}
+	logCut("Events", uid, rows)
 	return out
 }
 
@@ -124,6 +125,7 @@ SELECT event_id, review, inputs, reviewed_at FROM prediction_reviews WHERE user_
 		unjson(inputs, &r.Inputs)
 		out = append(out, r)
 	}
+	logCut("PredictionReviews", uid, rows)
 	return out
 }
 
@@ -191,6 +193,7 @@ SELECT id, event_id, discipline, target_time_s, version, active
 		}
 		out = append(out, t)
 	}
+	logCut("Targets", uid, rows)
 	return out
 }
 
@@ -246,6 +249,7 @@ SELECT user_id, id, name, COALESCE(kind,''), COALESCE(discipline,''),
 		g.EventID = iptr(eventID)
 		out = append(out, g)
 	}
+	logCut("Goals", uid, rows)
 	return out
 }
 

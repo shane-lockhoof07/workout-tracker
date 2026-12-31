@@ -112,10 +112,10 @@ func (m *MemStore) Plans(uid int) []internal.Plan {
 	return m.s.Plans[uid]
 }
 
-func (m *MemStore) SetPlans(uid int, p []internal.Plan) {
+func (m *MemStore) AddPlan(uid int, p internal.Plan) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.s.Plans[uid] = p
+	m.s.Plans[uid] = append(m.s.Plans[uid], p)
 }
 
 func (m *MemStore) TrainingBlocks(uid int) []internal.TrainingBlock {
@@ -152,9 +152,46 @@ func (m *MemStore) Sessions(uid int) []internal.PlannedSession {
 }
 
 func (m *MemStore) SetSessions(uid int, s []internal.PlannedSession) {
+	m.ReplaceSessions(uid, s, nil)
+}
+
+func (m *MemStore) ReplaceSessions(uid int, s []internal.PlannedSession, gone []int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.s.Sessions[uid] = withUnnamed(s, m.s.Sessions[uid], gone, func(x internal.PlannedSession) int { return x.ID })
+}
+
+// OnlySessions and OnlyActivities make a list all there is, for tests that
+// start from a history of their own.
+func (m *MemStore) OnlySessions(uid int, s []internal.PlannedSession) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.s.Sessions[uid] = s
+}
+
+func (m *MemStore) OnlyActivities(uid int, a []internal.Activity) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.s.Activities[uid] = a
+}
+
+// withUnnamed is list with the stored rows that are neither in it nor in gone,
+// which stay stored, as in Postgres.
+func withUnnamed[T any](list, stored []T, gone []int, id func(T) int) []T {
+	named := map[int]bool{}
+	for _, x := range gone {
+		named[x] = true
+	}
+	for _, x := range list {
+		named[id(x)] = true
+	}
+	out := slices.Clone(list)
+	for _, x := range stored {
+		if !named[id(x)] {
+			out = append(out, x)
+		}
+	}
+	return out
 }
 
 func (m *MemStore) Shifts(uid int) map[string]internal.Shift {
@@ -212,9 +249,13 @@ func (m *MemStore) Refs(uid int) internal.AthleteRefs {
 }
 
 func (m *MemStore) SetActivities(uid int, a []internal.Activity) {
+	m.ReplaceActivities(uid, a, nil)
+}
+
+func (m *MemStore) ReplaceActivities(uid int, a []internal.Activity, gone []int) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.s.Activities[uid] = a
+	m.s.Activities[uid] = withUnnamed(a, m.s.Activities[uid], gone, func(x internal.Activity) int { return x.ID })
 }
 
 func (m *MemStore) SetMetrics(uid int, mt []internal.DailyMetric) {
@@ -298,10 +339,10 @@ func (m *MemStore) PinnedTests(uid int) []string {
 	return m.s.Pinned[uid]
 }
 
-func (m *MemStore) SetPinnedTests(uid int, kinds []string) {
+func (m *MemStore) SetTestPinned(uid int, kind string, on bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.s.Pinned[uid] = kinds
+	m.s.Pinned[uid] = withKind(m.s.Pinned[uid], kind, on)
 }
 
 func (m *MemStore) SaveTest(uid int, t internal.TestResult) internal.TestResult {
@@ -745,10 +786,10 @@ func (m *MemStore) ArchivedTests(uid int) []string {
 	return append([]string(nil), m.s.ArchivedTests[uid]...)
 }
 
-func (m *MemStore) SetArchivedTests(uid int, kinds []string) {
+func (m *MemStore) SetTestArchived(uid int, kind string, on bool) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.s.ArchivedTests[uid] = kinds
+	m.s.ArchivedTests[uid] = withKind(m.s.ArchivedTests[uid], kind, on)
 }
 
 func (m *MemStore) BikeSetup(uid int) internal.BikeSetup {
@@ -816,4 +857,14 @@ func (m *MemStore) addUser(u internal.User) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.s.Users = append(m.s.Users, u)
+}
+
+// withKind is a new list of test kinds with one added or taken out.
+func withKind(kinds []string, kind string, on bool) []string {
+	out := slices.DeleteFunc(slices.Clone(kinds), func(k string) bool { return k == kind })
+	if on {
+		out = append(out, kind)
+		slices.Sort(out)
+	}
+	return out
 }
