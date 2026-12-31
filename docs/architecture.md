@@ -80,10 +80,6 @@ its backup, or by naming a Claude model, which uses `ANTHROPIC_API_KEY` if
 the server has one. Local calls cost nothing and the spend limit does not stop
 them.
 
-One route has a smaller default, `qwen3.5:4b`: `meal`, which reads what somebody
-says was different about a meal while they wait, phone in hand. Pull that model,
-or name another for the route in the admin page.
-
 A route given a cloud provider but no model uses:
 
 | Route | Cloud model | Why |
@@ -110,9 +106,9 @@ call as a job. The athlete's routes (week, chat, onboard, block, meal) queue as
 `interactive`, the unattended ones as `bulk`. A call still waiting after ten
 minutes is withdrawn and the app uses its built-in planner. An `interactive`
 call to a model held for its nightly window is withdrawn at once. A `meal` call
-waits two minutes at most, and when someone starts to type one, model-hub is
-asked to load its model in the usual one's place for five minutes
-(`PUT /api/stand-in`).
+waits two minutes at most. If an admin gives that route a smaller model than the
+one model-hub keeps loaded, model-hub is asked to load it in the usual one's
+place for five minutes when someone starts to type (`PUT /api/stand-in`).
 
 **Call log.** Every attempt at a model call is kept in `model_calls`
 (`internal/call_log.go`): the prompt as sent (names already removed), the raw

@@ -92,11 +92,6 @@ const (
 	LocalEffort = "none"
 )
 
-// LocalModels are the routes with another local model than LocalModel. "meal"
-// is a short question from someone holding a phone, so a small fast one: the
-// one the meal planner uses for questions while cooking.
-var LocalModels = map[string]string{"meal": "qwen3.5:4b"}
-
 // RouteDefaults is a route's built-in model choice on a cloud provider, used
 // when an admin gives the route one without naming a model.
 type RouteDefaults struct {
@@ -106,7 +101,7 @@ type RouteDefaults struct {
 // DefaultsFor is the model and effort a route uses on a kind of provider.
 func DefaultsFor(route, kind string) (model, effort string) {
 	if kind == KindOllama {
-		return or(LocalModels[route], LocalModel), LocalEffort
+		return LocalModel, LocalEffort
 	}
 	d := Routes[route]
 	return d.Model, d.Effort

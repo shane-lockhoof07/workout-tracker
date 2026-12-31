@@ -203,8 +203,9 @@ func (a *API) mealChatReady(ctx context.Context) bool {
 	return err == nil
 }
 
-// readyMealChat has the small model loaded while the athlete starts to type.
-// Best effort: without it the first answer takes longer.
+// readyMealChat has the route's model loaded while the athlete starts to type,
+// when an admin chose one that is not kept loaded. Best effort: without it the
+// first answer takes longer.
 func (a *API) readyMealChat(w http.ResponseWriter, r *http.Request) {
 	if a.mealChatReady(r.Context()) {
 		if err := a.Planner.For(callFor(r, userID(r))).Warm(mealRoute); err != nil {

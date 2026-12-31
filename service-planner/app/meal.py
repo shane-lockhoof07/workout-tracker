@@ -1,6 +1,6 @@
 """The prompt that reads what was different about a meal (/meal).
 
-Written for a small, fast model: it only names lines and foods. What a food is,
+Kept short, so that a local model answers quickly: it only names lines and foods. What a food is,
 what it weighs and what the meal comes to is worked out in Go.
 """
 

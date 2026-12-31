@@ -65,7 +65,8 @@ function take(got, n) {
 }
 function startOver() { chat.value = []; start(null).then(() => { changed.value = !!props.entry.items }) }
 
-// The model is small and quick once loaded, so it is loaded while you type.
+// A small model an admin chose for this is loaded while you type; the usual one
+// is loaded anyway.
 let warmed = false
 function warm() {
   if (warmed || !canChat.value) return
