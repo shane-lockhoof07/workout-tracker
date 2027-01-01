@@ -29,7 +29,7 @@ func bowl(t *testing.T, a *API, servings float64) []MealItem {
 
 func change(t *testing.T, a *API, items []MealItem, amount float64, read MealRead) ([]MealItem, float64, string) {
 	t.Helper()
-	items, amount, said, err := a.changeMeal(items, amount, read)
+	items, amount, said, err := a.changeMeal(items, amount, read, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -147,6 +147,25 @@ func TestAPortionRepeatedOnItsLinesCountsOnce(t *testing.T) {
 	}})
 	if amount != 2 || len(now) != 3 || math.Abs(now[0].Grams-was[0].Grams*2) > 0.01 || math.Abs(now[1].Grams-was[1].Grams*2) > 0.01 || strings.Contains(said, "salt") {
 		t.Errorf("seconds: %v %q %+v", amount, said, now)
+	}
+}
+
+func TestALineSpokenOfChangesOnTopOfThePortion(t *testing.T) {
+	a := &API{Nutrition: NewMemNutrition()}
+	for _, x := range []struct {
+		message string
+		by      float64
+		beans   float64 // of what they were
+	}{
+		{"had seconds, and double the beans", 2, 4},
+		{"I ate half, and only half the Black Beans", 0.5, 0.25},
+		{"I only ate half of it", 0.5, 0.5},
+	} {
+		was := bowl(t, a, 1)
+		now, _, _, err := a.changeMeal(was, 1, MealRead{Portion: x.by, Changes: []MealChange{{Action: "amount", Line: 2, Quantity: x.by, Unit: "times"}}}, x.message)
+		if err != nil || math.Abs(now[1].Grams-was[1].Grams*x.beans) > 0.01 || math.Abs(now[0].Grams-was[0].Grams*x.by) > 0.01 {
+			t.Errorf("%s: %v %+v", x.message, err, now)
+		}
 	}
 }
 

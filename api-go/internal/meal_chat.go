@@ -297,7 +297,7 @@ func (a *API) adjustMeal(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusBadGateway, map[string]string{"error": "The model is not answering. Try again, or change the ingredients by hand."})
 			return
 		}
-		if in.Items, in.Amount, said, err = a.changeMeal(in.Items, in.Amount, *read); err != nil {
+		if in.Items, in.Amount, said, err = a.changeMeal(in.Items, in.Amount, *read, in.Message); err != nil {
 			nutritionFailed(w, err)
 			return
 		}
@@ -327,7 +327,7 @@ func amountText(x MealItem) string {
 
 // changeMeal makes the changes the model read, and says each in words: the
 // athlete is told what was done, not what the model believes it did.
-func (a *API) changeMeal(items []MealItem, amount float64, read MealRead) ([]MealItem, float64, string, error) {
+func (a *API) changeMeal(items []MealItem, amount float64, read MealRead, message string) ([]MealItem, float64, string, error) {
 	matches, err := a.Nutrition.FoodMatches()
 	if err != nil {
 		return nil, 0, "", err
@@ -356,11 +356,13 @@ func (a *API) changeMeal(items []MealItem, amount float64, read MealRead) ([]Mea
 		if !inRange(c.Quantity, 0, 20000) {
 			c.Quantity = 0
 		}
-		if scaled && c.Action == "amount" && c.Unit == "times" && c.Quantity == p {
-			continue // "I ate half of it", said of the meal and again of its lines
-		}
 		i := c.Line - 1
 		known := i >= 0 && i < len(items) && !gone[i]
+		// "I ate half of it" can come back as half the meal and half of a line
+		// too. Only a line they spoke of is changed on top of the meal.
+		if scaled && known && c.Action == "amount" && c.Unit == "times" && c.Quantity == p && !speaksOf(message, items[i].Name) {
+			continue
+		}
 		var x MealItem
 		switch {
 		case c.Action == "add" && c.Food != "":
@@ -438,6 +440,11 @@ func (a *API) changeMeal(items []MealItem, amount float64, read MealRead) ([]Mea
 		say = append(say, "I found nothing to change in that. Say which ingredient, and what you had instead.")
 	}
 	return left, amount, strings.Join(say, " "), nil
+}
+
+// speaksOf is whether a message has a word of a food's name in it.
+func speaksOf(message, food string) bool {
+	return slices.ContainsFunc(strings.Fields(nutrition.FoodKey(food)), func(w string) bool { return nutrition.Matches(message, w) })
 }
 
 func quoted(s string) string {
