@@ -343,7 +343,9 @@ func (a *API) changeMeal(items []MealItem, amount float64, read MealRead) ([]Mea
 	k := kitchen{matches, custom, usda}
 	items = slices.Clone(items)
 	var say, asks []string
-	if p := read.Portion; p != 1 && inRange(p, 0.05, 20) && inRange(p*amount, 0.01, 50) {
+	p := read.Portion
+	scaled := p != 1 && inRange(p, 0.05, 20) && inRange(p*amount, 0.01, 50)
+	if scaled {
 		items, amount = scaleItems(items, p), amount*p
 		say = append(say, fmt.Sprintf("Counted %s servings of it.", strconv.FormatFloat(math.Round(amount*100)/100, 'f', -1, 64)))
 	}
@@ -353,6 +355,9 @@ func (a *API) changeMeal(items []MealItem, amount float64, read MealRead) ([]Mea
 		c.Food = cut(strings.TrimSpace(c.Food), 100)
 		if !inRange(c.Quantity, 0, 20000) {
 			c.Quantity = 0
+		}
+		if scaled && c.Action == "amount" && c.Unit == "times" && c.Quantity == p {
+			continue // "I ate half of it", said of the meal and again of its lines
 		}
 		i := c.Line - 1
 		known := i >= 0 && i < len(items) && !gone[i]
@@ -411,6 +416,10 @@ func (a *API) changeMeal(items []MealItem, amount float64, read MealRead) ([]Mea
 		case x.Food == "":
 			asks = append(asks, "I don't know "+x.Name+", so it is not counted. Tap it to choose the food.")
 		case x.uncounted():
+			if c.Unit == "cup" && c.Quantity > 0 {
+				asks = append(asks, "I don't know what a cup of "+x.Name+" weighs. How many grams was it?")
+				continue
+			}
 			asks = append(asks, "How much "+x.Name+" was it?")
 		}
 	}

@@ -26,10 +26,12 @@ without an amount: "mission tortillas", "white kidney beans". It is "" for \
 `quantity` and `unit` are only what they said: "2 tortillas" is 2 and `piece`; \
 "half a cup" is 0.5 and `cup`; "half the rice" is 0.5 and `times`; "twice as much \
 cheese" or "double cheese" is 2 and `times`. When they gave no amount, `quantity` \
-is 0 and `unit` is `piece`. Never make one up.
+is 0 and `unit` is `piece`. Never make one up. `times` is only for more or less of \
+what is there: "2 tablespoons" is 2 and `tbsp`.
 
 `portion` is 1, unless they speak of the whole meal: "I only ate half of it" is \
-0.5, "I had seconds, the same again" is 2.
+0.5, "I had seconds, the same again" is 2. It covers every line, so do not list \
+lines for it as well.
 
 Rules:
 - One change for each thing they said, and nothing they did not say. Every other \

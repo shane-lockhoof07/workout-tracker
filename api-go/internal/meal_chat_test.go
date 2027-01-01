@@ -131,3 +131,31 @@ func TestWhatTheModelGetsWrongChangesNothing(t *testing.T) {
 		t.Errorf("%q %+v", said, x)
 	}
 }
+
+func TestAPortionRepeatedOnItsLinesCountsOnce(t *testing.T) {
+	a := &API{Nutrition: NewMemNutrition()}
+	was := bowl(t, a, 1)
+	// Both as gemma4:26b answered them: "I only ate half of it" and "had
+	// seconds, the same again, but no pico de gallo".
+	now, amount, _ := change(t, a, was, 1, MealRead{Portion: 0.5, Changes: []MealChange{{Action: "amount", Line: 1, Quantity: 0.5, Unit: "times"}}})
+	if amount != 0.5 || math.Abs(now[0].Grams-was[0].Grams/2) > 0.01 {
+		t.Errorf("half of it: %v %+v", amount, now[0])
+	}
+	now, amount, said := change(t, a, was, 1, MealRead{Portion: 2, Changes: []MealChange{
+		{Action: "remove", Line: 3}, {Action: "amount", Line: 1, Quantity: 2, Unit: "times"},
+		{Action: "amount", Line: 2, Quantity: 2, Unit: "times"}, {Action: "amount", Line: 4, Quantity: 2, Unit: "times"},
+	}})
+	if amount != 2 || len(now) != 3 || math.Abs(now[0].Grams-was[0].Grams*2) > 0.01 || math.Abs(now[1].Grams-was[1].Grams*2) > 0.01 || strings.Contains(said, "salt") {
+		t.Errorf("seconds: %v %q %+v", amount, said, now)
+	}
+}
+
+func TestACupOfUnknownWeightIsAskedAbout(t *testing.T) {
+	a := &API{Nutrition: NewMemNutrition()}
+	for food, counted := range map[string]bool{"shredded lettuce": false, "tortilla chips": false, "spinach": true, "sour cream": true} {
+		now, _, said := change(t, a, bowl(t, a, 1), 1, MealRead{Changes: []MealChange{{Action: "add", Food: food, Quantity: 1, Unit: "cup"}}})
+		if x := now[len(now)-1]; x.uncounted() == counted || strings.Contains(said, "How many grams") == counted {
+			t.Errorf("%s: %q %+v", food, said, x)
+		}
+	}
+}

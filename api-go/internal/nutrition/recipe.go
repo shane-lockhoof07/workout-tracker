@@ -227,6 +227,11 @@ func OneOf(name, unit string, f Food, m Match) (grams float64, sure, ok bool) {
 		return per * in.N, true, true
 	}
 	if g, sure, ok := GramsOf(in, f); ok {
+		// A cup of something unknown is weighed as water. That is far off for
+		// crisps or lettuce, and here there is someone to ask.
+		if unit == "cup" && !sure && dry[FoodKey(name)] == 0 {
+			return 0, false, false
+		}
 		return g, sure, true
 	}
 	if in.Kind != "count" || in.Unit != "" && in.Unit != "serving" {
