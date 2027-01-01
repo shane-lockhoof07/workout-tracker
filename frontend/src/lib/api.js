@@ -452,6 +452,10 @@ export const api = {
   diaryTrend: (date, days) => http.get('/nutrition/trend', { params: withUser({ date, days }) }).then(r => r.data),
   saveDiaryEntry: (user, e) => http.put(`/nutrition/diary/${e.id}`, e, { params: { user } }).then(r => r.data),
   plannedMeals: (user, date) => http.get('/nutrition/planned', { params: { user, date } }).then(r => r.data),
+  // A planned meal or recipe as it was eaten; without a message, its ingredients
+  // to start from. A busy model can take a while to get to it.
+  adjustMeal: (user, m) => http.post('/nutrition/adjust', m, { params: { user }, timeout: 150000 }).then(r => r.data),
+  readyMealChat: (user) => http.post('/nutrition/adjust/ready', {}, { params: { user }, timeout: 20000 }),
   // Without a question: the foods you ate lately.
   searchFoods: (q) => http.get('/nutrition/foods', { params: { q } }).then(r => r.data.foods),
   saveFood: (id, f) => http.put(`/nutrition/foods/${id}`, f).then(r => r.data),

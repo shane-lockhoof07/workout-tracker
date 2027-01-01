@@ -40,7 +40,9 @@ var plain = map[string]string{
 	"shrimp": "crustaceans shrimp raw", "rice": "rice white long-grain regular raw enriched", "white rice": "rice white long-grain regular raw enriched",
 	"brown rice": "rice brown long-grain raw", "quinoa": "quinoa uncooked", "pasta": "pasta dry enriched", "spaghetti": "pasta dry enriched",
 	"noodle": "pasta dry enriched", "lentil": "lentils raw", "chickpea": "chickpeas canned drained", "black bean": "beans black canned",
-	"white bean": "beans white canned", "soy sauce": "soy sauce made from soy and wheat", "lemon": "lemons raw without peel",
+	"white bean": "beans white canned", "kidney bean": "beans kidney red canned drained solids", "white kidney bean": "beans white canned",
+	"cannellini bean": "beans white canned", "cannellini": "beans white canned", "flour tortilla": "tortillas ready-to-bake flour",
+	"corn tortilla": "tortillas ready-to-bake corn", "soy sauce": "soy sauce made from soy and wheat", "lemon": "lemons raw without peel",
 	"lime": "limes raw", "lemon juice": "lemon juice raw", "lime juice": "lime juice raw", "honey": "honey", "cumin": "spices cumin seed",
 	"paprika": "spices paprika", "oregano": "spices oregano dried", "parsley": "parsley fresh", "cilantro": "coriander cilantro leaves raw",
 	"ginger": "ginger root raw", "spinach": "spinach raw", "kale": "kale raw", "broccoli": "broccoli raw", "zucchini": "squash summer zucchini raw",
@@ -186,6 +188,13 @@ func GramsOf(in Ingredient, f Food) (grams float64, sure, ok bool) {
 		}
 		want := []string{in.Unit}
 		if in.Unit == "" {
+			// "1 tortilla" is the usual one, before any of a named size.
+			w := words(key)
+			for _, p := range f.Portions {
+				if len(w) > 0 && p.Label == "1 "+w[len(w)-1] {
+					return in.N * p.Grams, true, true
+				}
+			}
 			want = []string{"medium", "whole", "large", "fruit", "each", "piece"}
 			if key == "garlic" || strings.Contains(strings.ToLower(in.Food), "clove") {
 				want = []string{"clove"}
@@ -205,6 +214,44 @@ func GramsOf(in Ingredient, f Food) (grams float64, sure, ok bool) {
 		if g := usual[in.Unit]; g > 0 {
 			return in.N * g, false, true
 		}
+	}
+	return 0, false, false
+}
+
+// OneOf is what one of something weighs, for an amount someone tells in words:
+// a piece for unit "", else a cup, a slice, an ounce. Beyond what a recipe is
+// weighed by, it takes a label's serving for a piece; sure is false then.
+func OneOf(name, unit string, f Food, m Match) (grams float64, sure, ok bool) {
+	in := Ingredient{Food: name, Kind: "count", N: 1, Unit: unit}.plainUnit()
+	if per := m.Grams[in.Measured()]; per > 0 {
+		return per * in.N, true, true
+	}
+	if g, sure, ok := GramsOf(in, f); ok {
+		// A cup of something unknown is weighed as water. That is far off for
+		// crisps or lettuce, and here there is someone to ask.
+		if unit == "cup" && !sure && dry[FoodKey(name)] == 0 {
+			return 0, false, false
+		}
+		return g, sure, true
+	}
+	if in.Kind != "count" || in.Unit != "" && in.Unit != "serving" {
+		return 0, false, false
+	}
+	want := []string{"serving"}
+	if w := words(FoodKey(name)); len(w) > 0 {
+		want = []string{w[len(w)-1], "serving"}
+	}
+	for _, w := range want {
+		for _, p := range f.Portions {
+			n, label, _ := strings.Cut(p.Label, " ")
+			if q, err := strconv.ParseFloat(n, 64); err == nil && q > 0 && slices.Contains(words(label), w) {
+				return p.Grams / q, false, true
+			}
+		}
+	}
+	// A food from a label has one measure, whatever it is called.
+	if f.ID == 0 && len(f.Portions) == 1 {
+		return f.Portions[0].Grams, false, true
 	}
 	return 0, false, false
 }

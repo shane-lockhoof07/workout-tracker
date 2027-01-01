@@ -52,6 +52,12 @@ type DiaryEntry struct {
 	// Skipped is a planned meal that was not eaten: an answer, but no food.
 	Skipped bool `json:"skipped,omitempty"`
 	Deleted bool `json:"deleted,omitempty"`
+	// Items are what was in a planned meal or a recipe when it was eaten another
+	// way than written (meal_chat.go): the amounts eaten, for all of Amount.
+	Items []MealItem `json:"items,omitempty"`
+	// Adjusted says that Items are to be taken as sent. Without it an entry
+	// keeps the ones it had.
+	Adjusted bool `json:"adjusted,omitempty"`
 	// Refresh asks for the food's nutrients as they are now, after a correction.
 	Refresh bool `json:"refresh,omitempty"`
 }
@@ -424,16 +430,30 @@ func (a *API) saveDiaryEntry(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusOK, had)
 		return
 	}
+	items, adjusted := e.Items, e.Adjusted
+	e.Items, e.Adjusted = nil, false
+	var before []MealItem
+	if had != nil && had.Food == e.Food {
+		before = had.Items
+	}
+	if e.Refresh && !adjusted && len(before) > 0 {
+		items, adjusted = scaleItems(before, e.Amount/had.Amount), true
+	}
 	switch {
 	case e.Deleted:
 		// Nothing about what it was is kept.
 		e = DiaryEntry{ID: e.ID, Rev: e.Rev, Date: e.Date, Meal: e.Meal, Deleted: true}
 	case e.Skipped:
 		e.Amount, e.Grams, e.Per100g, e.Partial = 0, 0, nil, nil
+	case adjusted:
+		if !a.takeItems(w, r, &e, items, before) {
+			return
+		}
 	case had != nil && had.Food == e.Food && e.Food != "quick" && !had.Deleted && !had.Skipped && !e.Refresh:
 		e.Per100g, e.Partial = had.Per100g, had.Partial
 		if perServing(e.Food) {
 			e.Grams = had.Grams / had.Amount * e.Amount
+			e.Items = scaleItems(had.Items, e.Amount/had.Amount)
 		}
 	case e.Food == "quick":
 		if err := checkFacts(e.Per100g); err != nil {
@@ -483,11 +503,8 @@ type knownFood struct {
 // foodByRef finds the food an entry names. A deleted one still counts: it may
 // have been logged on a phone before that.
 func (a *API) foodByRef(ctx context.Context, ref string) (knownFood, error) {
-	if strings.HasPrefix(ref, "meal:") {
-		return a.mealByRef(ctx, ref)
-	}
-	if id, ok := strings.CutPrefix(ref, recipePrefix); ok {
-		c, err := a.cookRecipe(ctx, id)
+	if perServing(ref) {
+		c, err := a.cookedByRef(ctx, ref)
 		if err != nil {
 			return knownFood{}, err
 		}
@@ -560,6 +577,9 @@ func (a *API) recentFoods(w http.ResponseWriter, r *http.Request) {
 	}
 	times, last := map[string]int{}, map[string]DiaryEntry{}
 	for _, e := range entries {
+		if len(e.Items) > 0 {
+			continue // eaten another way once, which is not what the recipe holds
+		}
 		times[e.Food]++
 		if e.Date >= last[e.Food].Date {
 			last[e.Food] = e

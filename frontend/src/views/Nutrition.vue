@@ -5,6 +5,7 @@ import { MEALS, amount, forget, load as loadWaiting, offline, quantity, remove, 
 import DrinksCard from '../components/DrinksCard.vue'
 import DrinksTrend from '../components/DrinksTrend.vue'
 import IntakeTrend from '../components/IntakeTrend.vue'
+import MealChat from '../components/MealChat.vue'
 import FoodPicker from '../components/FoodPicker.vue'
 import NutrientTable from '../components/NutrientTable.vue'
 import NutritionSetup from '../components/NutritionSetup.vue'
@@ -91,8 +92,19 @@ function add(m) { meal.value = m; editing.value = null; picker.value = true }
 function edit(e) { if (mine.value) { editing.value = e; picker.value = true } }
 function picked(x) {
   const { facts: _f, waiting: _w, partial: _p, ...was } = editing.value || {}
+  // The server scales the ingredients of a meal eaten differently; one it has not
+  // got yet still says what they are.
+  if (was.adjusted) {
+    const by = x.amount / was.amount
+    was.items = was.items.map(i => ({ ...i, amount: i.amount * by, grams: i.grams * by }))
+  }
   save(editing.value ? { ...was, ...x } : { ...x, date: date.value, meal: meal.value })
 }
+
+// A meal from the planner or a recipe that was eaten another way than written.
+const adjusting = ref(false)
+const adjusted = ref(null)
+function adjust(e) { adjusted.value = e; adjusting.value = true }
 
 const copying = ref('')
 const note = ref({ show: false, text: '' })
@@ -102,7 +114,8 @@ async function copyYesterday(m) {
     const from = await api.diary(shift(date.value, -1))
     const had = from.entries.filter(e => e.meal === m)
     for (const e of had) {
-      save({ date: date.value, meal: m, food: e.food, name: e.name, amount: e.amount, measure: e.measure, grams: e.grams, per_100g: e.per_100g })
+      save({ date: date.value, meal: m, food: e.food, name: e.name, amount: e.amount, measure: e.measure, grams: e.grams, per_100g: e.per_100g,
+        ...(e.items ? { items: e.items, adjusted: true } : {}) })
     }
     if (!had.length) note.value = { show: true, text: 'Nothing was logged for it the day before.' }
   } catch (e) {
@@ -204,7 +217,7 @@ const settings = ref(false)
 
     <DrinksCard v-if="date <= today()" :date="date" @changed="load" />
 
-    <PlannedMeals v-if="mine" :date="date" @changed="load" />
+    <PlannedMeals v-if="mine" :date="date" @changed="load" @adjust="adjust" />
 
     <template v-if="data || mine">
       <v-card v-for="m in MEALS" :key="m.key" class="mb-3">
@@ -217,7 +230,7 @@ const settings = ref(false)
             <span class="what">
               <span class="d-block">{{ e.name }}</span>
               <span class="d-block text-caption text-medium-emphasis">
-                {{ quantity(e) }}<template v-if="e.waiting"> · {{ e.refused ? 'refused' : 'on this phone' }}</template>
+                {{ quantity(e) }}<template v-if="e.items"> · eaten differently</template><template v-if="e.waiting"> · {{ e.refused ? 'refused' : 'on this phone' }}</template>
               </span>
             </span>
             <span class="mono">{{ e.partial?.includes('energy') ? '≥ ' : '' }}{{ e.facts.energy == null ? '' : amount(e.facts.energy) }}</span>
@@ -253,7 +266,8 @@ const settings = ref(false)
       <a href="https://openfoodfacts.org" target="_blank" rel="noopener">Open Food Facts</a>, under the Open Database License.
     </div>
 
-    <FoodPicker v-model="picker" :title="`Add to ${MEALS.find(m => m.key === meal).label.toLowerCase()}`" :entry="editing" @pick="picked" @remove="remove" />
+    <FoodPicker v-model="picker" :title="`Add to ${MEALS.find(m => m.key === meal).label.toLowerCase()}`" :entry="editing" @pick="picked" @remove="remove" @adjust="adjust" />
+    <MealChat v-model="adjusting" :entry="adjusted" />
     <NutritionSetup v-model="settings" @saved="load" />
     <v-snackbar v-model="note.show" timeout="5000">{{ note.text }}</v-snackbar>
   </div>

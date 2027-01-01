@@ -68,7 +68,7 @@ type HubSpec struct {
 // interactiveRoutes are the ones someone is waiting on at the screen. The
 // rest (the weekly assessment, revisions, predictions) run unattended and
 // queue as bulk, behind anyone who is waiting.
-var interactiveRoutes = map[string]bool{"week": true, "chat": true, "onboard": true, "block": true}
+var interactiveRoutes = map[string]bool{"week": true, "chat": true, "onboard": true, "block": true, "meal": true}
 
 // Background is added to a route's name by a call nobody is waiting for: the
 // same settings, queued as bulk.
@@ -127,6 +127,7 @@ var Routes = map[string]RouteDefaults{
 	"week":       {"claude-sonnet-5-5", "high", "Writing one week of sessions."},
 	"chat":       {"claude-sonnet-5-5", "medium", "The replan conversation, per message."},
 	"prediction": {"claude-sonnet-5-5", "medium", "Reviewing race predictions, weekly."},
+	"meal":       {"claude-haiku-5-5", "low", "Reading what was different about a meal, for the food diary."},
 	"adjust":     {"claude-haiku-5-5", "low", "Small adjustments (currently unused)."},
 }
 

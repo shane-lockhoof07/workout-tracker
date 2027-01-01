@@ -17,7 +17,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from . import prompts, providers, split
+from . import meal, prompts, providers, split
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 log = logging.getLogger(__name__)
@@ -375,6 +375,26 @@ def adjust(req: BriefRequest) -> dict[str, Any]:
     """Read the athlete's message as changes to the week."""
     return _split_call("chat", split.ADJUST_SYSTEM, split.adjust_schema(req.brief),
                        "Turn this message into changes.", req, 900)
+
+
+@app.post("/meal")
+def read_meal(req: BriefRequest) -> dict[str, Any]:
+    """Read what somebody says was different about a meal, for the food diary."""
+    return _split_call("meal", meal.SYSTEM, meal.schema(req.brief),
+                       "Turn `message` into changes.", req, 700)
+
+
+class WarmRequest(BaseModel):
+    ai: dict[str, Any] | None = None
+
+
+@app.post("/warm")
+def warm(req: WarmRequest) -> dict[str, Any]:
+    """Have the route's model loaded ahead of the first question, if model-hub can."""
+    try:
+        return {"warm": providers.warm(req.ai)}
+    except Exception as e:  # noqa: BLE001 — the question itself loads it too
+        raise HTTPException(503, f"not loaded: {type(e).__name__}: {str(e)[:200]}") from e
 
 
 def _split_call(route: str, system: str, schema: dict[str, Any], ask: str,

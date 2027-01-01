@@ -22,6 +22,7 @@
     { "name": "nutrition-month", "route": "/nutrition", "view": "Nutrition.vue", "click": "Month", "wide": true },
     { "name": "nutrition-add", "route": "/nutrition", "view": "Nutrition.vue", "click": "Add to lunch" },
     { "name": "nutrition-meal", "route": "/nutrition", "view": "Nutrition.vue", "click": ["Add to lunch", "New meal"] },
+    { "name": "nutrition-adjust", "route": "/nutrition", "view": "Nutrition.vue", "click": "Ate it differently" },
     { "name": "nutrition-nutrients", "route": "/nutrition", "view": "Nutrition.vue", "click": "All nutrients" },
     { "name": "nutrition-coffee", "route": "/nutrition", "view": "Nutrition.vue", "click": "Coffee" },
     { "name": "account", "route": "/account", "view": "Account.vue" },

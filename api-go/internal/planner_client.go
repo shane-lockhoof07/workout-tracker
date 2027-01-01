@@ -425,6 +425,40 @@ func (p *PlannerClient) ReadRequest(req AdjustRequest) (*WeekAdjust, error) {
 	return &out, nil
 }
 
+// ReadMeal asks the model what somebody says was different about a meal.
+func (p *PlannerClient) ReadMeal(req MealRequest) (*MealRead, error) {
+	var out MealRead
+	if err := p.post("/"+mealRoute, map[string]any{"brief": req}, &out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// Warm has a route's model loaded ahead of the first question, where that is
+// possible (model-hub). It is no model call, so nothing is logged.
+func (p *PlannerClient) Warm(route string) error {
+	if p.Resolve == nil {
+		return nil
+	}
+	attempts, err := p.Resolve(p.call, route)
+	if err != nil {
+		return err
+	}
+	b, err := json.Marshal(map[string]any{"ai": attempts})
+	if err != nil {
+		return err
+	}
+	resp, err := p.HTTP.Post(p.BaseURL+"/warm", "application/json", bytes.NewReader(b))
+	if err != nil {
+		return err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode >= 400 {
+		return fmt.Errorf("planner returned %d", resp.StatusCode)
+	}
+	return nil
+}
+
 // RevisePlan asks whether the remaining weeks of a plan should change.
 //
 // Named for what it asks rather than what it does: the expected answer most
