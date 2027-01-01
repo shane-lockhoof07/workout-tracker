@@ -131,7 +131,7 @@ func TestATopicIsShownOnceKeptSealedAndUsedForTheTest(t *testing.T) {
 func TestSaturdaysSkippedSessionIsNotLeftOutOnSunday(t *testing.T) {
 	now := time.Date(2026, 12, 20, 9, 5, 0, 0, time.UTC)
 	st := demo.NewStore(now, map[int]bool{1: true})
-	st.SetSessions(1, []internal.PlannedSession{
+	st.OnlySessions(1, []internal.PlannedSession{
 		{ID: 1, Date: "2026-12-16", Sport: "run", DurationMin: 45, Status: "completed", Key: true},
 		{ID: 2, Date: "2026-12-19", Sport: "run", DurationMin: 120, Status: "planned", Key: true},
 		{ID: 3, Date: "2026-12-20", Sport: "run", DurationMin: 30, Status: "planned"}, // this week's
@@ -156,9 +156,9 @@ func TestTheReportCoversLastWeekAndNothingElse(t *testing.T) {
 	for i := range 20 {
 		metrics = append(metrics, internal.DailyMetric{Date: now.AddDate(0, 0, -i).Format("2006-01-02"), HRVMs: []int{99, 50, 0, 50, 50, 50, 50, 50}[min(i, 7)] + i/8*10})
 	}
-	st.SetActivities(1, acts)
+	st.OnlyActivities(1, acts)
 	st.SetMetrics(1, metrics)
-	st.SetSessions(1, []internal.PlannedSession{{ID: 1, Date: "2026-12-16", Status: "completed"}, {ID: 2, Date: "2026-12-17", Status: "missed"}})
+	st.OnlySessions(1, []internal.PlannedSession{{ID: 1, Date: "2026-12-16", Status: "completed"}, {ID: 2, Date: "2026-12-17", Status: "missed"}})
 	st.SaveEvent(1, internal.Event{Name: "Local 5k", Kind: "run", Date: "2026-12-21"})
 	w := httptest.NewRecorder()
 	(&internal.API{S: st}).ReportPage(w, internal.WithUser(httptest.NewRequest("GET", "/api/report", nil), 1))

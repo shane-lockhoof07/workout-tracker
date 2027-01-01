@@ -359,6 +359,9 @@ func (a *API) splitWeek(setup *weekPlanSetup, brief WeekBrief) *WeekResult {
 				agreed[sessions[i].Recipe] = true
 			}
 			out.Notes = append(out.Notes, ch.Notes...)
+			if adj.Question != "" && adj.Empty() {
+				out.Notes = append(out.Notes, "Your request wasn't clear, so the week does not reflect it. "+adj.Question)
+			}
 			if refining {
 				idx = append(idx, ch.Rewrite...)
 			}

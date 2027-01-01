@@ -3,6 +3,8 @@ package internal
 import (
 	"fmt"
 	"math"
+	"reflect"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -352,6 +354,30 @@ func ApplyReconcile(res ReconcileResult, activities []Activity, sessions []Plann
 		}
 	}
 	return activities, sessions
+}
+
+// saveReconciled applies a reconciliation and saves the lists it changed. Most
+// runs only find the links that are already there, and saving a whole list to
+// change nothing costs a read and a comparison of every row in it.
+func (a *API) saveReconciled(uid int, res ReconcileResult, acts []Activity, sessions []PlannedSession) {
+	actsWere, sessionsWere := slices.Clone(acts), slices.Clone(sessions)
+	acts, sessions = ApplyReconcile(res, acts, sessions)
+	if !slices.EqualFunc(acts, actsWere, sameLink) {
+		a.S.SetActivities(uid, acts)
+	}
+	if !reflect.DeepEqual(sessions, sessionsWere) {
+		a.S.SetSessions(uid, sessions)
+	}
+}
+
+// sameLink compares what ApplyReconcile sets on an activity.
+func sameLink(a, b Activity) bool {
+	return a.ID == b.ID && equalID(a.PlannedSessionID, b.PlannedSessionID) &&
+		a.LinkConfidence == b.LinkConfidence && a.LinkSource == b.LinkSource
+}
+
+func equalID(a, b *int) bool {
+	return a == b || a != nil && b != nil && *a == *b
 }
 
 // Compliance summarises a week once reconciliation has run.

@@ -258,7 +258,7 @@ func (a *API) maintenanceFor(uid int) ([]MaintenanceView, []Gear, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	return maintenanceViews(items, history, gear, a.activitiesLive(uid), a.userByID(uid).Units, a.S.Now()), gear, nil
+	return maintenanceViews(items, history, gear, a.activitiesBrief(uid), a.userByID(uid).Units, a.S.Now()), gear, nil
 }
 
 // Gear asks Garmin for the athlete's gear and what it was used on.

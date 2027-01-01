@@ -225,7 +225,9 @@ to avoid, more or less, a move. If it asks for something else inside a workout
 short call (`/repick`) picks the replacement from each one's full menu, so only
 exercises and sets the app knows can come back. A session or a field test can be
 added by naming its day (`additions.go`): Go builds it and adds it; a
-planned session is only replaced if the athlete says to swap it. `fit.go` then
+planned session is only replaced if the athlete says to swap it. When the words
+fit several sessions ("move my swim", with three swims planned) Go asks which
+one is meant, whatever the model chose (`which_session.go`). `fit.go` then
 weighs the week as a whole: a session sharing its day with a test in the same
 sport moves if another day suits it, hard work beside a test moves or is eased,
 and easy time is trimmed when the week outgrows its target. The model also sees

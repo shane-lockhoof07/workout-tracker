@@ -139,14 +139,18 @@ func serve() {
 		// Under Postgres nothing is generated, so "demo" would be a lie; the
 		// distinction that still matters is whether Garmin has synced yet.
 		mode := "stored"
+		acts, err := store.FindActivities(u.ID, internal.ActivityFilter{Brief: true})
+		if err != nil {
+			log.Printf("  %-6s reading activities: %v", u.Name, err)
+		}
 		switch {
 		case db.DSN() == "" && !live[u.ID]:
 			mode = "demo"
-		case len(store.Activities(u.ID)) == 0:
+		case len(acts) == 0:
 			mode = "LIVE — awaiting Garmin sync"
 		}
 		log.Printf("  %-6s %-28s %d activities, %d planned sessions",
-			u.Name, mode, len(store.Activities(u.ID)), len(store.Sessions(u.ID)))
+			u.Name, mode, len(acts), len(store.Sessions(u.ID)))
 	}
 
 	// Names and contact details are stripped before anything reaches a model

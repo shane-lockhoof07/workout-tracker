@@ -404,6 +404,14 @@ def ollama_context(system: str, prompt: str, max_tokens: int) -> int:
 
 OLLAMA_MIN_CONTEXT = 16384
 OLLAMA_MAX_CONTEXT = 65536
+# Room for thinking, on top of a call's own budget. Ollama counts thinking as
+# output, so a small budget (900 tokens to read a message) would be spent
+# before the answer began.
+OLLAMA_THINKING_TOKENS = 6000
+
+
+def ollama_thinks(effort: str) -> bool:
+    return bool(effort) and effort != "none"
 
 
 class OllamaProvider:
@@ -513,12 +521,14 @@ class OllamaProvider:
         assert spec is not None
         base = (spec.base_url or "http://localhost:11434").rstrip("/")
         base = base.removesuffix("/v1")
+        if ollama_thinks(effort):
+            max_tokens += OLLAMA_THINKING_TOKENS
         body: dict[str, Any] = {
             "model": model,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
             "format": sanitise_schema(schema),
             "stream": False,
-            "think": bool(effort) and effort != "none",
+            "think": ollama_thinks(effort),
             "options": {"num_ctx": ollama_context(system, prompt, max_tokens),
                         "num_predict": max_tokens},
         }

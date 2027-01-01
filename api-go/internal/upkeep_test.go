@@ -50,10 +50,10 @@ func keptApp(t *testing.T) (*internal.API, *demo.MemStore, *[]string) {
 			keep = append(keep, s)
 		}
 	}
-	store.SetSessions(1, keep)
+	store.OnlySessions(1, keep)
 	// Steady, healthy training, so only what a test sets is a warning sign.
 	setHRV(store, 60, 60)
-	store.SetActivities(1, nil)
+	store.OnlyActivities(1, nil)
 	for i := range keep {
 		keep[i].Status = "completed"
 	}
@@ -150,7 +150,7 @@ func TestADraftFollowsThePlanUntilTheAthleteTouchesIt(t *testing.T) {
 			break
 		}
 	}
-	store.SetSessions(1, ss)
+	store.OnlySessions(1, ss)
 	for _, b := range store.TrainingBlocks(1) {
 		if b.Status == "active" {
 			b.CurrentWeek(week).Hours *= 1.5
@@ -173,7 +173,7 @@ func TestAClearedDraftStaysCleared(t *testing.T) {
 			rest = append(rest, s)
 		}
 	}
-	store.SetSessions(1, rest)
+	store.OnlySessions(1, rest)
 	store.SetNow(saturday)
 	keep(t, a, "left as it is")
 	if len(nextWeek(store)) != 0 {
@@ -192,7 +192,7 @@ func TestUpkeepLeavesTheAthletesOwnWeekAndSetting(t *testing.T) {
 
 	own := internal.PlannedSession{ID: store.NextID(), UserID: 1, Date: "2026-12-15", Sport: "run",
 		DurationMin: 30, Intensity: "easy", Title: "My run", Status: "planned"}
-	store.SetSessions(1, append(store.Sessions(1), own))
+	store.OnlySessions(1, append(store.Sessions(1), own))
 	keep(t, a, "already planned")
 	if n := len(nextWeek(store)); n != 1 || len(*calls) != 0 {
 		t.Errorf("%d sessions, %d model calls", n, len(*calls))
@@ -249,7 +249,7 @@ func TestAMissedWeekEasesTheNextOne(t *testing.T) {
 			ss[i].Status = "missed"
 		}
 	}
-	store.SetSessions(1, ss)
+	store.OnlySessions(1, ss)
 	planned := activeWeek(store).Hours
 	keep(t, a, "wrote")
 	if w := activeWeek(store); w.Hours >= planned || !strings.Contains(w.Note, "planned hours") {
@@ -268,14 +268,14 @@ func TestSessionsSkippedForWantOfMotivationDoNotEaseTheNextWeek(t *testing.T) {
 				ss[i].Status, ss[i].StatusNote = "missed", note
 			}
 		}
-		store.SetSessions(1, ss)
+		store.OnlySessions(1, ss)
 	}
 	ss := store.Sessions(1)
 	for i := 0; i < 4; i++ {
 		ss = append(ss, internal.PlannedSession{ID: store.NextID(), UserID: 1, Date: "2026-12-0" + string(rune('6'+i)),
 			Sport: "run", DurationMin: 60, Intensity: "easy"})
 	}
-	store.SetSessions(1, ss)
+	store.OnlySessions(1, ss)
 	miss("Not motivated, cold and dark")
 	planned := activeWeek(store).Hours
 	keep(t, a, "wrote")
@@ -351,7 +351,7 @@ func TestFeedbackGivenAfterFridaysDraftIsReadOnSaturday(t *testing.T) {
 	a.Workouts = internal.NewMemWorkouts()
 	start := time.Date(2026, 12, 10, 18, 0, 0, 0, mst)
 	end := start.Add(time.Hour)
-	store.SetActivities(1, []internal.Activity{{ID: 777, UserID: 1, Sport: "strength", StartTime: start,
+	store.OnlyActivities(1, []internal.Activity{{ID: 777, UserID: 1, Sport: "strength", StartTime: start,
 		DurationS: 3600, Intensity: "moderate", Name: "Strength"}})
 	l := internal.WorkoutLog{ID: "phone-0777", StartedAt: start, FinishedAt: &end, ActivityID: 777, Title: "Strength"}
 	a.Workouts.SaveWorkoutLog(1, l)
@@ -382,7 +382,7 @@ func TestALoadSpikeEasesTheNextWeek(t *testing.T) {
 		acts = append(acts, internal.Activity{ID: 7000 + d, UserID: 1, Sport: "bike", DurationS: mins * 60,
 			Intensity: "moderate", StartTime: friday.AddDate(0, 0, -d), Vectors: v, Contrib: internal.ScoreContrib("bike", v)})
 	}
-	store.SetActivities(1, acts)
+	store.OnlyActivities(1, acts)
 	hours := activeWeek(store).Hours
 	keep(t, a, "wrote next week")
 	if got := activeWeek(store); got.Hours >= hours {

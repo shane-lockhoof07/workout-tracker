@@ -22,7 +22,7 @@ func TestAGoalAndItsTestsCanBeChangedFromTheDashboard(t *testing.T) {
 	for i := range 12 {
 		weeks = append(weeks, internal.BlockWeek{Index: i + 1, WeekStart: time.Date(2026, 3, 8+7*i, 0, 0, 0, 0, time.UTC).Format("2006-01-02"), Phase: internal.PhaseBuild, Hours: 6})
 	}
-	st.SetSessions(1, nil)
+	st.OnlySessions(1, nil)
 	for _, b := range st.TrainingBlocks(1) {
 		b.Status = "superseded"
 		st.SaveTrainingBlock(1, b)
